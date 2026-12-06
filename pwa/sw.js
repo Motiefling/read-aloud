@@ -2,7 +2,7 @@
  * Service Worker for offline caching of audio files and app shell.
  */
 
-const CACHE_NAME = "audiobook-cache-v7";
+const CACHE_NAME = "audiobook-cache-v8";
 const APP_SHELL = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.json"];
 
 // ===================== Install =====================
@@ -10,7 +10,7 @@ const APP_SHELL = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.json
 self.addEventListener("install", (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME).then((cache) => {
-            return cache.addAll(APP_SHELL);
+            return cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: "reload" })));
         })
     );
     self.skipWaiting();
@@ -58,7 +58,7 @@ self.addEventListener("fetch", (event) => {
 
     // App shell: network-first with cache fallback
     event.respondWith(
-        fetch(event.request)
+        fetch(new Request(event.request, { cache: "no-cache" }))
             .then((response) => {
                 if (response.ok) {
                     const clone = response.clone();
