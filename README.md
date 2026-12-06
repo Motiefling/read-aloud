@@ -116,6 +116,23 @@ On the server, the service can be run with `uvicorn app.main:app --host 0.0.0.0 
 
 If `data_dir` is a network mount and audio requests fail with permission errors, remount the share. A mount that went stale after the file server rebooted can look like this.
 
+## Previewing frontend changes
+
+`dev_proxy.py` serves the `pwa/` folder from your checkout and forwards `/api` and `/ws` to a deployed server, so frontend changes show up in the browser on a refresh without deploying. It only needs a few packages, not the full `requirements.txt`:
+
+```bash
+pip install fastapi "uvicorn[standard]" httpx
+python dev_proxy.py --upstream https://your-server.example.ts.net
+```
+
+Then open `http://localhost:8801` (change the port with `--port`). The upstream can also be set with the `READ_ALOUD_UPSTREAM` environment variable.
+
+- Your machine has to be able to reach the server, so for a Tailscale-only server Tailscale must be running. The server sees the request as coming from your machine, so the user shown on the settings screen is your own Tailscale login.
+- The proxy changes real data. Playing audio saves positions, and toggling tags or filters saves settings, all on the deployed server.
+- Only `/api` and `/ws` are forwarded. The `/internal` endpoints used by the worker are not exposed.
+- The proxy listens on `127.0.0.1` only. Backend (Python) changes still need a deploy.
+- `localhost` registers its own service worker and cache, separate from the deployed site's.
+
 ## Project Structure
 
 ```
