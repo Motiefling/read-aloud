@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -29,6 +30,18 @@ class PlaybackStateUpdate(BaseModel):
     chapter_number: int
     position_seconds: float
     playback_speed: float = 2.0
+
+
+class UserSettingUpdate(BaseModel):
+    """Set one per-user setting."""
+    value: Any
+
+
+class UserMigrationRequest(BaseModel):
+    """Per-user state a browser previously kept in localStorage."""
+    settings: dict[str, Any] = {}
+    listened: dict[str, list[int]] = {}
+    playback: dict[str, PlaybackStateUpdate] = {}
 
 
 class QueueReorderRequest(BaseModel):

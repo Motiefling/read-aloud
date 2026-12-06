@@ -89,6 +89,14 @@ Each entry under `scraper.sites` is keyed by the site's canonical domain (withou
 
 Playwright needs its browser installed on the machine that scrapes (the server, see below): `python -m playwright install --with-deps chromium`.
 
+## Users
+
+Listening state is stored per user on the server: playback position, which chapters are marked as listened, and the sort, hide-read and playback speed settings. The user is taken from the `Tailscale-User-Login` header that `tailscale serve` adds to requests it proxies. Requests without the header (direct access to port 8800, local development) share a single `local` user.
+
+The header is trusted as-is, so the server should only be reachable through Tailscale or another trusted network. Anyone who can reach port 8800 directly can send any login.
+
+The first time a browser loads the app after this was added, it uploads what it had in localStorage to the current user and deletes it. Values the user already has on the server are not overwritten. Playback positions saved before users existed stay readable to everyone until each user saves their own.
+
 ## Server and worker split
 
 The app can run on one machine, but it is built to run as two:

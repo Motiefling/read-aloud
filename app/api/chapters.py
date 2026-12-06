@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
 from app.api.replacements import fetch_rules
 from app.config import get_data_dir
 from app.database import get_db
+from app.identity import get_user_id
 from app.models import ChapterResponse, PlaybackStateUpdate, PlaybackStateResponse, RenameRequest
 from app.queue_signal import notify_queue_changed
 from app.utils.replacements import hash_rules
@@ -281,15 +282,16 @@ async def stream_chapter_audio(novel_id: str, chapter_num: int):
 # --- Playback State ---
 
 @router.get("/{novel_id}/playback", response_model=PlaybackStateResponse)
-async def get_playback_state(novel_id: str):
-    """Get the last playback position for a novel."""
+async def get_playback_state(novel_id: str, user_id: str = Depends(get_user_id)):
+    """Get the user's last playback position for a novel."""
     db = await get_db()
     try:
         cursor = await db.execute(
             "SELECT novel_id, chapter_number, position_seconds, "
             "playback_speed, updated_at "
-            "FROM playback_state WHERE novel_id = ?",
-            (novel_id,),
+            "FROM playback_state WHERE novel_id = ? AND user_id IN (?, '') "
+            "ORDER BY user_id = '' LIMIT 1",
+            (novel_id, user_id),
         )
         row = await cursor.fetchone()
         if row is None:
@@ -302,19 +304,22 @@ async def get_playback_state(novel_id: str):
 
 
 @router.put("/{novel_id}/playback")
-async def save_playback_state(novel_id: str, state: PlaybackStateUpdate):
-    """Save playback position for a novel."""
+async def save_playback_state(
+    novel_id: str, state: PlaybackStateUpdate, user_id: str = Depends(get_user_id),
+):
+    """Save the user's playback position for a novel."""
     db = await get_db()
     try:
         await db.execute(
-            "INSERT INTO playback_state (novel_id, chapter_number, position_seconds, playback_speed) "
-            "VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(novel_id) DO UPDATE SET "
+            "INSERT INTO playback_state "
+            "(user_id, novel_id, chapter_number, position_seconds, playback_speed) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, novel_id) DO UPDATE SET "
             "chapter_number = excluded.chapter_number, "
             "position_seconds = excluded.position_seconds, "
             "playback_speed = excluded.playback_speed, "
             "updated_at = CURRENT_TIMESTAMP",
-            (novel_id, state.chapter_number, state.position_seconds, state.playback_speed),
+            (user_id, novel_id, state.chapter_number, state.position_seconds, state.playback_speed),
         )
         await db.commit()
     finally:

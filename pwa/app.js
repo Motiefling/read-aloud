@@ -25,16 +25,17 @@ let playingNovel = null;
 let playingChapters = [];
 let ws = null;
 let playbackSaveTimer = null;
-let listenedChapters = loadListenedChapters(); // { novelId: [chapterNumbers] }
+let listenedChapters = {}; // { novelId: [chapterNumbers] }
+let resumeState = null; // the user's most recent playback position
 let preloadedAudio = null; // { chapterNumber, url, audio } — next chapter preloaded for gapless advance
 let wakeLockRelease = null; // function to release the Web Lock (via AbortController)
 let chapterTransition = false; // true during loadChapter() to suppress pause side-effects
 let userPaused = false; // true when user explicitly pauses (vs. browser/OS interrupting)
 
-// Sort state (persisted in localStorage)
-let novelSortOrder = localStorage.getItem("novel_sort") || "newest"; // "newest" or "oldest"
-let chapterSortOrder = localStorage.getItem("chapter_sort") || "asc"; // "asc" or "desc"
-let hideReadChapters = localStorage.getItem("hide_read") === "true"; // hide listened chapters
+// Sort state (stored per user on the server)
+let novelSortOrder = "newest"; // "newest" or "oldest"
+let chapterSortOrder = "asc"; // "asc" or "desc"
+let hideReadChapters = false; // hide listened chapters
 
 // ===================== DOM Elements =====================
 
@@ -97,14 +98,14 @@ document.getElementById("btn-queue").addEventListener("click", () => {
 // Sort toggles
 document.getElementById("btn-sort-novels").addEventListener("click", () => {
     novelSortOrder = novelSortOrder === "newest" ? "oldest" : "newest";
-    localStorage.setItem("novel_sort", novelSortOrder);
+    saveSetting("novel_sort", novelSortOrder);
     updateSortButtonLabels();
     renderNovelList();
 });
 
 document.getElementById("btn-sort-chapters").addEventListener("click", () => {
     chapterSortOrder = chapterSortOrder === "asc" ? "desc" : "asc";
-    localStorage.setItem("chapter_sort", chapterSortOrder);
+    saveSetting("chapter_sort", chapterSortOrder);
     updateSortButtonLabels();
     renderChapterList();
 });
@@ -119,7 +120,7 @@ updateHideReadButton();
 
 btnHideRead.addEventListener("click", () => {
     hideReadChapters = !hideReadChapters;
-    localStorage.setItem("hide_read", String(hideReadChapters));
+    saveSetting("hide_read", hideReadChapters);
     updateHideReadButton();
     renderChapterList();
 });
@@ -1109,7 +1110,7 @@ function loadChapter(chapter) {
     audio.play().finally(() => { chapterTransition = false; });
     renderChapterList(); // refresh to highlight current
     startPlaybackSaving();
-    savePlaybackPositionLocal();
+    savePlaybackPosition();
     // Preload the chapter after this one
     preloadNextChapter();
 }
@@ -1170,27 +1171,22 @@ btnNextChapter.addEventListener("click", () => {
     if (next) loadChapter(next);
 });
 
-// Playback speed (persisted in localStorage)
+// Playback speed (stored per user on the server)
 speedControl.addEventListener("input", () => {
     const speed = parseFloat(speedControl.value);
     audio.playbackRate = speed;
     speedDisplay.textContent = `${speed.toFixed(1)}x`;
-    localStorage.setItem("playback_speed", String(speed));
+    saveSetting("playback_speed", speed);
     updatePositionState();
 });
 
-// Restore saved speed on load
-(function restoreSavedSpeed() {
-    const saved = localStorage.getItem("playback_speed");
-    if (saved) {
-        const speed = parseFloat(saved);
-        if (speed >= 0.5 && speed <= 3.0) {
-            speedControl.value = speed;
-            speedDisplay.textContent = `${speed.toFixed(1)}x`;
-            audio.playbackRate = speed;
-        }
+function applySavedSpeed(speed) {
+    if (typeof speed === "number" && speed >= 0.5 && speed <= 3.0) {
+        speedControl.value = speed;
+        speedDisplay.textContent = `${speed.toFixed(1)}x`;
+        audio.playbackRate = speed;
     }
-})();
+}
 
 // Progress scrubber
 playerScrubber.addEventListener("input", () => {
@@ -1228,10 +1224,7 @@ audio.addEventListener("ended", async () => {
         // Only re-render the visible chapter list if the playing novel is the one being viewed
         if (currentNovel && currentNovel.id === playingNovel.id) renderChapterList();
     }
-    // Don't await the server save — it may fail/hang when backgrounded.
-    // Local save is synchronous and reliable.
-    savePlaybackPositionLocal();
-    savePlaybackPosition().catch(() => {});
+    savePlaybackPosition();
     if (!currentChapter) return;
     const nextChapter = getNextReadyChapter(currentChapter.chapter_number);
     if (nextChapter) {
@@ -1314,48 +1307,27 @@ function updatePositionState() {
 
 // ===================== Playback Position Sync =====================
 
-function savePlaybackPositionLocal() {
+async function savePlaybackPosition() {
     if (!playingNovel || !currentChapter) return;
     const state = {
-        novel_id: playingNovel.id,
-        novel_title: playingNovel.title,
         chapter_number: currentChapter.chapter_number,
         position_seconds: audio.currentTime,
         playback_speed: audio.playbackRate,
     };
-    localStorage.setItem("playback_state", JSON.stringify(state));
-    localStorage.setItem("last_novel_id", String(playingNovel.id));
-}
-
-async function savePlaybackPosition() {
-    if (!playingNovel || !currentChapter) return;
-    savePlaybackPositionLocal();
+    resumeState = { novel_id: playingNovel.id, ...state };
     try {
         await fetch(`${API_BASE}/novels/${playingNovel.id}/playback`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                chapter_number: currentChapter.chapter_number,
-                position_seconds: audio.currentTime,
-                playback_speed: audio.playbackRate,
-            }),
+            body: JSON.stringify(state),
+            keepalive: true,
         });
     } catch (e) {
         console.error("Failed to save playback position:", e);
     }
 }
 
-function loadPlaybackPositionLocal() {
-    try {
-        const data = JSON.parse(localStorage.getItem("playback_state") || "null");
-        return data;
-    } catch {
-        return null;
-    }
-}
-
 async function loadPlaybackPosition(novelId) {
-    // Try server first, fall back to localStorage
     try {
         const res = await fetch(`${API_BASE}/novels/${novelId}/playback`);
         if (res.ok) {
@@ -1368,11 +1340,6 @@ async function loadPlaybackPosition(novelId) {
         }
     } catch (e) {
         console.error("Failed to load playback position from server:", e);
-    }
-    // Fall back to localStorage
-    const local = loadPlaybackPositionLocal();
-    if (local && String(local.novel_id) === String(novelId)) {
-        return local;
     }
     return null;
 }
@@ -1400,12 +1367,12 @@ audio.addEventListener("play", () => {
 
 // Save position when page is closed or hidden (e.g. switching tabs, closing app)
 window.addEventListener("beforeunload", () => {
-    savePlaybackPositionLocal();
+    savePlaybackPosition();
 });
 
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
-        savePlaybackPositionLocal();
+        savePlaybackPosition();
     } else if (document.visibilityState === "visible") {
         // Returning from background — if audio was playing but the browser/OS paused it, nudge it.
         // Do NOT resume if the user explicitly paused before switching tabs.
@@ -1716,23 +1683,16 @@ document.getElementById("add-chapters-form").addEventListener("submit", async (e
 
 // ===================== Listened Chapters Tracking =====================
 
-function loadListenedChapters() {
-    try {
-        return JSON.parse(localStorage.getItem("listened_chapters") || "{}");
-    } catch {
-        return {};
-    }
-}
-
-function saveListenedChapters() {
-    localStorage.setItem("listened_chapters", JSON.stringify(listenedChapters));
+function sendListened(method, novelId, chapterNumber) {
+    fetch(`${API_BASE}/me/listened/${novelId}/${chapterNumber}`, { method })
+        .catch((e) => console.error("Failed to save listened state:", e));
 }
 
 function markChapterListened(novelId, chapterNumber) {
     if (!listenedChapters[novelId]) listenedChapters[novelId] = [];
     if (!listenedChapters[novelId].includes(chapterNumber)) {
         listenedChapters[novelId].push(chapterNumber);
-        saveListenedChapters();
+        sendListened("PUT", novelId, chapterNumber);
     }
 }
 
@@ -1741,7 +1701,7 @@ function unmarkChapterListened(novelId, chapterNumber) {
     const idx = listenedChapters[novelId].indexOf(chapterNumber);
     if (idx !== -1) {
         listenedChapters[novelId].splice(idx, 1);
-        saveListenedChapters();
+        sendListened("DELETE", novelId, chapterNumber);
     }
 }
 
@@ -2052,11 +2012,9 @@ document.getElementById("btn-dismiss-resume").addEventListener("click", () => {
 });
 
 document.getElementById("btn-resume-listening").addEventListener("click", async () => {
-    // Use the same localStorage source as the banner for consistency
-    const local = loadPlaybackPositionLocal();
-    if (!local || !local.novel_id) return;
+    if (!resumeState || !resumeState.novel_id) return;
 
-    const novel = novels.find((n) => String(n.id) === String(local.novel_id));
+    const novel = novels.find((n) => String(n.id) === String(resumeState.novel_id));
     if (!novel) return;
 
     resumeBanner.classList.add("hidden");
@@ -2104,43 +2062,120 @@ async function resumePlaybackForNovel(novelId) {
     // Don't auto-play on resume — let the user press play
 }
 
-async function showResumeBanner() {
-    // Check localStorage first for fastest display
-    const local = loadPlaybackPositionLocal();
-    if (local && local.novel_id && (local.position_seconds > 0 || local.chapter_number > 1)) {
-        const novel = novels.find((n) => String(n.id) === String(local.novel_id));
-        if (novel) {
-            const chTitle = `Chapter ${local.chapter_number}`;
-            const timeStr = local.position_seconds ? ` at ${formatTime(local.position_seconds)}` : "";
-            resumeDetail.textContent = `${novel.title} — ${chTitle}${timeStr}`;
-            resumeBanner.classList.remove("hidden");
-            return;
-        }
-    }
+function showResumeBanner() {
+    if (!resumeState || !resumeState.novel_id) return;
+    if (!(resumeState.position_seconds > 0 || resumeState.chapter_number > 1)) return;
 
-    // Fall back to server API
-    const lastNovelId = localStorage.getItem("last_novel_id");
-    if (!lastNovelId) return;
-
-    const novel = novels.find((n) => String(n.id) === String(lastNovelId));
+    const novel = novels.find((n) => String(n.id) === String(resumeState.novel_id));
     if (!novel) return;
 
-    const pos = await loadPlaybackPosition(novel.id);
-    if (!pos || (!pos.position_seconds && pos.chapter_number <= 1)) return;
-
-    const chTitle = `Chapter ${pos.chapter_number}`;
-    const timeStr = pos.position_seconds ? ` at ${formatTime(pos.position_seconds)}` : "";
-    resumeDetail.textContent = `${novel.title} — ${chTitle}${timeStr}`;
+    const timeStr = resumeState.position_seconds ? ` at ${formatTime(resumeState.position_seconds)}` : "";
+    resumeDetail.textContent = `${novel.title} — Chapter ${resumeState.chapter_number}${timeStr}`;
     resumeBanner.classList.remove("hidden");
 }
 
 // ===================== Init =====================
 
+const LEGACY_STORAGE_KEYS = [
+    "novel_sort",
+    "chapter_sort",
+    "hide_read",
+    "playback_speed",
+    "listened_chapters",
+    "playback_state",
+    "last_novel_id",
+];
+
+function readLegacyJson(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+
+function collectLegacyState() {
+    const settings = {};
+    for (const key of ["novel_sort", "chapter_sort"]) {
+        const value = localStorage.getItem(key);
+        if (value !== null) settings[key] = value;
+    }
+    const hideRead = localStorage.getItem("hide_read");
+    if (hideRead !== null) settings.hide_read = hideRead === "true";
+    const speed = parseFloat(localStorage.getItem("playback_speed"));
+    if (Number.isFinite(speed)) settings.playback_speed = speed;
+
+    const listened = {};
+    const legacyListened = readLegacyJson("listened_chapters") || {};
+    for (const [novelId, numbers] of Object.entries(legacyListened)) {
+        if (Array.isArray(numbers)) listened[novelId] = numbers.filter(Number.isInteger);
+    }
+
+    const playback = {};
+    const state = readLegacyJson("playback_state");
+    if (
+        state && state.novel_id
+        && Number.isInteger(state.chapter_number)
+        && Number.isFinite(state.position_seconds)
+        && Number.isFinite(state.playback_speed)
+    ) {
+        playback[state.novel_id] = {
+            chapter_number: state.chapter_number,
+            position_seconds: state.position_seconds,
+            playback_speed: state.playback_speed,
+        };
+    }
+
+    return { settings, listened, playback };
+}
+
+async function migrateLegacyState() {
+    if (!LEGACY_STORAGE_KEYS.some((key) => localStorage.getItem(key) !== null)) return;
+    const res = await fetch(`${API_BASE}/me/migrate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectLegacyState()),
+    });
+    if (!res.ok) throw new Error(`Migration failed: HTTP ${res.status}`);
+    LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+}
+
+function saveSetting(key, value) {
+    fetch(`${API_BASE}/me/settings/${key}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+    }).catch((e) => console.error(`Failed to save setting ${key}:`, e));
+}
+
+function applyUserState(me) {
+    const settings = me.settings;
+    if (settings.novel_sort) novelSortOrder = settings.novel_sort;
+    if (settings.chapter_sort) chapterSortOrder = settings.chapter_sort;
+    hideReadChapters = settings.hide_read === true;
+    listenedChapters = me.listened;
+    resumeState = me.resume;
+    applySavedSpeed(settings.playback_speed);
+}
+
+async function loadUserState() {
+    try {
+        await migrateLegacyState();
+        const res = await fetch(`${API_BASE}/me`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        applyUserState(await res.json());
+    } catch (e) {
+        console.error("Failed to load user state:", e);
+    }
+}
+
 async function init() {
+    await loadUserState();
     updateSortButtonLabels();
+    updateHideReadButton();
     await loadNovels();
     connectWebSocket();
-    await showResumeBanner();
+    showResumeBanner();
 }
 
 init();
