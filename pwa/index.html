@@ -49,6 +49,7 @@
                     <button id="btn-pre-replace" aria-label="Chinese find and replace" title="Find &amp; replace (Chinese source)"><span class="material-icons">find_replace</span></button>
                     <button id="btn-post-replace" aria-label="English find and replace" title="Find &amp; replace (English / TTS)"><span class="material-icons">menu_book</span></button>
                     <button id="btn-rename-novel" aria-label="Rename novel" title="Rename novel"><span class="material-icons">edit</span></button>
+                    <button id="btn-notes" aria-label="Notes" title="Notes"><span class="material-icons">sticky_note_2</span></button>
                     <button id="btn-edit-tags" aria-label="Edit tags" title="Edit tags"><span class="material-icons">label</span></button>
                     <button id="btn-add-chapters" aria-label="Download more chapters" title="Download more chapters"><span class="material-icons">add</span></button>
                     <button id="btn-check-updates" aria-label="Check for new chapters" title="Check for new chapters"><span class="material-icons">refresh</span></button>
@@ -116,6 +117,8 @@
                 <option value="processing">Still processing</option>
                 <option value="attention">Needs attention</option>
             </select>
+            <label for="novel-note-search">Notes contain</label>
+            <input type="search" id="novel-note-search" name="novel-note-search" maxlength="100" placeholder="Search your notes" autocomplete="off">
             <fieldset class="option-group">
                 <legend>Tags (+ must have, &minus; must not have)</legend>
                 <div id="novel-tag-options" class="tag-list"></div>
@@ -124,6 +127,41 @@
                 <button type="button" id="btn-reset-novel-filter">Reset</button>
                 <button type="button" id="btn-close-novel-filter">Done</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Notes Modal -->
+    <div id="notes-modal" class="modal hidden">
+        <div class="modal-content modal-content-wide">
+            <div id="notes-browser">
+                <h2 id="notes-heading">Notes</h2>
+                <div id="notes-list" class="notes-list"></div>
+                <div class="modal-actions">
+                    <button type="button" id="btn-new-note">New note</button>
+                    <button type="button" id="btn-close-notes">Close</button>
+                </div>
+            </div>
+            <form id="note-editor" class="hidden">
+                <h2 id="note-editor-heading">New note</h2>
+                <label for="note-scope">Attach to</label>
+                <div class="note-scope">
+                    <select id="note-scope">
+                        <option value="chapter">A chapter</option>
+                        <option value="book">The whole novel</option>
+                    </select>
+                    <input type="number" id="note-chapter" min="1" aria-label="Chapter number" placeholder="Chapter">
+                </div>
+                <label for="note-title">Title</label>
+                <input type="text" id="note-title" maxlength="100" placeholder="Characters, Summary, Theories..." autocomplete="off">
+                <label for="note-body">Note</label>
+                <textarea id="note-body" rows="8" maxlength="20000"></textarea>
+                <label class="note-shared"><input type="checkbox" id="note-shared"> Shared with everyone who uses this site</label>
+                <div class="modal-actions">
+                    <button type="button" id="btn-delete-note">Delete</button>
+                    <button type="button" id="btn-cancel-note">Cancel</button>
+                    <button type="submit">Save</button>
+                </div>
+            </form>
         </div>
     </div>
 

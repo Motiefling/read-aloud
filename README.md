@@ -96,6 +96,10 @@ Listening state is stored per user on the server: playback position, which chapt
 The header is trusted as-is, so the server should only be reachable through Tailscale or another trusted network. Anyone who can reach port 8800 directly can send any login.
 
 The first time a browser loads the app after this was added, it uploads what it had in localStorage to the current user and deletes it. Values the user already has on the server are not overwritten.
+
+## Notes
+
+A novel can have any number of notes, each with a title and some text, attached either to the whole novel or to one chapter. The novel page's notes button lists the novel's notes first and then the chapter notes, and a chapter's menu has an Add note entry. Notes are private to their author unless marked shared, in which case everyone who uses the site can read them but only the author can change or delete them. The sort and filter window can narrow the library to novels whose visible notes contain some text. That search is not saved.
 ## Server and worker split
 
 The app can run on one machine, but it is built to run as two:

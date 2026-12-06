@@ -36,6 +36,8 @@ let userPaused = false; // true when user explicitly pauses (vs. browser/OS inte
 let novelSortOrder = "newest"; // "newest" or "oldest"
 let chapterSortOrder = "asc"; // "asc" or "desc"
 let hideReadChapters = false; // hide listened chapters
+let notes = [];
+const noteSearch = { text: "", ids: null, token: 0, timer: null };
 let novelFilter = "all"; // "all", "ready", "processing" or "attention"
 let novelSortBy = "added"; // "added" or "played"
 let novelTagFilter = { include: [], exclude: [] }; // tags a novel must all have, and must have none of
@@ -177,6 +179,7 @@ function syncNovelFilterInputs() {
     novelFilterModal.querySelector('[name="novel-sort-by"]').value = novelSortBy;
     novelFilterModal.querySelector('[name="novel-order"]').value = novelSortOrder;
     novelFilterModal.querySelector('[name="novel-filter"]').value = novelFilter;
+    novelFilterModal.querySelector('[name="novel-note-search"]').value = noteSearch.text;
 }
 
 function setNovelOrder(order) {
@@ -225,6 +228,7 @@ document.getElementById("btn-reset-novel-filter").addEventListener("click", () =
     setNovelOrder("newest");
     setNovelFilter("all");
     setNovelTagFilter({ include: [], exclude: [] });
+    setNoteSearch("");
     syncNovelFilterInputs();
 });
 
@@ -233,6 +237,37 @@ novelFilterModal.addEventListener("change", (e) => {
     if (e.target.name === "novel-order") setNovelOrder(e.target.value);
     if (e.target.name === "novel-filter") setNovelFilter(e.target.value);
 });
+
+novelFilterModal.addEventListener("input", (e) => {
+    if (e.target.name === "novel-note-search") setNoteSearch(e.target.value);
+});
+
+async function runNoteSearch(text, token) {
+    try {
+        const res = await fetch(`${API_BASE}/notes/search?q=${encodeURIComponent(text)}`);
+        if (!res.ok || token !== noteSearch.token) return;
+        noteSearch.ids = new Set((await res.json()).novel_ids);
+        updateSortButtonLabels();
+        renderNovelList();
+    } catch (e) {
+        console.error("Failed to search notes:", e);
+    }
+}
+
+function setNoteSearch(value) {
+    const text = value.trim();
+    noteSearch.text = value;
+    noteSearch.token += 1;
+    clearTimeout(noteSearch.timer);
+    if (!text) {
+        noteSearch.ids = null;
+        updateSortButtonLabels();
+        renderNovelList();
+        return;
+    }
+    const { token } = noteSearch;
+    noteSearch.timer = setTimeout(() => runNoteSearch(text, token), 300);
+}
 
 novelFilterModal.addEventListener("click", (e) => {
     const button = e.target.closest(".tag-toggle");
@@ -273,7 +308,7 @@ function updateSortButtonLabels() {
     const tagFilter = activeTagFilter();
     const filtered = novelFilter !== "all" || novelSortOrder !== "newest" || novelSortBy !== "added"
         || tagFilter.include.length > 0 || tagFilter.exclude.length > 0;
-    novelBtn.classList.toggle("filter-active", filtered);
+    novelBtn.classList.toggle("filter-active", filtered || noteSearch.ids !== null);
     novelBtn.title = filtered ? "Sort and filter novels (customised)" : "Sort and filter novels";
 
     const chapterBtn = document.getElementById("btn-sort-chapters");
@@ -331,6 +366,7 @@ function renderNovelList() {
     const sorted = novels.filter((n) => {
         const tags = n.tags || [];
         return (novelFilter === "all" || novelCategory(n) === novelFilter)
+            && (noteSearch.ids === null || noteSearch.ids.has(n.id))
             && include.every((tag) => tags.includes(tag))
             && !exclude.some((tag) => tags.includes(tag));
     });
@@ -436,7 +472,8 @@ async function openNovel(novel) {
     titleLink.href = novel.source_url || "#";
     showView("chapters-view");
     renderNovelList(); // Update active highlight in sidebar
-    await Promise.all([loadChapters(novel.id), loadNovelJobs(novel.id)]);
+    notes = [];
+    await Promise.all([loadChapters(novel.id), loadNovelJobs(novel.id), loadNotes(novel.id)]);
 }
 
 function startJobPolling() {
@@ -668,6 +705,210 @@ tagInput.addEventListener("keydown", (e) => {
     saveNovelTags([...(currentNovel.tags || []), tag]);
 });
 
+// ===================== Notes =====================
+
+const notesModal = document.getElementById("notes-modal");
+const notesBrowser = document.getElementById("notes-browser");
+const notesList = document.getElementById("notes-list");
+const noteEditor = document.getElementById("note-editor");
+const noteScope = document.getElementById("note-scope");
+const noteChapter = document.getElementById("note-chapter");
+const noteTitle = document.getElementById("note-title");
+const noteBody = document.getElementById("note-body");
+const noteShared = document.getElementById("note-shared");
+const btnDeleteNote = document.getElementById("btn-delete-note");
+const editingNote = { note: null };
+
+async function loadNotes(novelId) {
+    try {
+        const res = await fetch(`${API_BASE}/novels/${novelId}/notes`);
+        if (!res.ok || !currentNovel || currentNovel.id !== novelId) return;
+        notes = await res.json();
+        renderChapterList();
+    } catch (e) {
+        console.error("Failed to load notes:", e);
+    }
+}
+
+function chapterNoteCount(chapterNumber) {
+    return notes.filter((note) => note.chapter_number === chapterNumber).length;
+}
+
+function chapterHeading(chapterNumber) {
+    const chapter = chapters.find((ch) => ch.chapter_number === chapterNumber);
+    const name = chapter && (chapter.title_english || (chapter.title !== "Untitled" ? chapter.title : ""));
+    return name ? `Chapter ${chapterNumber}: ${name}` : `Chapter ${chapterNumber}`;
+}
+
+function noteCard(note) {
+    const card = document.createElement("div");
+    card.className = "note-card";
+    const head = document.createElement("div");
+    head.className = "note-card-head";
+    const title = document.createElement("span");
+    title.className = "note-card-title";
+    title.textContent = note.title || "Untitled note";
+    head.appendChild(title);
+    if (!note.mine) {
+        const author = document.createElement("span");
+        author.className = "note-badge";
+        author.textContent = `by ${note.author}`;
+        head.appendChild(author);
+    } else if (note.shared) {
+        const badge = document.createElement("span");
+        badge.className = "note-badge";
+        badge.textContent = "Shared";
+        head.appendChild(badge);
+    }
+    if (note.mine) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "note-edit";
+        edit.setAttribute("aria-label", "Edit note");
+        edit.innerHTML = '<span class="material-icons">edit</span>';
+        edit.addEventListener("click", () => openNoteEditor(note));
+        head.appendChild(edit);
+    }
+    card.appendChild(head);
+    if (note.body) {
+        const body = document.createElement("div");
+        body.className = "note-body";
+        body.textContent = note.body;
+        card.appendChild(body);
+    }
+    return card;
+}
+
+function renderNotesList() {
+    notesList.replaceChildren();
+    document.getElementById("notes-heading").textContent = currentNovel ? `Notes: ${currentNovel.title}` : "Notes";
+    if (notes.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "modal-help";
+        empty.textContent = "No notes yet.";
+        notesList.appendChild(empty);
+        return;
+    }
+    const groups = [];
+    for (const note of notes) {
+        const last = groups[groups.length - 1];
+        if (last && last.chapter === note.chapter_number) {
+            last.items.push(note);
+        } else {
+            groups.push({ chapter: note.chapter_number, items: [note] });
+        }
+    }
+    for (const group of groups) {
+        const heading = document.createElement("h3");
+        heading.className = "notes-group-heading";
+        heading.textContent = group.chapter === null ? "Novel" : chapterHeading(group.chapter);
+        notesList.appendChild(heading);
+        for (const note of group.items) notesList.appendChild(noteCard(note));
+    }
+}
+
+function showNotesBrowser() {
+    noteEditor.classList.add("hidden");
+    notesBrowser.classList.remove("hidden");
+    renderNotesList();
+}
+
+function defaultNoteChapter() {
+    if (playingNovel && currentNovel && playingNovel.id === currentNovel.id && currentChapter) {
+        return currentChapter.chapter_number;
+    }
+    return null;
+}
+
+function syncNoteScope() {
+    noteChapter.hidden = noteScope.value !== "chapter";
+}
+
+function openNoteEditor(note, chapterNumber) {
+    editingNote.note = note || null;
+    const chapter = note ? note.chapter_number : (chapterNumber ?? defaultNoteChapter());
+    document.getElementById("note-editor-heading").textContent = note ? "Edit note" : "New note";
+    noteScope.value = chapter === null ? "book" : "chapter";
+    noteChapter.value = chapter === null ? "" : chapter;
+    noteTitle.value = note ? note.title : "";
+    noteBody.value = note ? note.body : "";
+    noteShared.checked = note ? note.shared : false;
+    btnDeleteNote.hidden = !note;
+    syncNoteScope();
+    notesBrowser.classList.add("hidden");
+    noteEditor.classList.remove("hidden");
+    notesModal.classList.remove("hidden");
+    (note ? noteBody : noteTitle).focus();
+}
+
+function openNotes() {
+    if (!currentNovel) return;
+    showNotesBrowser();
+    notesModal.classList.remove("hidden");
+}
+
+async function saveNote() {
+    const chapterNumber = noteScope.value === "chapter" ? parseInt(noteChapter.value, 10) : null;
+    if (noteScope.value === "chapter" && !Number.isInteger(chapterNumber)) {
+        noteChapter.focus();
+        return;
+    }
+    if (!noteTitle.value.trim() && !noteBody.value.trim()) {
+        noteTitle.focus();
+        return;
+    }
+    const existing = editingNote.note;
+    const url = existing ? `${API_BASE}/notes/${existing.id}` : `${API_BASE}/novels/${currentNovel.id}/notes`;
+    try {
+        const res = await fetch(url, {
+            method: existing ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                chapter_number: chapterNumber,
+                title: noteTitle.value,
+                body: noteBody.value,
+                shared: noteShared.checked,
+            }),
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            alert(typeof err.detail === "string" ? err.detail : "Failed to save note");
+            return;
+        }
+        await loadNotes(currentNovel.id);
+        showNotesBrowser();
+    } catch (e) {
+        console.error("Failed to save note:", e);
+    }
+}
+
+async function deleteNote() {
+    const existing = editingNote.note;
+    if (!existing || !confirm("Delete this note?")) return;
+    try {
+        const res = await fetch(`${API_BASE}/notes/${existing.id}`, { method: "DELETE" });
+        if (!res.ok) return;
+        await loadNotes(currentNovel.id);
+        showNotesBrowser();
+    } catch (e) {
+        console.error("Failed to delete note:", e);
+    }
+}
+
+document.getElementById("btn-notes").addEventListener("click", openNotes);
+document.getElementById("btn-new-note").addEventListener("click", () => openNoteEditor(null));
+document.getElementById("btn-cancel-note").addEventListener("click", showNotesBrowser);
+document.getElementById("btn-close-notes").addEventListener("click", () => notesModal.classList.add("hidden"));
+btnDeleteNote.addEventListener("click", deleteNote);
+noteScope.addEventListener("change", syncNoteScope);
+noteEditor.addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveNote();
+});
+notesModal.addEventListener("click", (e) => {
+    if (e.target === notesModal) notesModal.classList.add("hidden");
+});
+
 // ===================== Chapter List =====================
 
 async function loadChapters(novelId) {
@@ -739,9 +980,15 @@ function renderChapterList() {
             staleIcon = `<span class="material-icons chapter-stale-icon" title="${reason}">sync_problem</span>`;
         }
 
+        const noteCount = chapterNoteCount(ch.chapter_number);
+        const noteIcon = noteCount > 0
+            ? `<span class="material-icons chapter-note-icon" title="${noteCount} note${noteCount === 1 ? "" : "s"}">sticky_note_2</span>`
+            : "";
+
         item.innerHTML =
             `<span class="chapter-number">${ch.chapter_number}</span>` +
             `<span class="chapter-title">${escapeHtml(chTitle)}</span>` +
+            `${noteIcon}` +
             `${staleIcon}` +
             `${listenedIcon}` +
             `<span class="chapter-status${isPlaying ? " playing" : ""}">${isReady ? statusLabel : ch.status}</span>` +
@@ -794,6 +1041,15 @@ function renderChapterList() {
             });
             dropdown.appendChild(btnToggleRead);
         }
+
+        const btnAddNote = document.createElement("button");
+        btnAddNote.innerHTML = '<span class="material-icons">note_add</span> Add note';
+        btnAddNote.addEventListener("click", (e) => {
+            e.stopPropagation();
+            dropdown.classList.remove("open");
+            openNoteEditor(null, ch.chapter_number);
+        });
+        dropdown.appendChild(btnAddNote);
 
         // Rename
         if (!isError) {

@@ -14,6 +14,7 @@ from app.api.websocket import router as websocket_router
 from app.api.queue import router as queue_router
 from app.api.internal import router as internal_router
 from app.api.me import router as me_router
+from app.api.notes import router as notes_router
 
 
 @asynccontextmanager
@@ -111,6 +112,7 @@ app.include_router(replacements_router, prefix="/api", tags=["replacements"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(queue_router, prefix="/api/queue", tags=["queue"])
 app.include_router(me_router, prefix="/api/me", tags=["me"])
+app.include_router(notes_router, prefix="/api", tags=["notes"])
 app.include_router(internal_router, prefix="/internal", tags=["internal"])
 app.include_router(websocket_router, tags=["websocket"])
 

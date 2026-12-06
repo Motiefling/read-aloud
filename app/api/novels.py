@@ -332,6 +332,7 @@ async def delete_novel(novel_id: str):
         await db.execute("DELETE FROM playback_state WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM listened_chapters WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM novel_tags WHERE novel_id = ?", (novel_id,))
+        await db.execute("DELETE FROM notes WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM novels WHERE id = ?", (novel_id,))
         await db.commit()
     finally:

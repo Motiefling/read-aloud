@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ===================== Request Schemas =====================
@@ -30,6 +30,27 @@ class PlaybackStateUpdate(BaseModel):
     chapter_number: int
     position_seconds: float
     playback_speed: float = 2.0
+
+
+class NoteWrite(BaseModel):
+    """Create or replace a note. A missing chapter number makes it a book note."""
+    chapter_number: int | None = Field(default=None, ge=1)
+    title: str = Field(default="", max_length=100)
+    body: str = Field(default="", max_length=20000)
+    shared: bool = False
+
+
+class NoteResponse(BaseModel):
+    id: str
+    novel_id: str
+    chapter_number: int | None = None
+    title: str = ""
+    body: str = ""
+    shared: bool = False
+    mine: bool = True
+    author: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class TagsUpdate(BaseModel):

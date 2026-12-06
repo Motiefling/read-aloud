@@ -542,7 +542,9 @@ header button {
 
 .modal-content input[type="url"],
 .modal-content input[type="text"],
-.modal-content input[type="number"] {
+.modal-content input[type="search"],
+.modal-content input[type="number"],
+.modal-content textarea {
     width: 100%;
     padding: 0.5rem;
     border: 1px solid var(--border);
@@ -702,6 +704,106 @@ header button {
     color: var(--text-secondary);
     font-size: 0.9rem;
     padding: 0.5rem 0;
+}
+
+.modal-content textarea {
+    resize: vertical;
+    font-family: inherit;
+}
+
+#notes-modal .hidden {
+    display: none;
+}
+
+#notes-modal .modal-content {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+.notes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.notes-group-heading {
+    margin: 0.5rem 0 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+
+.note-card {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+}
+
+.note-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.note-card-title {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+.note-badge {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.note-edit {
+    color: var(--text-secondary);
+}
+
+.note-edit .material-icons {
+    font-size: 1.1rem;
+}
+
+.note-body {
+    margin-top: 0.35rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+}
+
+.note-scope {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.note-scope select {
+    flex: 1;
+    min-width: 0;
+}
+
+.modal-content .note-scope input {
+    flex: 0 0 6rem;
+    width: 6rem;
+}
+
+.modal-content label.note-shared {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.chapter-note-icon {
+    font-size: 1rem;
+    color: var(--text-secondary);
 }
 
 /* ===================== Find/Replace Modal ===================== */
