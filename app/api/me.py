@@ -8,7 +8,7 @@ from app.models import UserMigrationRequest, UserSettingUpdate
 
 router = APIRouter()
 
-SETTING_KEYS = {"novel_sort", "chapter_sort", "novel_filter", "hide_read", "playback_speed"}
+SETTING_KEYS = {"novel_sort", "novel_sort_by", "chapter_sort", "novel_filter", "hide_read", "playback_speed"}
 
 
 def _check_key(key: str) -> None:
@@ -38,10 +38,11 @@ async def get_me(user_id: str = Depends(get_user_id)):
         cursor = await db.execute(
             "SELECT novel_id, chapter_number, position_seconds, playback_speed, updated_at "
             "FROM playback_state WHERE user_id = ? "
-            "ORDER BY updated_at DESC LIMIT 1",
+            "ORDER BY updated_at DESC",
             (user_id,),
         )
-        resume = await cursor.fetchone()
+        playback_rows = await cursor.fetchall()
+        resume = playback_rows[0] if playback_rows else None
     finally:
         await db.close()
 
@@ -50,6 +51,7 @@ async def get_me(user_id: str = Depends(get_user_id)):
         "settings": settings,
         "listened": listened,
         "resume": dict(resume) if resume else None,
+        "played": {row["novel_id"]: row["updated_at"] for row in playback_rows},
     }
 
 

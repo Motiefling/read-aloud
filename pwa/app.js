@@ -37,6 +37,8 @@ let novelSortOrder = "newest"; // "newest" or "oldest"
 let chapterSortOrder = "asc"; // "asc" or "desc"
 let hideReadChapters = false; // hide listened chapters
 let novelFilter = "all"; // "all", "ready", "processing" or "attention"
+let novelSortBy = "added"; // "added" or "played"
+let playedAt = {}; // { novelId: last played time in ms }
 
 // ===================== DOM Elements =====================
 
@@ -100,6 +102,9 @@ document.getElementById("btn-queue").addEventListener("click", () => {
 const novelFilterModal = document.getElementById("novel-filter-modal");
 
 function syncNovelFilterInputs() {
+    for (const input of novelFilterModal.querySelectorAll('input[name="novel-sort-by"]')) {
+        input.checked = input.value === novelSortBy;
+    }
     for (const input of novelFilterModal.querySelectorAll('input[name="novel-order"]')) {
         input.checked = input.value === novelSortOrder;
     }
@@ -111,6 +116,13 @@ function syncNovelFilterInputs() {
 function setNovelOrder(order) {
     novelSortOrder = order;
     saveSetting("novel_sort", novelSortOrder);
+    updateSortButtonLabels();
+    renderNovelList();
+}
+
+function setNovelSortBy(sortBy) {
+    novelSortBy = sortBy;
+    saveSetting("novel_sort_by", novelSortBy);
     updateSortButtonLabels();
     renderNovelList();
 }
@@ -136,12 +148,14 @@ novelFilterModal.addEventListener("click", (e) => {
 });
 
 document.getElementById("btn-reset-novel-filter").addEventListener("click", () => {
+    setNovelSortBy("added");
     setNovelOrder("newest");
     setNovelFilter("all");
     syncNovelFilterInputs();
 });
 
 novelFilterModal.addEventListener("change", (e) => {
+    if (e.target.name === "novel-sort-by") setNovelSortBy(e.target.value);
     if (e.target.name === "novel-order") setNovelOrder(e.target.value);
     if (e.target.name === "novel-filter") setNovelFilter(e.target.value);
 });
@@ -177,7 +191,7 @@ document.addEventListener("click", (e) => {
 
 function updateSortButtonLabels() {
     const novelBtn = document.getElementById("btn-sort-novels");
-    const filtered = novelFilter !== "all" || novelSortOrder !== "newest";
+    const filtered = novelFilter !== "all" || novelSortOrder !== "newest" || novelSortBy !== "added";
     novelBtn.classList.toggle("filter-active", filtered);
     novelBtn.title = filtered ? "Sort and filter novels (customised)" : "Sort and filter novels";
 
@@ -234,6 +248,15 @@ function renderNovelList() {
     // API returns newest-first by default; reverse for oldest-first
     const sorted = novels.filter((n) => novelFilter === "all" || novelCategory(n) === novelFilter);
     if (novelSortOrder === "oldest") sorted.reverse();
+    if (novelSortBy === "played") {
+        const direction = novelSortOrder === "oldest" ? -1 : 1;
+        sorted.sort((a, b) => {
+            const playedA = playedAt[a.id] || 0;
+            const playedB = playedAt[b.id] || 0;
+            if (!playedA || !playedB) return Number(playedB > 0) - Number(playedA > 0);
+            return (playedB - playedA) * direction;
+        });
+    }
     if (sorted.length === 0) {
         novelList.innerHTML =
             '<p style="color: var(--text-secondary); text-align: center; padding: 2rem;">' +
@@ -1370,6 +1393,10 @@ async function savePlaybackPosition() {
         playback_speed: audio.playbackRate,
     };
     resumeState = { novel_id: playingNovel.id, ...state };
+    const previouslyPlayed = playedAt[playingNovel.id] || 0;
+    const mostRecentlyPlayed = Math.max(0, ...Object.values(playedAt));
+    playedAt[playingNovel.id] = Date.now();
+    if (novelSortBy === "played" && previouslyPlayed < mostRecentlyPlayed) renderNovelList();
     try {
         await fetch(`${API_BASE}/novels/${playingNovel.id}/playback`, {
             method: "PUT",
@@ -2208,6 +2235,10 @@ function applyUserState(me) {
     if (settings.novel_sort) novelSortOrder = settings.novel_sort;
     if (settings.chapter_sort) chapterSortOrder = settings.chapter_sort;
     if (settings.novel_filter) novelFilter = settings.novel_filter;
+    if (settings.novel_sort_by) novelSortBy = settings.novel_sort_by;
+    playedAt = Object.fromEntries(
+        Object.entries(me.played).map(([novelId, time]) => [novelId, Date.parse(`${time.replace(" ", "T")}Z`)]),
+    );
     hideReadChapters = settings.hide_read === true;
     listenedChapters = me.listened;
     resumeState = me.resume;
