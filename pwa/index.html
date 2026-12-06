@@ -93,26 +93,32 @@
     <div id="novel-filter-modal" class="modal hidden">
         <div class="modal-content">
             <h2>Sort &amp; filter</h2>
-            <fieldset class="option-group">
-                <legend>Sort by</legend>
-                <label><input type="radio" name="novel-sort-by" value="added"><span>Date added</span></label>
-                <label><input type="radio" name="novel-sort-by" value="played"><span>Recently played</span></label>
-            </fieldset>
-            <fieldset class="option-group">
-                <legend>Order</legend>
-                <label><input type="radio" name="novel-order" value="newest"><span>Newest first</span></label>
-                <label><input type="radio" name="novel-order" value="oldest"><span>Oldest first</span></label>
-            </fieldset>
-            <fieldset class="option-group">
-                <legend>Show</legend>
-                <label><input type="radio" name="novel-filter" value="all"><span>All novels</span></label>
-                <label><input type="radio" name="novel-filter" value="ready"><span>Ready to listen</span></label>
-                <label><input type="radio" name="novel-filter" value="processing"><span>Still processing</span></label>
-                <label><input type="radio" name="novel-filter" value="attention"><span>Needs attention</span></label>
-            </fieldset>
+            <div class="filter-row">
+                <div class="filter-field">
+                    <label for="novel-sort-by">Sort by</label>
+                    <select id="novel-sort-by" name="novel-sort-by">
+                        <option value="added">Date added</option>
+                        <option value="played">Recently played</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="novel-order">Order</label>
+                    <select id="novel-order" name="novel-order">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                    </select>
+                </div>
+            </div>
+            <label for="novel-filter">Show</label>
+            <select id="novel-filter" name="novel-filter">
+                <option value="all">All novels</option>
+                <option value="ready">Ready to listen</option>
+                <option value="processing">Still processing</option>
+                <option value="attention">Needs attention</option>
+            </select>
             <fieldset class="option-group">
                 <legend>Tags (+ must have, &minus; must not have)</legend>
-                <div id="novel-tag-options"></div>
+                <div id="novel-tag-options" class="tag-list"></div>
             </fieldset>
             <div class="modal-actions">
                 <button type="button" id="btn-reset-novel-filter">Reset</button>

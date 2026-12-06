@@ -149,31 +149,25 @@ function renderTagOptions() {
     }
     const active = activeTagFilter();
     for (const tag of tags) {
-        const row = document.createElement("div");
-        row.className = "tag-filter-row";
+        const pill = document.createElement("div");
+        pill.className = "tag-filter-pill" + (active.exclude.includes(tag) ? " excluded" : "");
         const name = document.createElement("span");
         name.className = "tag-name";
         name.textContent = tag;
-        row.append(
-            name,
+        pill.append(
             tagToggle(tag, "include", active.include.includes(tag)),
+            name,
             tagToggle(tag, "exclude", active.exclude.includes(tag)),
         );
-        container.appendChild(row);
+        container.appendChild(pill);
     }
 }
 
 function syncNovelFilterInputs() {
     renderTagOptions();
-    for (const input of novelFilterModal.querySelectorAll('input[name="novel-sort-by"]')) {
-        input.checked = input.value === novelSortBy;
-    }
-    for (const input of novelFilterModal.querySelectorAll('input[name="novel-order"]')) {
-        input.checked = input.value === novelSortOrder;
-    }
-    for (const input of novelFilterModal.querySelectorAll('input[name="novel-filter"]')) {
-        input.checked = input.value === novelFilter;
-    }
+    novelFilterModal.querySelector('[name="novel-sort-by"]').value = novelSortBy;
+    novelFilterModal.querySelector('[name="novel-order"]').value = novelSortOrder;
+    novelFilterModal.querySelector('[name="novel-filter"]').value = novelFilter;
 }
 
 function setNovelOrder(order) {

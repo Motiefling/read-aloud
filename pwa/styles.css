@@ -483,21 +483,42 @@ header button {
     margin-bottom: 0.25rem;
 }
 
-.option-group label {
+.filter-row {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    margin: 0;
-    padding: 0.5rem 0;
-    font-size: 1rem;
-    color: var(--text-primary);
-    cursor: pointer;
+    gap: 0.75rem;
 }
 
-.option-group input[type="radio"] {
-    accent-color: var(--accent);
-    width: 1.1rem;
-    height: 1.1rem;
+.filter-field {
+    flex: 1;
+    min-width: 0;
+}
+
+.modal-content select {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 1rem;
+}
+
+#novel-filter-modal .modal-content {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+#novel-filter-modal .option-group {
+    margin: 1rem 0 0;
+}
+
+#novel-filter-modal .modal-actions {
+    position: sticky;
+    bottom: -1.5rem;
+    margin: 1.25rem -1.5rem -1.5rem;
+    padding: 0.75rem 1.5rem 1.5rem;
+    background: var(--bg-secondary);
 }
 
 .btn-sort.filter-active {
@@ -533,22 +554,28 @@ header button {
     padding: 0;
 }
 
-.tag-filter-row {
-    display: flex;
+.tag-filter-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
 }
 
-.tag-filter-row .tag-name {
-    flex: 1;
+.tag-filter-pill .tag-name {
+    padding: 0 0.5rem;
+    font-size: 0.85rem;
+}
+
+.tag-filter-pill.excluded .tag-name {
+    text-decoration: line-through;
+    color: var(--text-secondary);
 }
 
 .tag-toggle {
-    width: 2rem;
-    height: 2rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    width: 1.9rem;
+    height: 1.9rem;
+    border: none;
     background: none;
     color: var(--text-primary);
     font-size: 1.1rem;
@@ -558,12 +585,10 @@ header button {
 
 .tag-toggle.include[aria-pressed="true"] {
     background: #2e7d4f;
-    border-color: #2e7d4f;
 }
 
 .tag-toggle.exclude[aria-pressed="true"] {
     background: var(--accent);
-    border-color: var(--accent);
 }
 
 .option-empty {
