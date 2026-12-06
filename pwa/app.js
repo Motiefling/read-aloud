@@ -296,6 +296,75 @@ btnHideRead.addEventListener("click", () => {
     renderChapterList();
 });
 
+const chaptersActions = document.getElementById("chapters-actions");
+const chaptersMore = document.getElementById("chapters-more");
+const chaptersOverflow = document.getElementById("chapters-overflow");
+const btnMoreActions = document.getElementById("btn-more-actions");
+const actionButtons = [...chaptersActions.querySelectorAll(":scope > button")];
+const collapseOrder = [
+    "btn-check-updates",
+    "btn-rename-novel",
+    "btn-post-replace",
+    "btn-pre-replace",
+    "btn-add-chapters",
+    "btn-edit-tags",
+    "btn-notes",
+    "btn-sort-chapters",
+    "btn-hide-read",
+];
+
+function setOverflowOpen(open) {
+    chaptersOverflow.classList.toggle("open", open);
+    btnMoreActions.setAttribute("aria-expanded", String(open));
+}
+
+function refreshOverflowLabels() {
+    for (const button of chaptersOverflow.children) {
+        button.querySelector(".overflow-label").textContent = button.title;
+    }
+}
+
+function inlineActionsWidth() {
+    const items = [...chaptersActions.children].filter((el) => !el.hidden);
+    const gap = parseFloat(getComputedStyle(chaptersActions).columnGap) || 0;
+    return items.reduce((sum, el) => sum + el.offsetWidth, 0) + gap * Math.max(0, items.length - 1);
+}
+
+function layoutHeaderActions() {
+    const available = chaptersActions.clientWidth;
+    if (!available) return;
+    for (const button of actionButtons) chaptersActions.insertBefore(button, chaptersMore);
+    chaptersMore.hidden = true;
+    const collapsed = new Set();
+    for (const id of collapseOrder) {
+        if (inlineActionsWidth() <= available) break;
+        collapsed.add(id);
+        chaptersMore.hidden = false;
+        for (const button of actionButtons) {
+            if (collapsed.has(button.id)) chaptersOverflow.appendChild(button);
+        }
+    }
+    if (chaptersMore.hidden) setOverflowOpen(false);
+    refreshOverflowLabels();
+}
+
+btnMoreActions.addEventListener("click", (e) => {
+    e.stopPropagation();
+    refreshOverflowLabels();
+    setOverflowOpen(!chaptersOverflow.classList.contains("open"));
+});
+
+chaptersOverflow.addEventListener("click", () => setOverflowOpen(false));
+document.addEventListener("click", () => setOverflowOpen(false));
+
+const headerRow = chaptersActions.parentElement;
+const headerRowSize = { width: 0 };
+new ResizeObserver(() => {
+    if (headerRow.clientWidth === headerRowSize.width) return;
+    headerRowSize.width = headerRow.clientWidth;
+    layoutHeaderActions();
+}).observe(headerRow);
+
 // Close any open chapter dropdown when clicking outside
 document.addEventListener("click", (e) => {
     if (!e.target.closest(".chapter-actions")) {
@@ -313,9 +382,9 @@ function updateSortButtonLabels() {
 
     const chapterBtn = document.getElementById("btn-sort-chapters");
     chapterBtn.title = chapterSortOrder === "asc" ? "Oldest first" : "Newest first";
-    chapterBtn.innerHTML = chapterSortOrder === "asc"
-        ? '<span class="material-icons">arrow_upward</span>'
-        : '<span class="material-icons">arrow_downward</span>';
+    chapterBtn.querySelector(".material-icons").textContent = chapterSortOrder === "asc"
+        ? "arrow_upward"
+        : "arrow_downward";
 }
 
 // ===================== Novel Library =====================
