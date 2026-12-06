@@ -41,6 +41,7 @@ class SiteProfile(BaseModel):
     use_browser: bool = False  # Use Playwright headless browser instead of httpx
     browser_wait_time: int = 5000  # Milliseconds to wait after page load for JS execution
     notes: str | None = None
+    aliases: list[str] = []
 
 
 class ScraperSettings(BaseModel):
@@ -50,14 +51,21 @@ class ScraperSettings(BaseModel):
     default_encoding: str = "utf-8"
     sites: dict[str, SiteProfile] = {}
 
+    def resolve_site(self, domain: str) -> tuple[str, SiteProfile]:
+        """Return (canonical domain, profile) for a domain or one of its aliases. Raises KeyError if not found."""
+        if domain in self.sites:
+            return domain, self.sites[domain]
+        for name, profile in self.sites.items():
+            if domain in profile.aliases:
+                return name, profile
+        raise KeyError(
+            f"No scraper profile configured for '{domain}'. "
+            f"Supported sites: {', '.join(self.sites.keys())}"
+        )
+
     def get_site_profile(self, domain: str) -> SiteProfile:
         """Look up the site profile for a given domain. Raises KeyError if not found."""
-        if domain not in self.sites:
-            raise KeyError(
-                f"No scraper profile configured for '{domain}'. "
-                f"Supported sites: {', '.join(self.sites.keys())}"
-            )
-        return self.sites[domain]
+        return self.resolve_site(domain)[1]
 
 
 # --------------- Translation Settings ---------------

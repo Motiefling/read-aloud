@@ -39,13 +39,13 @@ class UnsupportedSiteError(Exception):
 
 def get_site_profile(url: str) -> tuple[str, SiteProfile]:
     """
-    Look up the site profile for a URL based on its domain.
-    Returns (domain, profile).
+    Look up the site profile for a URL based on its domain or an alias of it.
+    Returns (canonical domain, profile).
     Raises UnsupportedSiteError if the site is not configured.
     """
     domain = urlparse(url).netloc.removeprefix("www.")
     try:
-        return domain, settings.scraper.get_site_profile(domain)
+        return settings.scraper.resolve_site(domain)
     except KeyError as e:
         raise UnsupportedSiteError(str(e)) from e
 
