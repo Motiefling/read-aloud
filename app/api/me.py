@@ -37,8 +37,8 @@ async def get_me(user_id: str = Depends(get_user_id)):
 
         cursor = await db.execute(
             "SELECT novel_id, chapter_number, position_seconds, playback_speed, updated_at "
-            "FROM playback_state WHERE user_id IN (?, '') "
-            "ORDER BY user_id = '', updated_at DESC LIMIT 1",
+            "FROM playback_state WHERE user_id = ? "
+            "ORDER BY updated_at DESC LIMIT 1",
             (user_id,),
         )
         resume = await cursor.fetchone()

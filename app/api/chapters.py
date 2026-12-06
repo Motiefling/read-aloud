@@ -289,8 +289,7 @@ async def get_playback_state(novel_id: str, user_id: str = Depends(get_user_id))
         cursor = await db.execute(
             "SELECT novel_id, chapter_number, position_seconds, "
             "playback_speed, updated_at "
-            "FROM playback_state WHERE novel_id = ? AND user_id IN (?, '') "
-            "ORDER BY user_id = '' LIMIT 1",
+            "FROM playback_state WHERE novel_id = ? AND user_id = ?",
             (novel_id, user_id),
         )
         row = await cursor.fetchone()

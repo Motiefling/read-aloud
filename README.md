@@ -95,8 +95,7 @@ Listening state is stored per user on the server: playback position, which chapt
 
 The header is trusted as-is, so the server should only be reachable through Tailscale or another trusted network. Anyone who can reach port 8800 directly can send any login.
 
-The first time a browser loads the app after this was added, it uploads what it had in localStorage to the current user and deletes it. Values the user already has on the server are not overwritten. Playback positions saved before users existed stay readable to everyone until each user saves their own.
-
+The first time a browser loads the app after this was added, it uploads what it had in localStorage to the current user and deletes it. Values the user already has on the server are not overwritten.
 ## Server and worker split
 
 The app can run on one machine, but it is built to run as two:
