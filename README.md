@@ -11,7 +11,7 @@ Track progress and planned features on the [Trello board](https://trello.com/b/T
 The full end-to-end pipeline is working: scrape → translate → TTS → audio.
 
 **Working:**
-- **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me implemented, ttkan.co placeholder)
+- **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com), with site aliases and an optional headless-browser fetcher for sites with bot protection
 - **Translation** — Qwen 2.5 7B Instruct via HuggingFace Transformers, with Traditional→Simplified Chinese conversion (OpenCC) and an Opus-MT safety net for any Chinese the model leaves untranslated
 - **TTS** — Kokoro (`kokoro` package) with 25 English voices (American and British, male and female), voice preview, and voice selection via API
 - **User-managed find/replace** — two scopes: pre-translation rules rewrite the Chinese source before Qwen sees it (handy for pinning English placeholders so Qwen passes them through verbatim); post-translation rules rewrite the English output before Kokoro reads it (handy for fixing TTS mispronunciations like `feng shui → fĕng shwā'`). Each rule can be scoped to one novel or set as global. Whole-word case-insensitive matching for the post rules; plain longest-first substring for the pre rules.
@@ -71,13 +71,43 @@ The PWA frontend is served at `http://localhost:8800/` and the API docs at `http
 
 ## Configuration
 
-All settings are in `config.yaml`:
+Settings are read from `config.yaml` by default. Set the `READ_ALOUD_CONFIG` environment variable to load a different file (relative paths resolve from the repository root). `config.yaml.example` is a template for a single machine running everything. The real config files are gitignored because they hold IPs and paths.
 
-- **scraper** — per-site CSS selectors, request delay, retry count, user agent
-- **translation** — model path, beam size, max decoding length, device
+- **scraper** — per-site profiles, request delay, retry count, user agent
+- **translation** — model path, max decoding length, temperature, device
 - **tts** — engine (Kokoro), voice, speed, language code, device, sample rate, output format, paragraph pause duration
 - **server** — host, port, data directory, database path
-- **celery** — Redis broker/backend URLs
+- **celery** — Redis broker and result backend URLs
+- **internal_api** — the server URL the worker uses for `/internal/*` calls
+
+### Scraper site profiles
+
+Each entry under `scraper.sites` is keyed by the site's canonical domain (without `www.`). Profiles can set `content_selector`, `title_selector`, `next_page_selector`, `encoding`, and `notes`. The scraper also has site-specific code keyed on the canonical domain, so a new site may need changes in `app/pipeline/scraper.py` as well as a profile.
+
+- `aliases` — other domains that are the same site (mirrors, regional domains). They resolve to the canonical profile, including its site-specific code.
+- `use_browser` — fetch pages with headless Chromium through Playwright instead of httpx. Needed for sites with Cloudflare or bot challenges. `browser_wait_time` sets the milliseconds to wait for JavaScript after the page loads.
+
+Playwright needs its browser installed on the machine that scrapes (the server, see below): `python -m playwright install --with-deps chromium`.
+
+## Server and worker split
+
+The app can run on one machine, but it is built to run as two:
+
+- **Server** — runs FastAPI and the PWA, Redis, and the scraper. It is the only process that writes the SQLite database. It serves audio and text from `server.data_dir`. It needs no GPU.
+- **Worker** — runs the Celery worker with the GPU (translation and TTS). It pulls work from the server's Redis broker and reports results through the server's `/internal/*` endpoints. It writes chapter text and audio files into `server.data_dir`.
+
+Each machine uses its own config file, selected with `READ_ALOUD_CONFIG`. By convention these are `config.server.yaml` and `config.worker.yaml`. `start_worker.py` sets the worker's file for you.
+
+What has to line up between the two:
+
+- `server.data_dir` must point at the same storage on both machines (for example an NFS or SMB share). The worker writes files there and the server serves them. The database path should stay on the server only.
+- `celery.broker_url` and `celery.result_backend` on the worker must point at the server's Redis. The server's Redis must be reachable from the worker.
+- `internal_api.base_url` on the worker must be the server's address, for example `http://<server>:8800`. These endpoints are not authenticated, so only expose them on a trusted network such as Tailscale.
+- `scraper` settings only matter on the server. `translation` and `tts` settings only matter on the worker.
+
+On the server, the service can be run with `uvicorn app.main:app --host 0.0.0.0 --port 8800` and `READ_ALOUD_CONFIG=config.server.yaml`. Running `python start.py` instead starts Redis, a local Celery worker, and FastAPI together on one machine.
+
+If `data_dir` is a network mount and audio requests fail with permission errors, remount the share. A mount that went stale after the file server rebooted can look like this.
 
 ## Project Structure
 

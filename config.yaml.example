@@ -43,12 +43,14 @@ scraper:
       toc_url_pattern: /html/{group}/{book_id}/
       use_browser: true
     ttkan.co:
+      browser_wait_time: 5000
       chapter_url_pattern: /novel/pagea/{slug}_{number}.html
       content_selector: .content
       next_page_selector: .next_page_links a
-      notes: Nuxt.js SSR site. Content in .content with <p> tags.
+      notes: Nuxt.js SSR site. Content in .content with <p> tags. Serves a bot challenge to plain HTTP clients, so it needs Playwright.
       title_selector: .title h1
       toc_url_pattern: /novel/chapters/{slug}
+      use_browser: true
   user_agent: Mozilla/5.0 (compatible; personal audiobook project)
 server:
   data_dir: ./data
@@ -69,3 +71,6 @@ tts:
   sample_rate: 24000
   speed: 1.0
   voice: af_bella
+internal_api:
+  base_url: http://localhost:8800
+  request_timeout_seconds: 30.0
