@@ -2156,6 +2156,9 @@ function applyUserState(me) {
     listenedChapters = me.listened;
     resumeState = me.resume;
     applySavedSpeed(settings.playback_speed);
+    document.getElementById("current-user-label").textContent = me.user_id === "local"
+        ? "Using local profile (missing Tailscale Identity)"
+        : `Signed in as ${me.user_id}`;
 }
 
 async function loadUserState() {
