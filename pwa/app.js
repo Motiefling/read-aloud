@@ -63,6 +63,13 @@ const speedControl = document.getElementById("speed-control");
 const speedDisplay = document.getElementById("speed-display");
 const speedBar = document.getElementById("player-speed-bar");
 const btnSpeed = document.getElementById("btn-speed");
+const btnSleep = document.getElementById("btn-sleep");
+const sleepModal = document.getElementById("sleep-modal");
+const sleepStatus = document.getElementById("sleep-status");
+const btnSleepOff = document.getElementById("btn-sleep-off");
+const sleepCustomAmount = document.getElementById("sleep-custom-amount");
+const sleepCustomMode = document.getElementById("sleep-custom-mode");
+const sleep = { timer: null, tick: null };
 const playerCurrentTime = document.getElementById("player-current-time");
 const playerDuration = document.getElementById("player-duration");
 const playerNovelTitle = document.getElementById("player-novel-title");
@@ -1312,7 +1319,7 @@ function releaseWebLock() {
     if (wakeLockRelease) wakeLockRelease();
 }
 
-function loadChapter(chapter) {
+function loadChapter(chapter, { autoplay = true } = {}) {
     chapterTransition = true; // suppress pause handler side-effects
     currentChapter = chapter;
     // Snapshot the novel/playlist that owns this chapter, so subsequent
@@ -1349,9 +1356,13 @@ function loadChapter(chapter) {
             : `Chapter ${chapter.chapter_number}`;
     playerBar.classList.remove("hidden");
 
-    audio.play().finally(() => { chapterTransition = false; });
+    if (autoplay) {
+        audio.play().finally(() => { chapterTransition = false; });
+        startPlaybackSaving();
+    } else {
+        chapterTransition = false;
+    }
     renderChapterList(); // refresh to highlight current
-    startPlaybackSaving();
     savePlaybackPosition();
     // Preload the chapter after this one
     preloadNextChapter();
@@ -1376,6 +1387,7 @@ btnPlayPause.addEventListener("click", () => {
 
 audio.addEventListener("play", () => {
     userPaused = false;
+    if (sleepTimeExpired()) cancelSleepTimer();
     btnPlayPause.innerHTML = '<span class="material-icons">pause</span>'; // pause icon
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
     acquireWebLock(); // prevent browser from freezing the page
@@ -1434,6 +1446,126 @@ speedControl.addEventListener("input", () => {
     updatePositionState();
 });
 
+// ===================== Sleep Timer =====================
+
+function formatRemaining(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = String(total % 60).padStart(2, "0");
+    return hours > 0
+        ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
+        : `${minutes}:${seconds}`;
+}
+
+function sleepLabel() {
+    if (!sleep.timer) return "";
+    return sleep.timer.mode === "time"
+        ? formatRemaining(sleep.timer.endsAt - Date.now())
+        : `${sleep.timer.remaining} ch`;
+}
+
+function updateSleepUi() {
+    const active = sleep.timer !== null;
+    const label = sleepLabel();
+    btnSleep.classList.toggle("active", active);
+    btnSleep.querySelector(".material-icons").textContent = active ? "snooze" : "alarm_off";
+    btnSleep.querySelector(".sleep-remaining").textContent = label;
+    btnSleep.setAttribute("aria-label", active ? `Sleep timer, ${label} left` : "Sleep timer off");
+    btnSleepOff.hidden = !active;
+    if (!active) {
+        sleepStatus.textContent = "The timer is off.";
+    } else if (sleep.timer.mode === "time") {
+        sleepStatus.textContent = `Pausing in ${label}.`;
+    } else {
+        const left = sleep.timer.remaining;
+        sleepStatus.textContent = `Pausing after ${left} more chapter${left === 1 ? "" : "s"}.`;
+    }
+}
+
+function cancelSleepTimer() {
+    clearInterval(sleep.tick);
+    sleep.tick = null;
+    sleep.timer = null;
+    updateSleepUi();
+}
+
+function startSleepTimer(mode, amount) {
+    cancelSleepTimer();
+    if (mode === "time") {
+        sleep.timer = { mode, endsAt: Date.now() + amount * 60000 };
+        sleep.tick = setInterval(() => {
+            checkSleepTimer();
+            if (sleep.timer) updateSleepUi();
+        }, 1000);
+    } else {
+        sleep.timer = { mode, remaining: amount };
+    }
+    updateSleepUi();
+}
+
+function sleepTimeExpired() {
+    return sleep.timer !== null && sleep.timer.mode === "time" && Date.now() >= sleep.timer.endsAt;
+}
+
+function checkSleepTimer() {
+    if (!sleepTimeExpired()) return;
+    if (!audio.paused) {
+        userPaused = true;
+        audio.pause();
+    }
+    cancelSleepTimer();
+}
+
+function consumeSleepChapter() {
+    if (!sleep.timer || sleep.timer.mode !== "chapters") return false;
+    sleep.timer.remaining -= 1;
+    if (sleep.timer.remaining > 0) {
+        updateSleepUi();
+        return false;
+    }
+    cancelSleepTimer();
+    return true;
+}
+
+btnSleep.addEventListener("click", () => {
+    updateSleepUi();
+    sleepModal.classList.remove("hidden");
+});
+
+document.getElementById("btn-close-sleep").addEventListener("click", () => {
+    sleepModal.classList.add("hidden");
+});
+
+sleepModal.addEventListener("click", (e) => {
+    if (e.target === sleepModal) sleepModal.classList.add("hidden");
+});
+
+document.getElementById("sleep-presets").addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-mode]");
+    if (!button) return;
+    startSleepTimer(button.dataset.mode, parseInt(button.dataset.amount, 10));
+    sleepModal.classList.add("hidden");
+});
+
+document.getElementById("btn-sleep-custom-start").addEventListener("click", () => {
+    const mode = sleepCustomMode.value;
+    const amount = parseInt(sleepCustomAmount.value, 10);
+    const limit = mode === "time" ? 720 : 99;
+    if (!Number.isInteger(amount) || amount < 1 || amount > limit) {
+        sleepCustomAmount.focus();
+        return;
+    }
+    startSleepTimer(mode, amount);
+    sleepCustomAmount.value = "";
+    sleepModal.classList.add("hidden");
+});
+
+btnSleepOff.addEventListener("click", () => {
+    cancelSleepTimer();
+    sleepModal.classList.add("hidden");
+});
+
 function applySavedSpeed(speed) {
     if (typeof speed === "number" && speed >= 0.5 && speed <= 3.0) {
         speedControl.value = speed;
@@ -1454,6 +1586,7 @@ audio.addEventListener("loadedmetadata", () => {
 });
 
 audio.addEventListener("timeupdate", () => {
+    checkSleepTimer();
     if (audio.duration) {
         playerScrubber.value = (audio.currentTime / audio.duration) * 100;
         playerCurrentTime.textContent = formatTime(audio.currentTime);
@@ -1480,9 +1613,11 @@ audio.addEventListener("ended", async () => {
     }
     savePlaybackPosition();
     if (!currentChapter) return;
+    const stopAfterThis = consumeSleepChapter();
+    if (stopAfterThis) userPaused = true;
     const nextChapter = getNextReadyChapter(currentChapter.chapter_number);
     if (nextChapter) {
-        loadChapter(nextChapter);
+        loadChapter(nextChapter, { autoplay: !stopAfterThis });
     } else {
         releaseWebLock();
     }
