@@ -36,6 +36,7 @@ let userPaused = false; // true when user explicitly pauses (vs. browser/OS inte
 let novelSortOrder = "newest"; // "newest" or "oldest"
 let chapterSortOrder = "asc"; // "asc" or "desc"
 let hideReadChapters = false; // hide listened chapters
+let novelFilter = "all"; // "all", "ready", "processing" or "attention"
 
 // ===================== DOM Elements =====================
 
@@ -96,11 +97,53 @@ document.getElementById("btn-queue").addEventListener("click", () => {
 });
 
 // Sort toggles
-document.getElementById("btn-sort-novels").addEventListener("click", () => {
-    novelSortOrder = novelSortOrder === "newest" ? "oldest" : "newest";
+const novelFilterModal = document.getElementById("novel-filter-modal");
+
+function syncNovelFilterInputs() {
+    for (const input of novelFilterModal.querySelectorAll('input[name="novel-order"]')) {
+        input.checked = input.value === novelSortOrder;
+    }
+    for (const input of novelFilterModal.querySelectorAll('input[name="novel-filter"]')) {
+        input.checked = input.value === novelFilter;
+    }
+}
+
+function setNovelOrder(order) {
+    novelSortOrder = order;
     saveSetting("novel_sort", novelSortOrder);
     updateSortButtonLabels();
     renderNovelList();
+}
+
+function setNovelFilter(filter) {
+    novelFilter = filter;
+    saveSetting("novel_filter", novelFilter);
+    updateSortButtonLabels();
+    renderNovelList();
+}
+
+document.getElementById("btn-sort-novels").addEventListener("click", () => {
+    syncNovelFilterInputs();
+    novelFilterModal.classList.remove("hidden");
+});
+
+document.getElementById("btn-close-novel-filter").addEventListener("click", () => {
+    novelFilterModal.classList.add("hidden");
+});
+
+novelFilterModal.addEventListener("click", (e) => {
+    if (e.target === novelFilterModal) novelFilterModal.classList.add("hidden");
+});
+
+document.getElementById("btn-reset-novel-filter").addEventListener("click", () => {
+    setNovelOrder("newest");
+    setNovelFilter("all");
+    syncNovelFilterInputs();
+});
+
+novelFilterModal.addEventListener("change", (e) => {
+    if (e.target.name === "novel-order") setNovelOrder(e.target.value);
+    if (e.target.name === "novel-filter") setNovelFilter(e.target.value);
 });
 
 document.getElementById("btn-sort-chapters").addEventListener("click", () => {
@@ -134,10 +177,9 @@ document.addEventListener("click", (e) => {
 
 function updateSortButtonLabels() {
     const novelBtn = document.getElementById("btn-sort-novels");
-    novelBtn.title = novelSortOrder === "newest" ? "Newest first" : "Oldest first";
-    novelBtn.innerHTML = novelSortOrder === "newest"
-        ? '<span class="material-icons">arrow_downward</span>'
-        : '<span class="material-icons">arrow_upward</span>';
+    const filtered = novelFilter !== "all" || novelSortOrder !== "newest";
+    novelBtn.classList.toggle("filter-active", filtered);
+    novelBtn.title = filtered ? "Sort and filter novels (customised)" : "Sort and filter novels";
 
     const chapterBtn = document.getElementById("btn-sort-chapters");
     chapterBtn.title = chapterSortOrder === "asc" ? "Oldest first" : "Newest first";
@@ -174,6 +216,13 @@ async function loadNovels() {
     }
 }
 
+function novelCategory(novel) {
+    if (novel.status === "failed" || novel._hasInterruptedJob) return "attention";
+    const busy = ["scraping", "active", "queued", "paused"].includes(novel.queue_status)
+        || ["pending", "processing", "scraped"].includes(novel.status);
+    return busy ? "processing" : "ready";
+}
+
 function renderNovelList() {
     novelList.innerHTML = "";
     if (novels.length === 0) {
@@ -183,8 +232,14 @@ function renderNovelList() {
         return;
     }
     // API returns newest-first by default; reverse for oldest-first
-    const sorted = [...novels];
+    const sorted = novels.filter((n) => novelFilter === "all" || novelCategory(n) === novelFilter);
     if (novelSortOrder === "oldest") sorted.reverse();
+    if (sorted.length === 0) {
+        novelList.innerHTML =
+            '<p style="color: var(--text-secondary); text-align: center; padding: 2rem;">' +
+            "No novels match this filter.</p>";
+        return;
+    }
     for (const novel of sorted) {
         const card = document.createElement("div");
         const isActive = currentNovel && currentNovel.id === novel.id;
@@ -2152,6 +2207,7 @@ function applyUserState(me) {
     const settings = me.settings;
     if (settings.novel_sort) novelSortOrder = settings.novel_sort;
     if (settings.chapter_sort) chapterSortOrder = settings.chapter_sort;
+    if (settings.novel_filter) novelFilter = settings.novel_filter;
     hideReadChapters = settings.hide_read === true;
     listenedChapters = me.listened;
     resumeState = me.resume;

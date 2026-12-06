@@ -8,7 +8,7 @@ from app.models import UserMigrationRequest, UserSettingUpdate
 
 router = APIRouter()
 
-SETTING_KEYS = {"novel_sort", "chapter_sort", "hide_read", "playback_speed"}
+SETTING_KEYS = {"novel_sort", "chapter_sort", "novel_filter", "hide_read", "playback_speed"}
 
 
 def _check_key(key: str) -> None:

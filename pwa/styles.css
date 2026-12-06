@@ -470,6 +470,40 @@ header button {
     color: var(--text-primary);
 }
 
+/* ===================== Sort & Filter Modal ===================== */
+.option-group {
+    border: none;
+    padding: 0;
+    margin: 0 0 1rem;
+}
+
+.option-group legend {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 0.25rem;
+}
+
+.option-group label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.5rem 0;
+    font-size: 1rem;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.option-group input[type="radio"] {
+    accent-color: var(--accent);
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.btn-sort.filter-active {
+    background: var(--accent) !important;
+}
+
 /* ===================== Find/Replace Modal ===================== */
 .modal-content-wide {
     max-width: 720px;
