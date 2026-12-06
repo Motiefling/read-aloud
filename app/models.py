@@ -32,6 +32,11 @@ class PlaybackStateUpdate(BaseModel):
     playback_speed: float = 2.0
 
 
+class TagsUpdate(BaseModel):
+    """Replace the tags on a novel."""
+    tags: list[str]
+
+
 class UserSettingUpdate(BaseModel):
     """Set one per-user setting."""
     value: Any
@@ -61,6 +66,7 @@ class NovelResponse(BaseModel):
     status: str = "pending"
     queue_position: int | None = None
     queue_status: str | None = None
+    tags: list[str] = []
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

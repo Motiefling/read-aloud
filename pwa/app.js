@@ -38,6 +38,7 @@ let chapterSortOrder = "asc"; // "asc" or "desc"
 let hideReadChapters = false; // hide listened chapters
 let novelFilter = "all"; // "all", "ready", "processing" or "attention"
 let novelSortBy = "added"; // "added" or "played"
+let novelTagFilter = { include: [], exclude: [] }; // tags a novel must all have, and must have none of
 let playedAt = {}; // { novelId: last played time in ms }
 
 // ===================== DOM Elements =====================
@@ -101,7 +102,69 @@ document.getElementById("btn-queue").addEventListener("click", () => {
 // Sort toggles
 const novelFilterModal = document.getElementById("novel-filter-modal");
 
+function allNovelTags() {
+    return [...new Set(novels.flatMap((novel) => novel.tags || []))].sort();
+}
+
+function activeTagFilter() {
+    const known = allNovelTags();
+    return {
+        include: novelTagFilter.include.filter((tag) => known.includes(tag)),
+        exclude: novelTagFilter.exclude.filter((tag) => known.includes(tag)),
+    };
+}
+
+function tagToggle(tag, mode, pressed) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `tag-toggle ${mode}`;
+    button.dataset.tag = tag;
+    button.dataset.mode = mode;
+    button.setAttribute("aria-pressed", String(pressed));
+    button.setAttribute("aria-label", `${mode === "include" ? "Include" : "Exclude"} ${tag}`);
+    button.textContent = mode === "include" ? "+" : "\u2212";
+    return button;
+}
+
+function toggleTagFilter(tag, mode) {
+    const active = activeTagFilter();
+    const other = mode === "include" ? "exclude" : "include";
+    setNovelTagFilter({
+        [mode]: active[mode].includes(tag) ? active[mode].filter((t) => t !== tag) : [...active[mode], tag],
+        [other]: active[other].filter((t) => t !== tag),
+    });
+    renderTagOptions();
+}
+
+function renderTagOptions() {
+    const container = document.getElementById("novel-tag-options");
+    container.replaceChildren();
+    const tags = allNovelTags();
+    if (tags.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "option-empty";
+        empty.textContent = "No tags yet. Add some from a novel's page.";
+        container.appendChild(empty);
+        return;
+    }
+    const active = activeTagFilter();
+    for (const tag of tags) {
+        const row = document.createElement("div");
+        row.className = "tag-filter-row";
+        const name = document.createElement("span");
+        name.className = "tag-name";
+        name.textContent = tag;
+        row.append(
+            name,
+            tagToggle(tag, "include", active.include.includes(tag)),
+            tagToggle(tag, "exclude", active.exclude.includes(tag)),
+        );
+        container.appendChild(row);
+    }
+}
+
 function syncNovelFilterInputs() {
+    renderTagOptions();
     for (const input of novelFilterModal.querySelectorAll('input[name="novel-sort-by"]')) {
         input.checked = input.value === novelSortBy;
     }
@@ -123,6 +186,13 @@ function setNovelOrder(order) {
 function setNovelSortBy(sortBy) {
     novelSortBy = sortBy;
     saveSetting("novel_sort_by", novelSortBy);
+    updateSortButtonLabels();
+    renderNovelList();
+}
+
+function setNovelTagFilter(filter) {
+    novelTagFilter = filter;
+    saveSetting("novel_tags", novelTagFilter);
     updateSortButtonLabels();
     renderNovelList();
 }
@@ -151,6 +221,7 @@ document.getElementById("btn-reset-novel-filter").addEventListener("click", () =
     setNovelSortBy("added");
     setNovelOrder("newest");
     setNovelFilter("all");
+    setNovelTagFilter({ include: [], exclude: [] });
     syncNovelFilterInputs();
 });
 
@@ -158,6 +229,11 @@ novelFilterModal.addEventListener("change", (e) => {
     if (e.target.name === "novel-sort-by") setNovelSortBy(e.target.value);
     if (e.target.name === "novel-order") setNovelOrder(e.target.value);
     if (e.target.name === "novel-filter") setNovelFilter(e.target.value);
+});
+
+novelFilterModal.addEventListener("click", (e) => {
+    const button = e.target.closest(".tag-toggle");
+    if (button) toggleTagFilter(button.dataset.tag, button.dataset.mode);
 });
 
 document.getElementById("btn-sort-chapters").addEventListener("click", () => {
@@ -191,7 +267,9 @@ document.addEventListener("click", (e) => {
 
 function updateSortButtonLabels() {
     const novelBtn = document.getElementById("btn-sort-novels");
-    const filtered = novelFilter !== "all" || novelSortOrder !== "newest" || novelSortBy !== "added";
+    const tagFilter = activeTagFilter();
+    const filtered = novelFilter !== "all" || novelSortOrder !== "newest" || novelSortBy !== "added"
+        || tagFilter.include.length > 0 || tagFilter.exclude.length > 0;
     novelBtn.classList.toggle("filter-active", filtered);
     novelBtn.title = filtered ? "Sort and filter novels (customised)" : "Sort and filter novels";
 
@@ -246,7 +324,13 @@ function renderNovelList() {
         return;
     }
     // API returns newest-first by default; reverse for oldest-first
-    const sorted = novels.filter((n) => novelFilter === "all" || novelCategory(n) === novelFilter);
+    const { include, exclude } = activeTagFilter();
+    const sorted = novels.filter((n) => {
+        const tags = n.tags || [];
+        return (novelFilter === "all" || novelCategory(n) === novelFilter)
+            && include.every((tag) => tags.includes(tag))
+            && !exclude.some((tag) => tags.includes(tag));
+    });
     if (novelSortOrder === "oldest") sorted.reverse();
     if (novelSortBy === "played") {
         const direction = novelSortOrder === "oldest" ? -1 : 1;
@@ -302,6 +386,9 @@ function renderNovelList() {
             `<div class="novel-card-body">` +
             `<div class="novel-title">${escapeHtml(novel.title)}</div>` +
             `<div class="novel-status">${statusText}</div>` +
+            ((novel.tags || []).length > 0
+                ? `<div class="tag-list">${novel.tags.map((tag) => `<span class="tag-chip">${escapeHtml(tag)}</span>`).join("")}</div>`
+                : "") +
             `</div>` +
             `<button class="btn-delete-novel" aria-label="Delete novel" title="Delete novel"><span class="material-icons">close</span></button>`;
 
@@ -495,6 +582,87 @@ document.getElementById("btn-rename-novel").addEventListener("click", async () =
     } catch (e) {
         console.error("Failed to rename novel:", e);
     }
+});
+
+// ===================== Novel Tags =====================
+
+const tagsModal = document.getElementById("tags-modal");
+const tagChips = document.getElementById("tag-chips");
+const tagInput = document.getElementById("tag-input");
+const tagSuggestions = document.getElementById("tag-suggestions");
+
+function renderTagEditor() {
+    tagChips.replaceChildren();
+    const current = currentNovel.tags || [];
+    for (const tag of current) {
+        const chip = document.createElement("span");
+        chip.className = "tag-chip";
+        const text = document.createElement("span");
+        text.textContent = tag;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "tag-remove";
+        remove.setAttribute("aria-label", `Remove ${tag}`);
+        remove.textContent = "\u00d7";
+        remove.addEventListener("click", () => saveNovelTags(current.filter((t) => t !== tag)));
+        chip.append(text, remove);
+        tagChips.appendChild(chip);
+    }
+    tagSuggestions.replaceChildren(
+        ...allNovelTags().filter((tag) => !current.includes(tag)).map((tag) => {
+            const option = document.createElement("option");
+            option.value = tag;
+            return option;
+        }),
+    );
+}
+
+async function saveNovelTags(tags) {
+    try {
+        const res = await fetch(`${API_BASE}/novels/${currentNovel.id}/tags`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tags }),
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            alert(err.detail || "Failed to save tags");
+            return;
+        }
+        const saved = await res.json();
+        currentNovel.tags = saved.tags;
+        const listed = novels.find((novel) => novel.id === currentNovel.id);
+        if (listed) listed.tags = saved.tags;
+        renderTagEditor();
+        renderNovelList();
+    } catch (e) {
+        console.error("Failed to save tags:", e);
+    }
+}
+
+document.getElementById("btn-edit-tags").addEventListener("click", () => {
+    if (!currentNovel) return;
+    tagInput.value = "";
+    renderTagEditor();
+    tagsModal.classList.remove("hidden");
+    tagInput.focus();
+});
+
+document.getElementById("btn-close-tags").addEventListener("click", () => {
+    tagsModal.classList.add("hidden");
+});
+
+tagsModal.addEventListener("click", (e) => {
+    if (e.target === tagsModal) tagsModal.classList.add("hidden");
+});
+
+tagInput.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== ",") return;
+    e.preventDefault();
+    const tag = tagInput.value.replaceAll(",", "").trim();
+    if (!tag) return;
+    tagInput.value = "";
+    saveNovelTags([...(currentNovel.tags || []), tag]);
 });
 
 // ===================== Chapter List =====================
@@ -2235,6 +2403,12 @@ function applyUserState(me) {
     if (settings.novel_sort) novelSortOrder = settings.novel_sort;
     if (settings.chapter_sort) chapterSortOrder = settings.chapter_sort;
     if (settings.novel_filter) novelFilter = settings.novel_filter;
+    if (settings.novel_tags) {
+        novelTagFilter = {
+            include: Array.isArray(settings.novel_tags.include) ? settings.novel_tags.include : [],
+            exclude: Array.isArray(settings.novel_tags.exclude) ? settings.novel_tags.exclude : [],
+        };
+    }
     if (settings.novel_sort_by) novelSortBy = settings.novel_sort_by;
     playedAt = Object.fromEntries(
         Object.entries(me.played).map(([novelId, time]) => [novelId, Date.parse(`${time.replace(" ", "T")}Z`)]),

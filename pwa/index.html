@@ -49,6 +49,7 @@
                     <button id="btn-pre-replace" aria-label="Chinese find and replace" title="Find &amp; replace (Chinese source)"><span class="material-icons">find_replace</span></button>
                     <button id="btn-post-replace" aria-label="English find and replace" title="Find &amp; replace (English / TTS)"><span class="material-icons">menu_book</span></button>
                     <button id="btn-rename-novel" aria-label="Rename novel" title="Rename novel"><span class="material-icons">edit</span></button>
+                    <button id="btn-edit-tags" aria-label="Edit tags" title="Edit tags"><span class="material-icons">label</span></button>
                     <button id="btn-add-chapters" aria-label="Download more chapters" title="Download more chapters"><span class="material-icons">add</span></button>
                     <button id="btn-check-updates" aria-label="Check for new chapters" title="Check for new chapters"><span class="material-icons">refresh</span></button>
                 </div>
@@ -109,9 +110,27 @@
                 <label><input type="radio" name="novel-filter" value="processing"><span>Still processing</span></label>
                 <label><input type="radio" name="novel-filter" value="attention"><span>Needs attention</span></label>
             </fieldset>
+            <fieldset class="option-group">
+                <legend>Tags (+ must have, &minus; must not have)</legend>
+                <div id="novel-tag-options"></div>
+            </fieldset>
             <div class="modal-actions">
                 <button type="button" id="btn-reset-novel-filter">Reset</button>
                 <button type="button" id="btn-close-novel-filter">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Novel Tags Modal -->
+    <div id="tags-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2>Tags</h2>
+            <div id="tag-chips" class="tag-list"></div>
+            <label for="tag-input">Add a tag</label>
+            <input type="text" id="tag-input" list="tag-suggestions" maxlength="40" placeholder="Type a tag and press Enter" autocomplete="off">
+            <datalist id="tag-suggestions"></datalist>
+            <div class="modal-actions">
+                <button type="button" id="btn-close-tags">Done</button>
             </div>
         </div>
     </div>

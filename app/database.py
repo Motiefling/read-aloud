@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS playback_state (
     PRIMARY KEY (user_id, novel_id)
 );
 
+CREATE TABLE IF NOT EXISTS novel_tags (
+    novel_id TEXT NOT NULL REFERENCES novels(id),
+    tag TEXT NOT NULL,
+    PRIMARY KEY (novel_id, tag)
+);
+
 CREATE TABLE IF NOT EXISTS user_settings (
     user_id TEXT NOT NULL,
     key TEXT NOT NULL,

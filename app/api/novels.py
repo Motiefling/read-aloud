@@ -6,11 +6,29 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from app.database import get_db
-from app.models import NovelRequest, NovelResponse, AddChaptersRequest, RenameRequest
+from app.models import NovelRequest, NovelResponse, AddChaptersRequest, RenameRequest, TagsUpdate
 from app.config import get_data_dir
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 40
+
+
+async def _load_tags(db, novel_id: str | None = None) -> dict[str, list[str]]:
+    """Map novel id to its sorted tags, for one novel or all of them."""
+    if novel_id is None:
+        cursor = await db.execute("SELECT novel_id, tag FROM novel_tags ORDER BY tag")
+    else:
+        cursor = await db.execute(
+            "SELECT novel_id, tag FROM novel_tags WHERE novel_id = ? ORDER BY tag",
+            (novel_id,),
+        )
+    tags: dict[str, list[str]] = {}
+    for row in await cursor.fetchall():
+        tags.setdefault(row["novel_id"], []).append(row["tag"])
+    return tags
 
 
 def _fire_background(coro):
@@ -77,7 +95,8 @@ async def list_novels():
             "FROM novels ORDER BY created_at DESC"
         )
         rows = await cursor.fetchall()
-        return [dict(row) for row in rows]
+        tags = await _load_tags(db)
+        return [{**dict(row), "tags": tags.get(row["id"], [])} for row in rows]
     finally:
         await db.close()
 
@@ -96,9 +115,40 @@ async def get_novel(novel_id: str):
         row = await cursor.fetchone()
         if row is None:
             raise HTTPException(404, "Novel not found")
-        return dict(row)
+        tags = await _load_tags(db, novel_id)
+        return {**dict(row), "tags": tags.get(novel_id, [])}
     finally:
         await db.close()
+
+
+@router.put("/{novel_id}/tags")
+async def set_novel_tags(novel_id: str, update: TagsUpdate):
+    """Replace a novel's tags. Tags are trimmed, lowercased and de-duplicated."""
+    tags: list[str] = []
+    for raw in update.tags:
+        tag = " ".join(raw.split()).lower()
+        if not tag or tag in tags:
+            continue
+        if len(tag) > MAX_TAG_LENGTH:
+            raise HTTPException(400, f"Tags can be at most {MAX_TAG_LENGTH} characters")
+        tags.append(tag)
+    if len(tags) > MAX_TAGS:
+        raise HTTPException(400, f"A novel can have at most {MAX_TAGS} tags")
+
+    db = await get_db()
+    try:
+        cursor = await db.execute("SELECT id FROM novels WHERE id = ?", (novel_id,))
+        if await cursor.fetchone() is None:
+            raise HTTPException(404, "Novel not found")
+        await db.execute("DELETE FROM novel_tags WHERE novel_id = ?", (novel_id,))
+        await db.executemany(
+            "INSERT INTO novel_tags (novel_id, tag) VALUES (?, ?)",
+            [(novel_id, tag) for tag in tags],
+        )
+        await db.commit()
+    finally:
+        await db.close()
+    return {"tags": sorted(tags)}
 
 
 @router.post("/{novel_id}/check-updates", response_model=dict)
@@ -281,6 +331,7 @@ async def delete_novel(novel_id: str):
         await db.execute("DELETE FROM jobs WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM playback_state WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM listened_chapters WHERE novel_id = ?", (novel_id,))
+        await db.execute("DELETE FROM novel_tags WHERE novel_id = ?", (novel_id,))
         await db.execute("DELETE FROM novels WHERE id = ?", (novel_id,))
         await db.commit()
     finally:

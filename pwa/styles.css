@@ -504,6 +504,74 @@ header button {
     background: var(--accent) !important;
 }
 
+/* ===================== Tags ===================== */
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+}
+
+.tag-chip .tag-remove {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0;
+}
+
+.tag-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+}
+
+.tag-filter-row .tag-name {
+    flex: 1;
+}
+
+.tag-toggle {
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text-primary);
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.tag-toggle.include[aria-pressed="true"] {
+    background: #2e7d4f;
+    border-color: #2e7d4f;
+}
+
+.tag-toggle.exclude[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.option-empty {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    padding: 0.5rem 0;
+}
+
 /* ===================== Find/Replace Modal ===================== */
 .modal-content-wide {
     max-width: 720px;
