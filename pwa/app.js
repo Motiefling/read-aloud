@@ -61,6 +61,8 @@ const btnNextChapter = document.getElementById("btn-next-chapter");
 const playerScrubber = document.getElementById("player-scrubber");
 const speedControl = document.getElementById("speed-control");
 const speedDisplay = document.getElementById("speed-display");
+const speedBar = document.getElementById("player-speed-bar");
+const btnSpeed = document.getElementById("btn-speed");
 const playerCurrentTime = document.getElementById("player-current-time");
 const playerDuration = document.getElementById("player-duration");
 const playerNovelTitle = document.getElementById("player-novel-title");
@@ -1412,10 +1414,22 @@ btnNextChapter.addEventListener("click", () => {
 });
 
 // Playback speed (stored per user on the server)
+function showSpeed(speed) {
+    const label = `${speed.toFixed(1)}x`;
+    speedDisplay.textContent = label;
+    btnSpeed.textContent = label;
+}
+
+btnSpeed.addEventListener("click", () => {
+    const open = !speedBar.classList.toggle("hidden");
+    btnSpeed.setAttribute("aria-expanded", String(open));
+    btnSpeed.classList.toggle("active", open);
+});
+
 speedControl.addEventListener("input", () => {
     const speed = parseFloat(speedControl.value);
     audio.playbackRate = speed;
-    speedDisplay.textContent = `${speed.toFixed(1)}x`;
+    showSpeed(speed);
     saveSetting("playback_speed", speed);
     updatePositionState();
 });
@@ -1423,7 +1437,7 @@ speedControl.addEventListener("input", () => {
 function applySavedSpeed(speed) {
     if (typeof speed === "number" && speed >= 0.5 && speed <= 3.0) {
         speedControl.value = speed;
-        speedDisplay.textContent = `${speed.toFixed(1)}x`;
+        showSpeed(speed);
         audio.playbackRate = speed;
     }
 }
@@ -2283,7 +2297,7 @@ async function resumePlaybackForNovel(novelId) {
     audio.load();
     audio.playbackRate = currentSpeed;
     speedControl.value = currentSpeed;
-    speedDisplay.textContent = `${currentSpeed.toFixed(1)}x`;
+    showSpeed(currentSpeed);
 
     playerNovelTitle.textContent = playingNovel.title;
     playerChapterTitle.textContent = chapter.title_english

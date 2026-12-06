@@ -234,8 +234,9 @@
             <button id="btn-play-pause" aria-label="Play/Pause"><span class="material-icons">play_arrow</span></button>
             <button id="btn-skip-forward" aria-label="Skip forward 15s"><span class="material-icons">forward_10</span></button>
             <button id="btn-next-chapter" aria-label="Next chapter"><span class="material-icons">skip_next</span></button>
+            <button id="btn-speed" class="btn-speed" aria-label="Playback speed" aria-expanded="false" aria-controls="player-speed-bar">1.0x</button>
         </div>
-        <div class="player-speed">
+        <div id="player-speed-bar" class="player-speed hidden">
             <label for="speed-control">Speed:</label>
             <input type="range" id="speed-control" min="0.5" max="3.0" step="0.1" value="1.0">
             <span id="speed-display">1.0x</span>

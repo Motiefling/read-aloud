@@ -355,6 +355,7 @@ header button {
 }
 
 .player-controls {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -389,6 +390,39 @@ header button {
     gap: 0.5rem;
     font-size: 0.85rem;
     color: var(--text-secondary);
+}
+
+.player-speed.hidden {
+    display: none;
+}
+
+.player-controls .btn-speed {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.85rem;
+    min-width: 3rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.35rem 0.5rem;
+    color: var(--text-secondary);
+}
+
+.player-controls .btn-speed.active {
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
+@media (max-width: 360px) {
+    .player-controls {
+        gap: 0.5rem;
+    }
+
+    .player-controls .btn-speed {
+        min-width: 2.5rem;
+        padding: 0.35rem 0.25rem;
+    }
 }
 
 .player-speed input[type="range"] {
