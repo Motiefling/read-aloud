@@ -84,6 +84,70 @@ class TestTranslator:
         t._tokenizer.apply_chat_template.assert_called_once()
 
 
+def _scripted_translator(reply):
+    t = _make_mock_translator()
+    calls = []
+
+    def generate(message, **options):
+        calls.append(message)
+        return reply(message)
+
+    t._generate = generate
+    return t, calls
+
+
+def _numbers(message):
+    return [line.split("]")[0] + "]" for line in message.splitlines() if line.startswith("[")]
+
+
+class TestParagraphCompleteness:
+
+    def test_numbers_are_stripped_and_paragraphs_kept_in_order(self):
+        t, calls = _scripted_translator(
+            lambda m: "\n\n".join(f"{n} Line {n[1:-1]}." for n in _numbers(m))
+        )
+        assert t.translate_chapter("第一段\n第二段\n第三段") == "Line 1.\n\nLine 2.\n\nLine 3."
+        assert len(calls) == 1
+
+    def test_skipped_paragraph_is_translated_alone(self):
+        t, calls = _scripted_translator(
+            lambda m: "[1] First.\n[3] Third." if m.startswith("[") else "Second."
+        )
+        assert t.translate_chapter("第一段\n第二段\n第三段") == "First.\n\nSecond.\n\nThird."
+        assert calls[1:] == ["第二段"]
+
+    def test_much_too_short_paragraph_is_retried(self):
+        full = " ".join(["word"] * 40)
+        t, calls = _scripted_translator(lambda m: "[1] Short." if m.startswith("[") else full)
+        assert t.translate_chapter("天" * 60) == full
+        assert len(calls) == 2
+
+    def test_paragraph_that_never_comes_back_fails_the_chapter(self):
+        t, _ = _scripted_translator(lambda m: "")
+        with pytest.raises(TranslationError, match="returned nothing"):
+            t.translate_chapter("第一段")
+
+    def test_long_chapters_are_split_into_small_chunks(self):
+        t, calls = _scripted_translator(
+            lambda m: "\n".join(f"{n} " + " ".join(["word"] * 200) for n in _numbers(m))
+        )
+        result = t.translate_chapter("\n".join(["天" * 300] * 5))
+        assert len(calls) == 3
+        assert len(result.split("\n\n")) == 5
+
+    def test_oversized_paragraph_stays_one_paragraph(self):
+        t, _ = _scripted_translator(
+            lambda m: "\n".join(f"{n} " + " ".join(["word"] * 300) for n in _numbers(m))
+        )
+        result = t.translate_chapter(("天" * 99 + "\u3002") * 20)
+        assert "\n" not in result
+
+    def test_lines_without_chinese_pass_through(self):
+        t, calls = _scripted_translator(lambda m: "[1] Hello.")
+        assert t.translate_chapter("----\n你好") == "----\n\nHello."
+        assert calls == ["[1] 你好"]
+
+
 class TestChineseDetect:
     """Tests for Chinese character detection utilities."""
 

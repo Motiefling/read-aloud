@@ -23,9 +23,17 @@ from app.utils.chinese_detect import is_chinese_char, extract_chinese_segments
 
 logger = logging.getLogger(__name__)
 
-# Max Chinese characters per translation chunk.  Keeping this moderate
-# reduces the chance of Qwen hallucinating on long context.
-_MAX_CHAPTER_CHARS = 3000
+_MAX_CHUNK_CHARS = 800
+_MIN_WORDS_PER_CHINESE_CHAR = 0.3
+_SHORT_CHECK_MIN_CHARS = 40
+_PINYIN_MIN_CHECK_LENGTH = 300
+
+_NUMBER_MARKER_RE = re.compile(r"^[ \t]*[\[【][ \t]*(\d+)[ \t]*[\]】][ \t]*", re.MULTILINE)
+_NUMBERING_RULE = (
+    "\n- Each paragraph of the input starts with a number in square brackets, "
+    "such as [1]. Start the translation of each paragraph with the same number. "
+    "Keep every number, in order, and never merge or split paragraphs."
+)
 
 # Chinese sentence-ending punctuation used for splitting long paragraphs.
 _SENTENCE_ENDINGS = re.compile(r'(?<=[。！？；…」』])')
@@ -52,6 +60,46 @@ def _pinyin_density(text: str) -> float:
     if not text:
         return 0.0
     return len(_PINYIN_DIACRITIC_RE.findall(text)) / len(text)
+
+
+def _is_pinyin_output(text: str) -> bool:
+    return len(text) >= _PINYIN_MIN_CHECK_LENGTH and _pinyin_density(text) > _PINYIN_DENSITY_THRESHOLD
+
+
+def _number_paragraphs(paragraphs: list[str]) -> str:
+    return "\n".join(f"[{number}] {paragraph}" for number, paragraph in enumerate(paragraphs, 1))
+
+
+def _parse_numbered(output: str, count: int) -> dict[int, str]:
+    parts = _NUMBER_MARKER_RE.split(output)
+    found: dict[int, str] = {}
+    for number, body in zip(parts[1::2], parts[2::2]):
+        body = " ".join(line.strip() for line in body.splitlines() if line.strip())
+        if 1 <= int(number) <= count and body:
+            found.setdefault(int(number), body)
+    return found
+
+
+def _looks_incomplete(source: str, translation: str) -> bool:
+    if not translation:
+        return True
+    chinese_chars = sum(1 for c in source if is_chinese_char(c))
+    return (
+        chinese_chars >= _SHORT_CHECK_MIN_CHARS
+        and len(translation.split()) < chinese_chars * _MIN_WORDS_PER_CHINESE_CHAR
+    )
+
+
+def _batch_by_size(items: list[tuple[int, str]], max_chars: int) -> list[list[tuple[int, str]]]:
+    batches: list[list[tuple[int, str]]] = []
+    size = 0
+    for item in items:
+        if not batches or size + len(item[1]) > max_chars:
+            batches.append([])
+            size = 0
+        batches[-1].append(item)
+        size += len(item[1])
+    return batches
 
 
 def _split_long_paragraph(text: str, max_chars: int) -> list[str]:
@@ -132,14 +180,20 @@ class Translator:
                 f"Model not found: '{self.config.model_path}': {e}"
             ) from e
 
-    def _generate(self, user_message: str, *, temperature: float | None = None) -> str:
+    def _generate(
+        self,
+        user_message: str,
+        *,
+        temperature: float | None = None,
+        system_prompt: str | None = None,
+    ) -> str:
         """Run a single chat completion with the system prompt and user message."""
         import time
 
         temp: float = self.config.temperature if temperature is None else temperature
 
         messages = [
-            {"role": "system", "content": self.config.system_prompt},
+            {"role": "system", "content": system_prompt or self.config.system_prompt},
             {"role": "user", "content": user_message},
         ]
         text = self._tokenizer.apply_chat_template(
@@ -158,8 +212,7 @@ class Translator:
                 temperature=temp,
                 do_sample=temp > 0,
                 top_p=0.9,
-                repetition_penalty=1.15,
-                no_repeat_ngram_size=6,
+                repetition_penalty=1.05,
             )
 
         output_tokens = outputs[0].shape[0] - input_len
@@ -168,6 +221,11 @@ class Translator:
             "Translation done: %d output tokens in %.1fs (%.0f tok/s)",
             output_tokens, elapsed, output_tokens / elapsed if elapsed > 0 else 0,
         )
+        if output_tokens >= self.config.max_new_tokens:
+            logger.warning(
+                "Translation hit the %d token limit and was cut off",
+                self.config.max_new_tokens,
+            )
 
         # Decode only the newly generated tokens
         result = self._tokenizer.decode(
@@ -242,13 +300,12 @@ class Translator:
         """
         Translate an entire chapter's text.
 
-        For chapters that fit within the model's context window, translates
-        in a single pass to maintain coherence. Falls back to paragraph-by-
-        paragraph translation for very long chapters.
+        Paragraphs are sent in small numbered batches, and any paragraph that
+        comes back missing or far too short is translated again on its own.
 
         Steps:
         1. Convert Traditional -> Simplified Chinese
-        2. Translate (single pass or chunked)
+        2. Translate in batches, checking every paragraph came back
         3. Run Opus-MT fallback on any Chinese characters Qwen left behind
 
         Pre-translation user rules should be applied to ``chinese_text`` by
@@ -262,46 +319,9 @@ class Translator:
             raise TranslationError("Model not loaded. Call load_model() first.")
 
         simplified = self._cc.convert(chinese_text)
-        logger.info(
-            "Translating chapter: %d chars (%s)",
-            len(simplified),
-            "single pass" if len(simplified) <= _MAX_CHAPTER_CHARS else "chunked",
-        )
 
         try:
-            if len(simplified) <= _MAX_CHAPTER_CHARS:
-                full_translation = self._generate(simplified)
-                density = _pinyin_density(full_translation)
-                if density > _PINYIN_DENSITY_THRESHOLD:
-                    logger.warning(
-                        "PINYIN DETECTED: %.2f%% diacritic density in Qwen "
-                        "output (threshold %.2f%%, len=%d). Retrying at "
-                        "temperature=0.9. Snippet: %r",
-                        density * 100,
-                        _PINYIN_DENSITY_THRESHOLD * 100,
-                        len(full_translation),
-                        full_translation[:200],
-                    )
-                    full_translation = self._generate(simplified, temperature=0.9)
-                    retry_density = _pinyin_density(full_translation)
-                    if retry_density > _PINYIN_DENSITY_THRESHOLD:
-                        logger.error(
-                            "PINYIN RETRY FAILED: %.2f%% diacritic density on "
-                            "second attempt. Snippet: %r",
-                            retry_density * 100,
-                            full_translation[:200],
-                        )
-                        raise TranslationError(
-                            f"Qwen produced pinyin instead of English on both "
-                            f"attempts (densities {density:.1%} then "
-                            f"{retry_density:.1%}); chapter cannot be translated."
-                        )
-                    logger.info(
-                        "PINYIN RETRY OK: density dropped to %.2f%%",
-                        retry_density * 100,
-                    )
-            else:
-                full_translation = self._translate_chunked(simplified)
+            full_translation = self._translate_paragraphs(simplified)
         except RuntimeError as e:
             raise TranslationError(f"Translation inference failed: {e}") from e
 
@@ -315,73 +335,97 @@ class Translator:
 
         return full_translation
 
-    def _translate_chunked(self, text: str) -> str:
-        """Translate long text by splitting into paragraph-sized chunks.
+    def _translate_paragraphs(self, text: str) -> str:
+        paragraphs = [line.strip() for line in text.split("\n") if line.strip()]
+        results: list[list[str]] = [[] for _ in paragraphs]
+        pieces: list[tuple[int, str]] = []
+        for index, paragraph in enumerate(paragraphs):
+            if any(is_chinese_char(c) for c in paragraph):
+                pieces.extend(
+                    (index, piece) for piece in _split_long_paragraph(paragraph, _MAX_CHUNK_CHARS)
+                )
+            else:
+                results[index].append(paragraph)
 
-        Paragraphs that exceed ``_MAX_CHAPTER_CHARS`` on their own are
-        further split on Chinese sentence-ending punctuation so that each
-        piece stays within the limit.
-        """
-        paragraphs = text.split("\n")
-        chunk: list[str] = []
-        chunk_len = 0
-        translated_parts: list[str] = []
+        batches = _batch_by_size(pieces, _MAX_CHUNK_CHARS)
+        logger.info(
+            "Translating chapter: %d chars, %d paragraphs in %d chunk(s)",
+            len(text), len(paragraphs), len(batches),
+        )
+        for chunk_number, batch in enumerate(batches, 1):
+            translations = self._translate_batch([piece for _, piece in batch], chunk_number)
+            for (index, _), translation in zip(batch, translations):
+                results[index].append(translation)
 
-        def _flush():
-            nonlocal chunk, chunk_len
-            if not chunk:
-                return
-            chunk_text = "\n".join(chunk)
-            chunk_idx = len(translated_parts) + 1
-            logger.info("Translating chunk %d (%d chars)", chunk_idx, chunk_len)
-            translated = self._generate(chunk_text)
-            density = _pinyin_density(translated)
-            if density > _PINYIN_DENSITY_THRESHOLD:
+        return "\n\n".join(" ".join(parts) for parts in results)
+
+    def _translate_batch(self, paragraphs: list[str], chunk_number: int) -> list[str]:
+        output = self._generate_checked(
+            _number_paragraphs(paragraphs),
+            chunk_number,
+            self.config.system_prompt + _NUMBERING_RULE,
+        )
+        found = _parse_numbered(output, len(paragraphs))
+        translations = []
+        for number, paragraph in enumerate(paragraphs, 1):
+            translation = found.get(number, "")
+            if _looks_incomplete(paragraph, translation):
                 logger.warning(
-                    "PINYIN DETECTED on chunk %d: %.2f%% diacritic density "
-                    "(threshold %.2f%%, len=%d). Retrying at temperature=0.9. "
-                    "Snippet: %r",
-                    chunk_idx,
-                    density * 100,
-                    _PINYIN_DENSITY_THRESHOLD * 100,
-                    len(translated),
-                    translated[:200],
+                    "Chunk %d paragraph %d is %s, translating it alone: %r",
+                    chunk_number, number,
+                    "too short" if translation else "missing",
+                    paragraph[:80],
                 )
-                translated = self._generate(chunk_text, temperature=0.9)
-                retry_density = _pinyin_density(translated)
-                if retry_density > _PINYIN_DENSITY_THRESHOLD:
-                    logger.error(
-                        "PINYIN RETRY FAILED on chunk %d: %.2f%% diacritic "
-                        "density on second attempt. Snippet: %r",
-                        chunk_idx,
-                        retry_density * 100,
-                        translated[:200],
-                    )
-                    raise TranslationError(
-                        f"Qwen produced pinyin instead of English on chunk "
-                        f"{chunk_idx} on both attempts (densities "
-                        f"{density:.1%} then {retry_density:.1%})."
-                    )
-                logger.info(
-                    "PINYIN RETRY OK on chunk %d: density dropped to %.2f%%",
-                    chunk_idx, retry_density * 100,
-                )
-            translated_parts.append(translated)
-            chunk = []
-            chunk_len = 0
+                translation = self._retry_paragraph(paragraph, translation)
+            translations.append(translation)
+        return translations
 
-        for para in paragraphs:
-            # Split oversized paragraphs on Chinese sentence boundaries
-            pieces = _split_long_paragraph(para, _MAX_CHAPTER_CHARS) if len(para) > _MAX_CHAPTER_CHARS else [para]
+    def _retry_paragraph(self, paragraph: str, best: str) -> str:
+        for temperature in (None, 0.9):
+            if not _looks_incomplete(paragraph, best):
+                break
+            candidate = _NUMBER_MARKER_RE.sub("", self._generate(paragraph, temperature=temperature)).strip()
+            if not _is_pinyin_output(candidate):
+                best = max(best, candidate, key=len)
+        if not best:
+            raise TranslationError(f"Qwen returned nothing for a paragraph: {paragraph[:80]!r}")
+        return best
 
-            for piece in pieces:
-                if chunk and chunk_len + len(piece) > _MAX_CHAPTER_CHARS:
-                    _flush()
-                chunk.append(piece)
-                chunk_len += len(piece)
-
-        _flush()
-        return "\n\n".join(translated_parts)
+    def _generate_checked(self, message: str, chunk_number: int, system_prompt: str) -> str:
+        translated = self._generate(message, system_prompt=system_prompt)
+        if not _is_pinyin_output(translated):
+            return translated
+        density = _pinyin_density(translated)
+        logger.warning(
+            "PINYIN DETECTED on chunk %d: %.2f%% diacritic density "
+            "(threshold %.2f%%, len=%d). Retrying at temperature=0.9. "
+            "Snippet: %r",
+            chunk_number,
+            density * 100,
+            _PINYIN_DENSITY_THRESHOLD * 100,
+            len(translated),
+            translated[:200],
+        )
+        translated = self._generate(message, temperature=0.9, system_prompt=system_prompt)
+        retry_density = _pinyin_density(translated)
+        if _is_pinyin_output(translated):
+            logger.error(
+                "PINYIN RETRY FAILED on chunk %d: %.2f%% diacritic "
+                "density on second attempt. Snippet: %r",
+                chunk_number,
+                retry_density * 100,
+                translated[:200],
+            )
+            raise TranslationError(
+                f"Qwen produced pinyin instead of English on chunk "
+                f"{chunk_number} on both attempts (densities "
+                f"{density:.1%} then {retry_density:.1%})."
+            )
+        logger.info(
+            "PINYIN RETRY OK on chunk %d: density dropped to %.2f%%",
+            chunk_number, retry_density * 100,
+        )
+        return translated
 
 
 # --------------- Module-level singleton ---------------
