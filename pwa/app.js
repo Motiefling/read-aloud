@@ -542,7 +542,9 @@ async function openNovel(novel) {
     showView("chapters-view");
     renderNovelList(); // Update active highlight in sidebar
     notes = [];
+    hideNovelResumeBanner();
     await Promise.all([loadChapters(novel.id), loadNovelJobs(novel.id), loadNotes(novel.id)]);
+    await showNovelResumeBanner(novel);
 }
 
 function startJobPolling() {
@@ -1645,6 +1647,7 @@ function releaseWebLock() {
 }
 
 function loadChapter(chapter, { autoplay = true } = {}) {
+    hideNovelResumeBanner();
     chapterTransition = true; // suppress pause handler side-effects
     currentChapter = chapter;
     // Snapshot the novel/playlist that owns this chapter, so subsequent
@@ -2741,6 +2744,7 @@ document.getElementById("btn-resume-listening").addEventListener("click", async 
 });
 
 async function resumePlaybackForNovel(novelId) {
+    hideNovelResumeBanner();
     const pos = await loadPlaybackPosition(novelId);
     if (!pos || !pos.chapter_number) return;
 
@@ -2779,6 +2783,35 @@ async function resumePlaybackForNovel(novelId) {
     renderChapterList();
     // Don't auto-play on resume — let the user press play
 }
+
+const novelResumeBanner = document.getElementById("novel-resume-banner");
+const novelResumeDetail = document.getElementById("novel-resume-detail");
+
+function hideNovelResumeBanner() {
+    novelResumeBanner.classList.add("hidden");
+}
+
+async function showNovelResumeBanner(novel) {
+    if (playingNovel && playingNovel.id === novel.id) return;
+    const pos = await loadPlaybackPosition(novel.id);
+    if (!pos || !currentNovel || currentNovel.id !== novel.id) return;
+    if (playingNovel && playingNovel.id === novel.id) return;
+    const chapter = chapters.find(
+        (c) => c.chapter_number === pos.chapter_number && c.status === "audio_ready",
+    );
+    if (!chapter) return;
+    const timeStr = pos.position_seconds ? ` at ${formatTime(pos.position_seconds)}` : "";
+    novelResumeDetail.textContent = `Chapter ${chapter.chapter_number}${timeStr}`;
+    novelResumeBanner.classList.remove("hidden");
+}
+
+document.getElementById("btn-dismiss-novel-resume").addEventListener("click", hideNovelResumeBanner);
+
+document.getElementById("btn-novel-resume").addEventListener("click", async () => {
+    if (!currentNovel) return;
+    hideNovelResumeBanner();
+    await resumePlaybackForNovel(currentNovel.id);
+});
 
 function showResumeBanner() {
     if (!resumeState || !resumeState.novel_id) return;

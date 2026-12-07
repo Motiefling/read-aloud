@@ -357,12 +357,14 @@ header button {
     letter-spacing: 0.05em;
 }
 
-#resume-detail {
+#resume-detail,
+.resume-detail {
     font-size: 0.9rem;
     font-weight: 600;
 }
 
-#btn-resume-listening {
+#btn-resume-listening,
+#btn-novel-resume {
     background: var(--accent);
     color: white;
     border: none;
@@ -377,7 +379,8 @@ header button {
     background: var(--accent-hover);
 }
 
-#btn-dismiss-resume {
+#btn-dismiss-resume,
+#btn-dismiss-novel-resume {
     background: none;
     border: none;
     color: var(--text-secondary);
@@ -387,7 +390,8 @@ header button {
     line-height: 1;
 }
 
-#btn-dismiss-resume:hover {
+#btn-dismiss-resume:hover,
+#btn-dismiss-novel-resume:hover {
     color: var(--text-primary);
 }
 
