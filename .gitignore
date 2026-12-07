@@ -61,7 +61,7 @@ perf_*.md
 # Engine benchmark: copyrighted source text, model outputs, blind review
 bench/chapters/
 bench/results/
-blind_review/
+blind_review*/
 
 # Logs (runtime-generated)
 error_log.txt
