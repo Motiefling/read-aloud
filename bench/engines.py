@@ -3,7 +3,7 @@ Inference back-ends for the benchmark.
 
 * ``HFEngine``         - in-process HF Transformers, loaded exactly like production.
 * ``LlamaCppServer``   - llama-server.exe (Windows CUDA build) on 127.0.0.1:8081.
-* ``VllmServer``       - ``vllm serve`` inside WSL2 Ubuntu on localhost:8000.
+* ``VllmServer``       - ``vllm serve`` inside WSL2 Ubuntu on localhost:18000.
 
 Both servers are driven through one OpenAI-compatible streaming client
 (``chat_stream``).
@@ -264,8 +264,9 @@ class VllmServer(_Server):
     base_url = "http://127.0.0.1:18000"
 
     def __init__(self, model: str, log_path: Path, extra_args: list[str] | None = None,
-                 gpu_util: float = 0.6, max_model_len: int = 8192):
+                 gpu_util: float = 0.6, max_model_len: int = 8192, env: dict | None = None):
         super().__init__(log_path)
+        self.env = env or {}
         self.model = model
         self.extra_args = extra_args or []
         self.gpu_util = gpu_util
@@ -290,7 +291,8 @@ class VllmServer(_Server):
         ])
         script = (
             f"source {VLLM_VENV}/bin/activate && "
-            f"export HF_HUB_CACHE={HF_CACHE_WSL} HF_HUB_OFFLINE=1 && "
+            f"export HF_HUB_CACHE={HF_CACHE_WSL} HF_HUB_OFFLINE=1 "
+            + "".join(f" {k}={v}" for k, v in self.env.items()) + " && "
             f"exec vllm serve {args}"
         )
         self.log = open(self.log_path, "w", encoding="utf-8")
