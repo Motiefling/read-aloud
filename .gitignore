@@ -39,6 +39,9 @@ novel_sources.md
 
 # Data (runtime-generated)
 data/audiobooks.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
 data/novels/
 data/dictionaries/
 
@@ -48,6 +51,12 @@ nllb-1.3b-ct2-fp16/
 
 # Audio test artifacts
 xtts_test.wav
+*.wav
+*.mp3
+
+# Logs (runtime-generated)
+error_log.txt
+*.log
 
 # OS
 Thumbs.db
@@ -56,3 +65,6 @@ Desktop.ini
 
 # Redis
 dump.rdb
+
+# Celery
+celerybeat-schedule*
