@@ -58,6 +58,11 @@ xtts_test.wav
 # Local performance reports
 perf_*.md
 
+# Engine benchmark: copyrighted source text, model outputs, blind review
+bench/chapters/
+bench/results/
+blind_review/
+
 # Logs (runtime-generated)
 error_log.txt
 *.log
