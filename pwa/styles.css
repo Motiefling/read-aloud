@@ -435,6 +435,107 @@ header button {
     margin-bottom: 0.5rem;
 }
 
+.player-info {
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.player-info #player-chapter-title {
+    margin-left: auto;
+    text-align: right;
+}
+
+.btn-water-lock {
+    flex: none;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.4rem;
+    color: var(--text-secondary);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.btn-water-lock .material-icons {
+    font-size: 1.1rem;
+}
+
+.water-lock {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 4rem 1.5rem calc(3rem + env(safe-area-inset-bottom, 0px));
+    background: #000;
+    color: #8a8a99;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.water-lock.hidden {
+    display: none;
+}
+
+.water-lock-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    text-align: center;
+}
+
+.water-lock-info .material-icons {
+    font-size: 3rem;
+}
+
+#water-lock-novel {
+    font-size: 1.25rem;
+}
+
+#water-lock-time {
+    font-size: 2.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.water-lock-track {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    height: 4rem;
+    margin: 0 auto;
+    border: 1px solid #33333f;
+    border-radius: 2rem;
+}
+
+.water-lock-hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.water-lock-knob {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.25rem;
+    width: 3.4rem;
+    height: 3.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    background: #33333f;
+    color: #c8c8d4;
+    cursor: grab;
+    touch-action: none;
+}
+
 .player-info #player-novel-title {
     color: var(--accent);
     font-weight: 600;

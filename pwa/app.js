@@ -1855,6 +1855,7 @@ function checkSleepTimer() {
         userPaused = true;
         audio.pause();
     }
+    releaseScreenAwake();
     cancelSleepTimer();
 }
 
@@ -1866,6 +1867,7 @@ function consumeSleepChapter() {
         return false;
     }
     cancelSleepTimer();
+    releaseScreenAwake();
     return true;
 }
 
@@ -2034,6 +2036,132 @@ function updatePositionState() {
         position: audio.currentTime,
     });
 }
+
+// ===================== Water Lock =====================
+
+const waterLock = document.getElementById("water-lock");
+const waterLockTrack = document.getElementById("water-lock-track");
+const waterLockKnob = document.getElementById("water-lock-knob");
+const lockState = { screen: null, drag: null, fullscreen: false, pushedHistory: false };
+
+function isWaterLocked() {
+    return !waterLock.classList.contains("hidden");
+}
+
+function refreshWaterLock() {
+    if (!isWaterLocked()) return;
+    document.getElementById("water-lock-novel").textContent = playerNovelTitle.textContent;
+    document.getElementById("water-lock-chapter").textContent = playerChapterTitle.textContent;
+    document.getElementById("water-lock-time").textContent = formatTime(audio.currentTime || 0);
+}
+
+async function keepScreenAwake() {
+    if (!navigator.wakeLock || (lockState.screen && !lockState.screen.released)) return;
+    try {
+        const screen = await navigator.wakeLock.request("screen");
+        if (isWaterLocked()) {
+            lockState.screen = screen;
+        } else {
+            await screen.release();
+        }
+    } catch (e) {
+        console.warn("Could not keep the screen awake:", e);
+    }
+}
+
+function releaseScreenAwake() {
+    if (lockState.screen) lockState.screen.release().catch(() => {});
+    lockState.screen = null;
+}
+
+function moveKnob(offset) {
+    waterLockKnob.style.transform = `translateX(${offset}px)`;
+}
+
+function knobTravel() {
+    return waterLockTrack.clientWidth - waterLockKnob.offsetWidth - 2 * waterLockKnob.offsetLeft;
+}
+
+function resetKnob() {
+    lockState.drag = null;
+    moveKnob(0);
+}
+
+function engageWaterLock() {
+    resetKnob();
+    waterLock.classList.remove("hidden");
+    document.activeElement?.blur();
+    refreshWaterLock();
+    keepScreenAwake();
+    history.pushState({ waterLock: true }, "");
+    lockState.pushedHistory = true;
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen({ navigationUI: "hide" })
+            .then(() => { lockState.fullscreen = true; })
+            .catch(() => {});
+    }
+}
+
+function releaseWaterLock() {
+    resetKnob();
+    waterLock.classList.add("hidden");
+    releaseScreenAwake();
+    if (lockState.fullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    lockState.fullscreen = false;
+    if (lockState.pushedHistory && history.state?.waterLock) history.back();
+    lockState.pushedHistory = false;
+}
+
+document.getElementById("btn-water-lock").addEventListener("click", engageWaterLock);
+
+waterLockKnob.addEventListener("pointerdown", (e) => {
+    if (lockState.drag && lockState.drag.offset > 0) return;
+    e.preventDefault();
+    lockState.drag = { pointerId: e.pointerId, startX: e.clientX, offset: 0 };
+    waterLockKnob.setPointerCapture?.(e.pointerId);
+});
+
+waterLockKnob.addEventListener("pointermove", (e) => {
+    const { drag } = lockState;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    drag.offset = Math.min(Math.max(0, e.clientX - drag.startX), knobTravel());
+    moveKnob(drag.offset);
+});
+
+waterLockKnob.addEventListener("pointerup", (e) => {
+    const { drag } = lockState;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const travel = knobTravel();
+    if (travel > 0 && drag.offset >= travel * 0.9) {
+        releaseWaterLock();
+    } else {
+        resetKnob();
+    }
+});
+
+waterLockKnob.addEventListener("pointercancel", (e) => {
+    if (lockState.drag?.pointerId === e.pointerId) resetKnob();
+});
+
+for (const type of ["touchstart", "touchmove", "contextmenu"]) {
+    waterLock.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+
+window.addEventListener("popstate", () => {
+    if (isWaterLocked()) history.pushState({ waterLock: true }, "");
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && isWaterLocked()) keepScreenAwake();
+});
+
+for (const type of ["timeupdate", "loadedmetadata"]) {
+    audio.addEventListener(type, refreshWaterLock);
+}
+
+audio.addEventListener("play", () => {
+    if (isWaterLocked()) keepScreenAwake();
+});
 
 // ===================== Playback Position Sync =====================
 

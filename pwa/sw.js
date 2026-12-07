@@ -2,7 +2,7 @@
  * Service Worker for offline caching of audio files and app shell.
  */
 
-const CACHE_NAME = "audiobook-cache-v20";
+const CACHE_NAME = "audiobook-cache-v21";
 const APP_SHELL = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.json"];
 
 // ===================== Install =====================
