@@ -44,6 +44,7 @@ data/*.db-wal
 data/*.db-shm
 data/novels/
 data/dictionaries/
+data/metrics/
 
 # ML models (large, downloaded at runtime)
 nllb-1.3b-ct2/
@@ -53,6 +54,9 @@ nllb-1.3b-ct2-fp16/
 xtts_test.wav
 *.wav
 *.mp3
+
+# Local performance reports
+perf_*.md
 
 # Logs (runtime-generated)
 error_log.txt

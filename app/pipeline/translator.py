@@ -19,6 +19,7 @@ from opencc import OpenCC
 from transformers import AutoModelForCausalLM, AutoTokenizer, MarianMTModel, MarianTokenizer
 
 from app.config import settings
+from app.utils import metrics
 from app.utils.chinese_detect import is_chinese_char, extract_chinese_segments
 
 logger = logging.getLogger(__name__)
@@ -132,8 +133,18 @@ class Translator:
                 f"Model not found: '{self.config.model_path}': {e}"
             ) from e
 
-    def _generate(self, user_message: str, *, temperature: float | None = None) -> str:
-        """Run a single chat completion with the system prompt and user message."""
+    def _generate(
+        self,
+        user_message: str,
+        *,
+        temperature: float | None = None,
+        kind: str = "chapter_single",
+        chunk_index: int | None = None,
+    ) -> str:
+        """Run a single chat completion with the system prompt and user message.
+
+        ``kind`` / ``chunk_index`` only label the metrics record.
+        """
         import time
 
         temp: float = self.config.temperature if temperature is None else temperature
@@ -150,6 +161,7 @@ class Translator:
 
         logger.info("Translating %d chars (%d input tokens)...", len(user_message), input_len)
         start = time.time()
+        perf_start = time.perf_counter()
 
         with torch.no_grad():
             outputs = self._model.generate(
@@ -163,7 +175,14 @@ class Translator:
             )
 
         output_tokens = outputs[0].shape[0] - input_len
+        perf_elapsed = time.perf_counter() - perf_start
         elapsed = time.time() - start
+        metrics.record_generate(
+            kind=kind, chunk_index=chunk_index,
+            input_chars=len(user_message), input_tokens=input_len,
+            output_tokens=output_tokens, elapsed_s=perf_elapsed,
+            temperature=temp, max_new_tokens=self.config.max_new_tokens,
+        )
         logger.info(
             "Translation done: %d output tokens in %.1fs (%.0f tok/s)",
             output_tokens, elapsed, output_tokens / elapsed if elapsed > 0 else 0,
@@ -220,6 +239,7 @@ class Translator:
         input_len = inputs["input_ids"].shape[1]
 
         start = time.time()
+        perf_start = time.perf_counter()
         with torch.no_grad():
             outputs = self._model.generate(
                 **inputs,
@@ -229,6 +249,13 @@ class Translator:
                 top_p=0.9,
             )
         elapsed = time.time() - start
+        metrics.record_generate(
+            kind="title", chunk_index=None,
+            input_chars=len(title), input_tokens=input_len,
+            output_tokens=outputs[0].shape[0] - input_len,
+            elapsed_s=time.perf_counter() - perf_start,
+            temperature=0.1, max_new_tokens=64,
+        )
         logger.info("Title translation done in %.1fs", elapsed)
 
         result = self._tokenizer.decode(
@@ -261,49 +288,53 @@ class Translator:
         if self._model is None or self._tokenizer is None:
             raise TranslationError("Model not loaded. Call load_model() first.")
 
-        simplified = self._cc.convert(chinese_text)
+        with metrics.phase("opencc_s", sync=False):
+            simplified = self._cc.convert(chinese_text)
         logger.info(
             "Translating chapter: %d chars (%s)",
             len(simplified),
             "single pass" if len(simplified) <= _MAX_CHAPTER_CHARS else "chunked",
         )
 
-        try:
-            if len(simplified) <= _MAX_CHAPTER_CHARS:
-                full_translation = self._generate(simplified)
-                density = _pinyin_density(full_translation)
-                if density > _PINYIN_DENSITY_THRESHOLD:
-                    logger.warning(
-                        "PINYIN DETECTED: %.2f%% diacritic density in Qwen "
-                        "output (threshold %.2f%%, len=%d). Retrying at "
-                        "temperature=0.9. Snippet: %r",
-                        density * 100,
-                        _PINYIN_DENSITY_THRESHOLD * 100,
-                        len(full_translation),
-                        full_translation[:200],
-                    )
-                    full_translation = self._generate(simplified, temperature=0.9)
-                    retry_density = _pinyin_density(full_translation)
-                    if retry_density > _PINYIN_DENSITY_THRESHOLD:
-                        logger.error(
-                            "PINYIN RETRY FAILED: %.2f%% diacritic density on "
-                            "second attempt. Snippet: %r",
-                            retry_density * 100,
+        with metrics.phase("qwen_s", "translate"):
+            try:
+                if len(simplified) <= _MAX_CHAPTER_CHARS:
+                    full_translation = self._generate(simplified)
+                    density = _pinyin_density(full_translation)
+                    if density > _PINYIN_DENSITY_THRESHOLD:
+                        logger.warning(
+                            "PINYIN DETECTED: %.2f%% diacritic density in Qwen "
+                            "output (threshold %.2f%%, len=%d). Retrying at "
+                            "temperature=0.9. Snippet: %r",
+                            density * 100,
+                            _PINYIN_DENSITY_THRESHOLD * 100,
+                            len(full_translation),
                             full_translation[:200],
                         )
-                        raise TranslationError(
-                            f"Qwen produced pinyin instead of English on both "
-                            f"attempts (densities {density:.1%} then "
-                            f"{retry_density:.1%}); chapter cannot be translated."
+                        full_translation = self._generate(
+                            simplified, temperature=0.9, kind="pinyin_retry",
                         )
-                    logger.info(
-                        "PINYIN RETRY OK: density dropped to %.2f%%",
-                        retry_density * 100,
-                    )
-            else:
-                full_translation = self._translate_chunked(simplified)
-        except RuntimeError as e:
-            raise TranslationError(f"Translation inference failed: {e}") from e
+                        retry_density = _pinyin_density(full_translation)
+                        if retry_density > _PINYIN_DENSITY_THRESHOLD:
+                            logger.error(
+                                "PINYIN RETRY FAILED: %.2f%% diacritic density on "
+                                "second attempt. Snippet: %r",
+                                retry_density * 100,
+                                full_translation[:200],
+                            )
+                            raise TranslationError(
+                                f"Qwen produced pinyin instead of English on both "
+                                f"attempts (densities {density:.1%} then "
+                                f"{retry_density:.1%}); chapter cannot be translated."
+                            )
+                        logger.info(
+                            "PINYIN RETRY OK: density dropped to %.2f%%",
+                            retry_density * 100,
+                        )
+                else:
+                    full_translation = self._translate_chunked(simplified)
+            except RuntimeError as e:
+                raise TranslationError(f"Translation inference failed: {e}") from e
 
         remaining_chinese = sum(1 for c in full_translation if is_chinese_char(c))
         if remaining_chinese > 0:
@@ -311,7 +342,9 @@ class Translator:
                 "Chapter still has %d Chinese chars after Qwen — running Opus-MT fallback",
                 remaining_chinese,
             )
-            full_translation = fallback_translate_chinese(full_translation)
+            metrics.note(opus_mt_triggered=True, opus_mt_zh_chars=remaining_chinese)
+            with metrics.phase("opus_mt_s", "opus_mt"):
+                full_translation = fallback_translate_chinese(full_translation)
 
         return full_translation
 
@@ -334,7 +367,9 @@ class Translator:
             chunk_text = "\n".join(chunk)
             chunk_idx = len(translated_parts) + 1
             logger.info("Translating chunk %d (%d chars)", chunk_idx, chunk_len)
-            translated = self._generate(chunk_text)
+            translated = self._generate(
+                chunk_text, kind="chunk", chunk_index=chunk_idx,
+            )
             density = _pinyin_density(translated)
             if density > _PINYIN_DENSITY_THRESHOLD:
                 logger.warning(
@@ -347,7 +382,10 @@ class Translator:
                     len(translated),
                     translated[:200],
                 )
-                translated = self._generate(chunk_text, temperature=0.9)
+                translated = self._generate(
+                    chunk_text, temperature=0.9, kind="pinyin_retry",
+                    chunk_index=chunk_idx,
+                )
                 retry_density = _pinyin_density(translated)
                 if retry_density > _PINYIN_DENSITY_THRESHOLD:
                     logger.error(
