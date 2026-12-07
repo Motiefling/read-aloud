@@ -41,6 +41,7 @@ const noteSearch = { text: "", ids: null, token: 0, timer: null };
 let novelFilter = "all"; // "all", "ready", "processing" or "attention"
 let novelSortBy = "added"; // "added" or "played"
 let novelTagFilter = { include: [], exclude: [] }; // tags a novel must all have, and must have none of
+let progress = {}; // { novelId: chapter number last played }
 let playedAt = {}; // { novelId: last played time in ms }
 
 // ===================== DOM Elements =====================
@@ -422,6 +423,17 @@ function novelCategory(novel) {
     return busy ? "processing" : "ready";
 }
 
+function novelProgressHtml(novel) {
+    const chapter = progress[novel.id];
+    if (!chapter || chapter < 1) return "";
+    const total = novel.total_chapters || 0;
+    const label = total >= chapter ? `Chapter ${chapter} of ${total}` : `Chapter ${chapter}`;
+    const percent = total >= chapter ? Math.round((chapter / total) * 100) : 0;
+    return `<div class="novel-progress"><span class="novel-progress-label">${label}</span>` +
+        (percent > 0 ? `<span class="novel-progress-bar"><span style="width: ${percent}%"></span></span>` : "") +
+        `</div>`;
+}
+
 function renderNovelList() {
     novelList.innerHTML = "";
     if (novels.length === 0) {
@@ -494,6 +506,7 @@ function renderNovelList() {
             `<div class="novel-card-body">` +
             `<div class="novel-title">${escapeHtml(novel.title)}</div>` +
             `<div class="novel-status">${statusText}</div>` +
+            novelProgressHtml(novel) +
             ((novel.tags || []).length > 0
                 ? `<div class="tag-list">${novel.tags.map((tag) => `<span class="tag-chip">${escapeHtml(tag)}</span>`).join("")}</div>`
                 : "") +
@@ -2035,7 +2048,9 @@ async function savePlaybackPosition() {
     const previouslyPlayed = playedAt[playingNovel.id] || 0;
     const mostRecentlyPlayed = Math.max(0, ...Object.values(playedAt));
     playedAt[playingNovel.id] = Date.now();
-    if (novelSortBy === "played" && previouslyPlayed < mostRecentlyPlayed) renderNovelList();
+    const chapterChanged = progress[playingNovel.id] !== state.chapter_number;
+    progress[playingNovel.id] = state.chapter_number;
+    if (chapterChanged || (novelSortBy === "played" && previouslyPlayed < mostRecentlyPlayed)) renderNovelList();
     try {
         await fetch(`${API_BASE}/novels/${playingNovel.id}/playback`, {
             method: "PUT",
@@ -2914,6 +2929,7 @@ function applyUserState(me) {
     playedAt = Object.fromEntries(
         Object.entries(me.played).map(([novelId, time]) => [novelId, Date.parse(`${time.replace(" ", "T")}Z`)]),
     );
+    progress = me.progress || {};
     hideReadChapters = settings.hide_read === true;
     listenedChapters = me.listened;
     resumeState = me.resume;

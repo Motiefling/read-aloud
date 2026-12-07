@@ -143,6 +143,27 @@ header button {
     color: var(--text-secondary);
 }
 
+.novel-progress {
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.novel-progress-bar {
+    display: block;
+    height: 3px;
+    margin-top: 0.25rem;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+}
+
+.novel-progress-bar span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+}
+
 .btn-delete-novel {
     background: none;
     border: none;

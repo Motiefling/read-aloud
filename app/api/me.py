@@ -52,6 +52,7 @@ async def get_me(user_id: str = Depends(get_user_id)):
         "listened": listened,
         "resume": dict(resume) if resume else None,
         "played": {row["novel_id"]: row["updated_at"] for row in playback_rows},
+        "progress": {row["novel_id"]: row["chapter_number"] for row in playback_rows},
     }
 
 
