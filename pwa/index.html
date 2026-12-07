@@ -302,6 +302,7 @@
         <div class="player-info">
             <span id="player-novel-title">Novel</span>
             <span id="player-chapter-title">Chapter</span>
+            <button type="button" id="btn-water-lock" class="btn-water-lock" aria-label="Water lock" title="Water lock"><span class="material-icons">water_drop</span></button>
         </div>
         <div class="player-progress">
             <input type="range" id="player-scrubber" min="0" max="100" value="0" step="0.1">
@@ -323,6 +324,19 @@
             <label for="speed-control">Speed:</label>
             <input type="range" id="speed-control" min="0.5" max="3.0" step="0.1" value="1.0">
             <span id="speed-display">1.0x</span>
+        </div>
+    </div>
+
+    <div id="water-lock" class="water-lock hidden" role="dialog" aria-label="Water lock">
+        <div class="water-lock-info">
+            <span class="material-icons">water_drop</span>
+            <span id="water-lock-novel"></span>
+            <span id="water-lock-chapter"></span>
+            <span id="water-lock-time"></span>
+        </div>
+        <div id="water-lock-track" class="water-lock-track">
+            <span class="water-lock-hint">Slide to unlock</span>
+            <button type="button" id="water-lock-knob" class="water-lock-knob" aria-label="Slide to unlock"><span class="material-icons">chevron_right</span></button>
         </div>
     </div>
 
