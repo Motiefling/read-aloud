@@ -2,7 +2,7 @@
  * Service Worker for offline caching of audio files and app shell.
  */
 
-const CACHE_NAME = "audiobook-cache-v21";
+const CACHE_NAME = "audiobook-cache-v22";
 const APP_SHELL = ["/", "/index.html", "/app.js", "/styles.css", "/manifest.json"];
 
 // ===================== Install =====================
@@ -70,11 +70,20 @@ self.addEventListener("fetch", (event) => {
                 }
                 return response;
             })
-            .catch(() => {
-                return caches.match(event.request);
-            })
+            .catch(async () => markUnreachable(await caches.match(event.request)))
     );
 });
+
+function markUnreachable(cached) {
+    const response = cached || new Response(null, { status: 503, statusText: "Server unreachable" });
+    const headers = new Headers(response.headers);
+    headers.set("X-Server-Unreachable", "1");
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+    });
+}
 
 // ===================== Messages =====================
 // Handle messages from the app (e.g., explicit download requests)
