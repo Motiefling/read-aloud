@@ -348,18 +348,6 @@
     <audio id="audio-player" preload="auto"></audio>
 
     <script src="sortable.min.js"></script>
-    <script>
-        if (typeof Sortable === "undefined") {
-            console.warn("SortableJS not loaded from local file, trying CDN...");
-            var s = document.createElement("script");
-            s.src = "https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js";
-            s.onload = function() { console.log("SortableJS loaded from CDN"); };
-            s.onerror = function() { console.error("FATAL: SortableJS failed to load from CDN too"); };
-            document.head.appendChild(s);
-        } else {
-            console.log("SortableJS v" + Sortable.version + " loaded");
-        }
-    </script>
     <script src="app.js"></script>
 </body>
 </html>
