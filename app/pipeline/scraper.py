@@ -20,6 +20,7 @@ import httpx
 from bs4 import BeautifulSoup, NavigableString
 
 from app.config import settings, SiteProfile, ScraperSettings, BASE_DIR, get_data_dir
+from app.utils.storage import storage_call
 
 logger = logging.getLogger(__name__)
 
@@ -548,10 +549,8 @@ async def scrape_cover_image(source_url: str, novel_id: str) -> str | None:
             else:
                 ext = ".jpg"
 
-            cover_dir = get_data_dir() / "novels" / novel_id
-            cover_dir.mkdir(parents=True, exist_ok=True)
-            cover_path = cover_dir / f"cover{ext}"
-            cover_path.write_bytes(resp.content)
+            cover_path = get_data_dir() / "novels" / novel_id / f"cover{ext}"
+            await storage_call(_write_cover, cover_path, resp.content)
 
             relative_path = str(cover_path.relative_to(get_data_dir())).replace("\\", "/")
             logger.info("Saved cover image: %s", relative_path)
@@ -560,6 +559,11 @@ async def scrape_cover_image(source_url: str, novel_id: str) -> str | None:
     except Exception as e:
         logger.warning("Failed to scrape cover image: %s", e)
         return None
+
+
+def _write_cover(path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
 
 async def scrape_table_of_contents(toc_url: str) -> list[str]:

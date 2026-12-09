@@ -8,6 +8,7 @@ from app.identity import get_user_id
 from app.models import ChapterResponse, PlaybackStateUpdate, PlaybackStateResponse, RenameRequest
 from app.queue_signal import notify_queue_changed
 from app.utils.replacements import hash_rules
+from app.utils.storage import storage_call
 
 router = APIRouter()
 
@@ -131,14 +132,14 @@ async def delete_chapter(novel_id: str, chapter_num: int):
     finally:
         await db.close()
 
-    # Clean up audio file on disk
-    if audio_path:
-        full_path = get_data_dir() / audio_path
-        if full_path.exists():
-            os.remove(full_path)
+    def remove_files():
+        if audio_path:
+            full_path = get_data_dir() / audio_path
+            if full_path.exists():
+                os.remove(full_path)
+        delete_chapter_text(novel_id, chapter_num)
 
-    # Clean up chapter text files (.zh.txt / .en.txt)
-    delete_chapter_text(novel_id, chapter_num)
+    await storage_call(remove_files)
 
     return {"status": "deleted"}
 
@@ -161,7 +162,7 @@ async def retry_chapter(novel_id: str, chapter_num: int):
             raise HTTPException(404, "Chapter not found")
         if row["status"] not in ("error", "scraped", "audio_ready", "translated"):
             raise HTTPException(400, f"Chapter is {row['status']}, not retryable")
-        if not has_zh(novel_id, chapter_num):
+        if not await storage_call(has_zh, novel_id, chapter_num):
             raise HTTPException(400, "Chapter has no Chinese text file to process")
 
         await db.execute(
@@ -214,7 +215,7 @@ async def reprocess_chapter_tts(novel_id: str, chapter_num: int):
             raise HTTPException(404, "Chapter not found")
         if row["status"] not in ("audio_ready", "translated", "error"):
             raise HTTPException(400, f"Chapter is {row['status']}, cannot re-TTS")
-        if not has_en(novel_id, chapter_num):
+        if not await storage_call(has_en, novel_id, chapter_num):
             raise HTTPException(
                 400,
                 "No English text on disk for this chapter; use the regular "
@@ -268,7 +269,7 @@ async def stream_chapter_audio(novel_id: str, chapter_num: int):
         await db.close()
 
     audio_path = get_data_dir() / row["audio_path"]
-    if not audio_path.exists():
+    if not await storage_call(audio_path.exists):
         raise HTTPException(404, "Audio file not found on disk")
 
     return FileResponse(

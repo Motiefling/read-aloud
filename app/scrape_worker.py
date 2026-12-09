@@ -12,6 +12,7 @@ import aiosqlite
 
 from app.config import get_database_path, get_data_dir
 from app.queue_signal import notify_queue_changed
+from app.utils.storage import storage_call
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ async def scrape_and_store(
             ch_text_len = len(chinese_text)
 
             # Write Chinese text to disk first — idempotent, safe to re-run
-            write_zh(novel_id, ch_num, chinese_text)
+            await storage_call(write_zh, novel_id, ch_num, chinese_text)
 
             if existing:
                 if existing["status"] in ("audio_ready", "translated"):

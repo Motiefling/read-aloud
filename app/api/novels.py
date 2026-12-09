@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from app.database import get_db
 from app.models import NovelRequest, NovelResponse, AddChaptersRequest, RenameRequest, TagsUpdate
 from app.config import get_data_dir
+from app.utils.storage import storage_call
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -303,7 +304,7 @@ async def get_cover_image(novel_id: str):
         await db.close()
 
     cover_path = get_data_dir() / row["cover_image_path"]
-    if not cover_path.exists():
+    if not await storage_call(cover_path.exists):
         raise HTTPException(404, "Cover image file not found on disk")
 
     media_type = "image/jpeg"
@@ -339,8 +340,12 @@ async def delete_novel(novel_id: str):
         await db.close()
 
     audio_dir = get_data_dir() / "novels" / novel_id
-    if audio_dir.exists():
-        shutil.rmtree(audio_dir)
+
+    def remove_novel_files():
+        if audio_dir.exists():
+            shutil.rmtree(audio_dir)
+
+    await storage_call(remove_novel_files, timeout=300)
 
     # Wake dispatcher so it skips this novel if it was active
     notify_queue_changed()
