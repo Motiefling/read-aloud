@@ -77,3 +77,8 @@ dump.rdb
 
 # Celery
 celerybeat-schedule*
+
+# Restructure phase 0: local dev data and outputs
+dev-data/
+config.dev.yaml
+bench/results/corpus_baseline/
