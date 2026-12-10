@@ -264,8 +264,11 @@ class VllmServer(_Server):
     base_url = "http://127.0.0.1:18000"
 
     def __init__(self, model: str, log_path: Path, extra_args: list[str] | None = None,
-                 gpu_util: float = 0.6, max_model_len: int = 8192, env: dict | None = None):
+                 gpu_util: float = 0.6, max_model_len: int = 8192, env: dict | None = None,
+                 host: str = "127.0.0.1"):
         super().__init__(log_path)
+        # Localhost only (CLAUDE.md invariant): WSL forwards it to Windows' 127.0.0.1.
+        self.host = host
         self.env = env or {}
         self.model = model
         self.extra_args = extra_args or []
@@ -282,7 +285,7 @@ class VllmServer(_Server):
         args = " ".join([
             self.model,
             "--served-model-name", "bench",
-            "--host", "0.0.0.0", "--port", "18000",
+            "--host", self.host, "--port", "18000",
             "--gpu-memory-utilization", str(self.gpu_util),
             "--max-model-len", str(self.max_model_len),
             "--generation-config", "vllm",
