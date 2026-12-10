@@ -57,6 +57,8 @@ xtts_test.wav
 
 # Local performance reports
 perf_*.md
+# ...but the performance log is tracked (the pattern matches it on case-insensitive filesystems)
+!PERF_LOG.md
 
 # Engine benchmark: copyrighted source text, model outputs, blind review
 bench/chapters/

@@ -1,0 +1,180 @@
+"""Generate the figures used in PERF_LOG.md from saved results only.
+
+    python docs/figures/make_figures.py
+
+Reads bench/results/ (run 1), bench/results/run2/ (run 2) and
+bench/results/regress/<run>/metrics.json (regression runs). Each figure has its own
+function; a figure whose inputs are missing is skipped with a message. Colors are
+the dataviz reference palette (light mode), categorical slots in fixed order.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+RESULTS = ROOT / "bench" / "results"
+OUT = Path(__file__).resolve().parent
+
+SERIES = ["#257de0", "#f47230", "#00b894"]  # slots 1-3: validated all-pairs
+TEXT, TEXT_2, GRID = "#191919", "#666666", "#e5e5e5"
+REF = "#9c9c9c"
+
+plt.rcParams.update({
+    "font.size": 10, "axes.edgecolor": GRID, "axes.labelcolor": TEXT_2,
+    "xtick.color": TEXT_2, "ytick.color": TEXT, "axes.spines.top": False,
+    "axes.spines.right": False, "axes.grid": True, "grid.color": GRID,
+    "grid.linewidth": 0.8, "axes.axisbelow": True, "figure.dpi": 150,
+})
+
+
+def _load(path: Path) -> dict | None:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def _save(fig, name: str) -> None:
+    fig.savefig(OUT / name, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    print(f"wrote docs/figures/{name}")
+
+
+# --------------- run 2: throughput ---------------
+
+RUN2 = ["hf_bf16_prod", "vllm_bf16_pen", "vllm_fp8_pen", "vllm_awq_pen",
+        "vllm_fp8_pen_block", "vllm_awq_pen_block"]
+
+
+def fig_run2_throughput() -> None:
+    rows = []
+    for cid in RUN2:
+        r = _load(RESULTS / "run2" / f"{cid}.json")
+        if r is None:
+            print(f"skip fig_run2_throughput: no run2/{cid}.json")
+            return
+        vals = {"1": r["single"]["aggregate_tok_s"]}
+        vals.update({c: b["aggregate_tok_s"] for c, b in r.get("batched", {}).items()})
+        rows.append((cid, vals))
+    fig, ax = plt.subplots(figsize=(8, 4.6))
+    levels = ["1", "8", "32"]
+    h = 0.26
+    for li, lvl in enumerate(levels):
+        ys = [i + (li - 1) * h for i in range(len(rows))]
+        xs = [v.get(lvl, 0) for _, v in rows]
+        ax.barh(ys, xs, height=h - 0.03, color=SERIES[li], label=f"concurrency {lvl}")
+        for y, x in zip(ys, xs):
+            if x:
+                ax.text(x + 25, y, f"{x:,.0f}", va="center", fontsize=8, color=TEXT)
+    ax.set_yticks(range(len(rows)), [cid for cid, _ in rows])
+    ax.invert_yaxis()
+    ax.set_xlabel("output tokens per second (all requests, wall time)")
+    ax.set_title("Run 2: vLLM batches 70–140× faster than production HF", loc="left", color=TEXT)
+    ax.legend(frameon=False, loc="upper right")
+    ax.grid(axis="y", visible=False)
+    _save(fig, "run2_throughput.png")
+
+
+# --------------- run 2: leakage per sample ---------------
+
+def _strip(ax, groups: list[tuple[str, list[float]]], color_for, xlabel: str, symlog=True):
+    rnd = random.Random(7)
+    for i, (label, vals) in enumerate(groups):
+        ys = [i + rnd.uniform(-0.18, 0.18) for _ in vals]
+        ax.scatter(vals, ys, s=30, color=color_for(i), edgecolor="white", linewidth=1, zorder=3)
+        total = sum(vals)
+        ax.text(1.02, i, f"total {total:,.0f}", transform=ax.get_yaxis_transform(),
+                va="center", fontsize=8, color=TEXT)
+    ax.set_yticks(range(len(groups)), [g for g, _ in groups])
+    ax.invert_yaxis()
+    if symlog:
+        from matplotlib.ticker import FixedLocator, FuncFormatter
+        top = max((v for _, vals in groups for v in vals), default=1)
+        ax.set_xscale("symlog", linthresh=1)
+        ax.set_xlim(-0.3, max(10, top * 3))
+        ax.xaxis.set_major_locator(FixedLocator([0, 1, 10, 100, 1000]))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlabel(xlabel)
+    ax.grid(axis="y", visible=False)
+
+
+def fig_run2_leakage() -> None:
+    groups = []
+    for cid in RUN2:
+        r = _load(RESULTS / "run2" / f"{cid}.json")
+        if r is None:
+            print("skip fig_run2_leakage")
+            return
+        vals = [ch["quality"]["leftover_cjk"] for seed in r["by_seed"].values() for ch in seed.values()]
+        groups.append((cid, vals))
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    _strip(ax, groups, lambda i: SERIES[0],
+           "leftover Chinese characters per chapter sample (symmetric log scale; 0 at left)")
+    ax.set_title("Run 2: each dot is one chapter × seed (30 per config); the block configs never leak",
+                 loc="left", color=TEXT)
+    _save(fig, "run2_leakage.png")
+
+
+# --------------- regression baseline (phase 0b) ---------------
+
+REGRESS = ["hf_bf16_prod", "hf_waterlock", "vllm_awq_pen_block"]
+
+
+def _regress_metrics() -> list[tuple[str, dict]] | None:
+    out = []
+    for name in REGRESS:
+        m = _load(RESULTS / "regress" / name / "metrics.json")
+        if m is None:
+            print(f"skip regression figures: no regress/{name}/metrics.json")
+            return None
+        out.append((name, m))
+    return out
+
+
+def fig_regress_ratio() -> None:
+    runs = _regress_metrics()
+    if not runs:
+        return
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    groups = []
+    for name, m in runs:
+        groups.append((name, [s["ratio"] for ch in m["chapters"].values() for s in ch.values()
+                              if s.get("ratio") is not None]))
+    rnd = random.Random(3)
+    for i, (label, vals) in enumerate(groups):
+        ys = [i + rnd.uniform(-0.18, 0.18) for _ in vals]
+        ax.scatter(vals, ys, s=30, color=SERIES[i], edgecolor="white", linewidth=1, zorder=3)
+        ax.text(1.01, i, f"lowest {min(vals):.2f}", transform=ax.get_yaxis_transform(),
+                va="center", fontsize=8, color=TEXT)
+    ax.axvline(2.3, color=REF, linewidth=1.2, linestyle="--", zorder=2)
+    ax.text(2.3, -0.62, " 2.3: likely missing content below", fontsize=8, color=TEXT_2)
+    ax.set_yticks(range(len(groups)), [g for g, _ in groups])
+    ax.invert_yaxis()
+    ax.set_xlabel("English characters per Chinese character, whole chapter")
+    ax.set_title("Regression baseline: chapter length ratio, one dot per chapter × seed",
+                 loc="left", color=TEXT, pad=16)
+    ax.grid(axis="y", visible=False)
+    _save(fig, "regress_ratio.png")
+
+
+def fig_regress_leakage() -> None:
+    runs = _regress_metrics()
+    if not runs:
+        return
+    groups = [(name, [s.get("leftover_cjk", 0) for ch in m["chapters"].values() for s in ch.values()
+                      if s.get("ratio") is not None]) for name, m in runs]
+    fig, ax = plt.subplots(figsize=(8, 3.2))
+    _strip(ax, groups, lambda i: SERIES[i],
+           "leftover Chinese characters per chapter sample, before the Opus-MT safety net (symlog)")
+    ax.set_title("Regression baseline: leakage, one dot per chapter × seed", loc="left", color=TEXT)
+    _save(fig, "regress_leakage.png")
+
+
+if __name__ == "__main__":
+    for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage):
+        fn()
