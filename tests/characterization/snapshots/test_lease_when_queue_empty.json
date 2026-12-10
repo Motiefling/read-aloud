@@ -1,0 +1,17 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /internal/work/next",
+      "url": "/internal/work/next",
+      "as": "anonymous",
+      "note": "docstring says 204; returns 200 null",
+      "status": 200,
+      "body": null
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

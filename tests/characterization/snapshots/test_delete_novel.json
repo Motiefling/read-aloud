@@ -1,0 +1,260 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/novels/{novel_id}",
+      "url": "/api/novels/novel-long",
+      "as": "user_b",
+      "note": "any user can delete any novel",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-long",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "user_id": "user-a@example.com",
+        "settings": {
+          "hide_read": true,
+          "novel_sort": "recent",
+          "playback_speed": 2.5
+        },
+        "listened": {
+          "novel-short": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-short",
+          "chapter_number": 5,
+          "position_seconds": 10.0,
+          "playback_speed": 2.0,
+          "updated_at": "2025-01-06 10:00:00"
+        },
+        "played": {
+          "novel-short": "2025-01-06 10:00:00"
+        },
+        "progress": {
+          "novel-short": 5
+        }
+      }
+    },
+    {
+      "route": "DELETE /api/novels/{novel_id}",
+      "url": "/api/novels/novel-long",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "removed": [
+        "ch-novel-long-0001",
+        "ch-novel-long-0002",
+        "ch-novel-long-0003",
+        "ch-novel-long-0004",
+        "ch-novel-long-0005",
+        "ch-novel-long-0006",
+        "ch-novel-long-0007",
+        "ch-novel-long-0008",
+        "ch-novel-long-0009",
+        "ch-novel-long-0010",
+        "ch-novel-long-0011",
+        "ch-novel-long-0012",
+        "ch-novel-long-0013",
+        "ch-novel-long-0014",
+        "ch-novel-long-0015",
+        "ch-novel-long-0016",
+        "ch-novel-long-0017",
+        "ch-novel-long-0018",
+        "ch-novel-long-0019",
+        "ch-novel-long-0020",
+        "ch-novel-long-0021",
+        "ch-novel-long-0022",
+        "ch-novel-long-0023",
+        "ch-novel-long-0024",
+        "ch-novel-long-0025",
+        "ch-novel-long-0026",
+        "ch-novel-long-0027",
+        "ch-novel-long-0028",
+        "ch-novel-long-0029",
+        "ch-novel-long-0030",
+        "ch-novel-long-0031",
+        "ch-novel-long-0032",
+        "ch-novel-long-0033",
+        "ch-novel-long-0034",
+        "ch-novel-long-0035",
+        "ch-novel-long-0036",
+        "ch-novel-long-0037",
+        "ch-novel-long-0038",
+        "ch-novel-long-0039",
+        "ch-novel-long-0040",
+        "ch-novel-long-0041",
+        "ch-novel-long-0042",
+        "ch-novel-long-0043",
+        "ch-novel-long-0044",
+        "ch-novel-long-0045"
+      ]
+    },
+    "jobs": {
+      "removed": [
+        "job-long-full-running",
+        "job-long-processing-failed",
+        "job-long-processing-old",
+        "job-long-processing-running",
+        "job-long-scrape-done"
+      ]
+    },
+    "listened_chapters": {
+      "removed": [
+        "user-a@example.com|novel-long|1",
+        "user-a@example.com|novel-long|2",
+        "user-a@example.com|novel-long|3",
+        "user-a@example.com|novel-long|4",
+        "user-a@example.com|novel-long|5"
+      ]
+    },
+    "notes": {
+      "removed": [
+        "note-a-book-private",
+        "note-a-ch3-shared",
+        "note-b-ch3-private"
+      ]
+    },
+    "novel_tags": {
+      "removed": [
+        "novel-long|chinese",
+        "novel-long|cultivation"
+      ]
+    },
+    "novels": {
+      "removed": [
+        "novel-long"
+      ]
+    },
+    "playback_state": {
+      "removed": [
+        "user-a@example.com|novel-long",
+        "|novel-long"
+      ]
+    }
+  },
+  "file_changes": {
+    "removed": [
+      "novels/novel-long/chapter_0001.en.txt",
+      "novels/novel-long/chapter_0001.mp3",
+      "novels/novel-long/chapter_0001.zh.txt",
+      "novels/novel-long/chapter_0002.en.txt",
+      "novels/novel-long/chapter_0002.mp3",
+      "novels/novel-long/chapter_0002.zh.txt",
+      "novels/novel-long/chapter_0003.en.txt",
+      "novels/novel-long/chapter_0003.mp3",
+      "novels/novel-long/chapter_0003.zh.txt",
+      "novels/novel-long/chapter_0004.en.txt",
+      "novels/novel-long/chapter_0004.mp3",
+      "novels/novel-long/chapter_0004.zh.txt",
+      "novels/novel-long/chapter_0005.en.txt",
+      "novels/novel-long/chapter_0005.mp3",
+      "novels/novel-long/chapter_0005.zh.txt",
+      "novels/novel-long/chapter_0006.en.txt",
+      "novels/novel-long/chapter_0006.mp3",
+      "novels/novel-long/chapter_0006.zh.txt",
+      "novels/novel-long/chapter_0007.en.txt",
+      "novels/novel-long/chapter_0007.mp3",
+      "novels/novel-long/chapter_0007.zh.txt",
+      "novels/novel-long/chapter_0008.en.txt",
+      "novels/novel-long/chapter_0008.mp3",
+      "novels/novel-long/chapter_0008.zh.txt",
+      "novels/novel-long/chapter_0009.en.txt",
+      "novels/novel-long/chapter_0009.mp3",
+      "novels/novel-long/chapter_0009.zh.txt",
+      "novels/novel-long/chapter_0010.en.txt",
+      "novels/novel-long/chapter_0010.mp3",
+      "novels/novel-long/chapter_0010.zh.txt",
+      "novels/novel-long/chapter_0011.en.txt",
+      "novels/novel-long/chapter_0011.mp3",
+      "novels/novel-long/chapter_0011.zh.txt",
+      "novels/novel-long/chapter_0012.en.txt",
+      "novels/novel-long/chapter_0012.mp3",
+      "novels/novel-long/chapter_0012.zh.txt",
+      "novels/novel-long/chapter_0013.en.txt",
+      "novels/novel-long/chapter_0013.mp3",
+      "novels/novel-long/chapter_0013.zh.txt",
+      "novels/novel-long/chapter_0014.en.txt",
+      "novels/novel-long/chapter_0014.mp3",
+      "novels/novel-long/chapter_0014.zh.txt",
+      "novels/novel-long/chapter_0015.en.txt",
+      "novels/novel-long/chapter_0015.mp3",
+      "novels/novel-long/chapter_0015.zh.txt",
+      "novels/novel-long/chapter_0016.en.txt",
+      "novels/novel-long/chapter_0016.mp3",
+      "novels/novel-long/chapter_0016.zh.txt",
+      "novels/novel-long/chapter_0017.en.txt",
+      "novels/novel-long/chapter_0017.mp3",
+      "novels/novel-long/chapter_0017.zh.txt",
+      "novels/novel-long/chapter_0018.en.txt",
+      "novels/novel-long/chapter_0018.mp3",
+      "novels/novel-long/chapter_0018.zh.txt",
+      "novels/novel-long/chapter_0019.en.txt",
+      "novels/novel-long/chapter_0019.mp3",
+      "novels/novel-long/chapter_0019.zh.txt",
+      "novels/novel-long/chapter_0020.en.txt",
+      "novels/novel-long/chapter_0020.zh.txt",
+      "novels/novel-long/chapter_0021.en.txt",
+      "novels/novel-long/chapter_0021.zh.txt",
+      "novels/novel-long/chapter_0022.en.txt",
+      "novels/novel-long/chapter_0022.zh.txt",
+      "novels/novel-long/chapter_0023.en.txt",
+      "novels/novel-long/chapter_0023.zh.txt",
+      "novels/novel-long/chapter_0024.en.txt",
+      "novels/novel-long/chapter_0024.zh.txt",
+      "novels/novel-long/chapter_0025.en.txt",
+      "novels/novel-long/chapter_0025.zh.txt",
+      "novels/novel-long/chapter_0026.en.txt",
+      "novels/novel-long/chapter_0026.zh.txt",
+      "novels/novel-long/chapter_0027.en.txt",
+      "novels/novel-long/chapter_0027.zh.txt",
+      "novels/novel-long/chapter_0028.en.txt",
+      "novels/novel-long/chapter_0028.zh.txt",
+      "novels/novel-long/chapter_0029.zh.txt",
+      "novels/novel-long/chapter_0030.zh.txt",
+      "novels/novel-long/chapter_0031.zh.txt",
+      "novels/novel-long/chapter_0032.zh.txt",
+      "novels/novel-long/chapter_0033.zh.txt",
+      "novels/novel-long/chapter_0034.zh.txt",
+      "novels/novel-long/chapter_0035.zh.txt",
+      "novels/novel-long/chapter_0036.zh.txt",
+      "novels/novel-long/chapter_0037.zh.txt",
+      "novels/novel-long/chapter_0038.zh.txt",
+      "novels/novel-long/chapter_0039.zh.txt",
+      "novels/novel-long/chapter_0040.zh.txt",
+      "novels/novel-long/chapter_0041.zh.txt",
+      "novels/novel-long/chapter_0042.zh.txt",
+      "novels/novel-long/chapter_0043.zh.txt",
+      "novels/novel-long/chapter_0044.zh.txt",
+      "novels/novel-long/chapter_0045.zh.txt",
+      "novels/novel-long/cover.jpg"
+    ]
+  },
+  "queue_wakeups": 1,
+  "background_tasks": []
+}

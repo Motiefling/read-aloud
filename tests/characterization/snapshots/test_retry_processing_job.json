@@ -1,0 +1,117 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-long-processing-failed/retry",
+      "as": "anonymous",
+      "note": "failed processing job",
+      "status": 200,
+      "body": {
+        "job_id": "job-long-processing-failed",
+        "status": "requeued"
+      }
+    },
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-long-full-running/retry",
+      "as": "anonymous",
+      "note": "interrupted at startup",
+      "status": 200,
+      "body": {
+        "job_id": "job-long-full-running",
+        "status": "requeued"
+      }
+    },
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-long-scrape-done/retry",
+      "as": "anonymous",
+      "note": "completed: not retryable",
+      "status": 400,
+      "body": {
+        "detail": "Job is completed, not retryable"
+      }
+    },
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/missing-job/retry",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Job not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0042": {
+          "status": [
+            "error",
+            "scraped"
+          ]
+        },
+        "ch-novel-long-0043": {
+          "status": [
+            "error",
+            "scraped"
+          ]
+        },
+        "ch-novel-long-0044": {
+          "status": [
+            "error",
+            "scraped"
+          ]
+        },
+        "ch-novel-long-0045": {
+          "status": [
+            "error",
+            "scraped"
+          ]
+        }
+      }
+    },
+    "jobs": {
+      "changed": {
+        "job-long-full-running": {
+          "status": [
+            "interrupted",
+            "cancelled"
+          ],
+          "current_step": [
+            "Server restarted — waiting for you to resume",
+            "Superseded by retry"
+          ]
+        },
+        "job-long-processing-failed": {
+          "status": [
+            "failed",
+            "cancelled"
+          ],
+          "current_step": [
+            "Translating",
+            "Superseded by retry"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "queue_status": [
+            "active",
+            "queued"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 2,
+  "background_tasks": []
+}

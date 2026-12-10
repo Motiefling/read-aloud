@@ -1,0 +1,196 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "request": {
+        "find_text": "Mo",
+        "replace_text": "Moh"
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-1>",
+        "novel_id": "novel-long",
+        "is_global": false,
+        "find_text": "Mo",
+        "replace_text": "Moh"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-short/replacements/pre",
+      "as": "anonymous",
+      "request": {
+        "find_text": "林",
+        "replace_text": "Lin",
+        "is_global": true
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-2>",
+        "novel_id": null,
+        "is_global": true,
+        "find_text": "林",
+        "replace_text": "Lin"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "note": "empty replacement",
+      "request": {
+        "find_text": "um"
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-3>",
+        "novel_id": "novel-long",
+        "is_global": false,
+        "find_text": "um",
+        "replace_text": ""
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "note": "empty find",
+      "request": {
+        "find_text": ""
+      },
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_short",
+            "loc": [
+              "body",
+              "find_text"
+            ],
+            "msg": "String should have at least 1 character",
+            "input": "",
+            "ctx": {
+              "min_length": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/missing-novel/replacements/post",
+      "as": "anonymous",
+      "note": "unknown novel is accepted",
+      "request": {
+        "find_text": "a",
+        "replace_text": "b"
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-4>",
+        "novel_id": "missing-novel",
+        "is_global": false,
+        "find_text": "a",
+        "replace_text": "b"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/mid",
+      "as": "anonymous",
+      "note": "unknown kind",
+      "request": {
+        "find_text": "a"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Unknown replacement kind 'mid'"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/1",
+      "as": "anonymous",
+      "note": "new rules make stamped chapters stale",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0001",
+        "novel_id": "novel-long",
+        "chapter_number": 1,
+        "title": "第1章",
+        "title_english": "Chapter 1",
+        "status": "audio_ready",
+        "audio_duration_seconds": 601.0,
+        "audio_file_size_bytes": 100001,
+        "translation_stale": true,
+        "audio_stale": true
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-short/chapters/1",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-short-0001",
+        "novel_id": "novel-short",
+        "chapter_number": 1,
+        "title": "第1章",
+        "title_english": "Chapter 1",
+        "status": "audio_ready",
+        "audio_duration_seconds": 601.0,
+        "audio_file_size_bytes": 100001,
+        "translation_stale": true,
+        "audio_stale": false
+      }
+    }
+  ],
+  "db_changes": {
+    "post_translation_replacements": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-long",
+          "find_text": "Mo",
+          "replace_text": "Moh",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-3>": {
+          "id": "<uuid-3>",
+          "novel_id": "novel-long",
+          "find_text": "um",
+          "replace_text": "",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-4>": {
+          "id": "<uuid-4>",
+          "novel_id": "missing-novel",
+          "find_text": "a",
+          "replace_text": "b",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    },
+    "pre_translation_replacements": {
+      "added": {
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": null,
+          "find_text": "林",
+          "replace_text": "Lin",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

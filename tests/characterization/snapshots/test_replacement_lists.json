@@ -1,0 +1,151 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "pre-long-1",
+          "novel_id": "novel-long",
+          "is_global": false,
+          "find_text": "叶默",
+          "replace_text": "Ye Mo"
+        },
+        {
+          "id": "pre-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "道友",
+          "replace_text": "fellow Daoist"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "post-long-1",
+          "novel_id": "novel-long",
+          "is_global": false,
+          "find_text": "Ye Mo",
+          "replace_text": "Yeh Mo"
+        },
+        {
+          "id": "post-global-2",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Dao",
+          "replace_text": "Dow"
+        },
+        {
+          "id": "post-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Qi",
+          "replace_text": "Chee"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-short/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "pre-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "道友",
+          "replace_text": "fellow Daoist"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-short/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "post-short-1",
+          "novel_id": "novel-short",
+          "is_global": false,
+          "find_text": "Lin",
+          "replace_text": "Linn"
+        },
+        {
+          "id": "post-global-2",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Dao",
+          "replace_text": "Dow"
+        },
+        {
+          "id": "post-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Qi",
+          "replace_text": "Chee"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/missing-novel/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "pre-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "道友",
+          "replace_text": "fellow Daoist"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/missing-novel/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "post-global-2",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Dao",
+          "replace_text": "Dow"
+        },
+        {
+          "id": "post-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Qi",
+          "replace_text": "Chee"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/mid",
+      "as": "anonymous",
+      "note": "unknown kind",
+      "status": 404,
+      "body": {
+        "detail": "Unknown replacement kind 'mid'"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

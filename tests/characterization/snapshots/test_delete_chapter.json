@@ -1,0 +1,142 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/3",
+      "as": "anonymous",
+      "note": "audio_ready with listened + notes",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "DELETE /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/30",
+      "as": "anonymous",
+      "note": "scraped",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "DELETE /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/20",
+      "as": "anonymous",
+      "note": "audio file already missing",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "DELETE /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/99",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-long",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "novel-long",
+        "title": "Long Novel",
+        "source_url": "https://www.ttkan.co/novel/chapters/long-novel",
+        "cover_image_path": "novels/novel-long/cover.jpg",
+        "total_chapters": 42,
+        "processed_chapters": 20,
+        "status": "processing",
+        "queue_position": 1,
+        "queue_status": "active",
+        "tags": [
+          "chinese",
+          "cultivation"
+        ],
+        "created_at": "2025-01-01T10:00:00",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "user_id": "user-a@example.com",
+        "settings": {
+          "hide_read": true,
+          "novel_sort": "recent",
+          "playback_speed": 2.5
+        },
+        "listened": {
+          "novel-long": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "novel-short": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-long",
+          "chapter_number": 6,
+          "position_seconds": 123.5,
+          "playback_speed": 2.5,
+          "updated_at": "2025-01-08 10:00:00"
+        },
+        "played": {
+          "novel-long": "2025-01-08 10:00:00",
+          "novel-short": "2025-01-06 10:00:00"
+        },
+        "progress": {
+          "novel-long": 6,
+          "novel-short": 5
+        }
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "removed": [
+        "ch-novel-long-0003",
+        "ch-novel-long-0020",
+        "ch-novel-long-0030"
+      ]
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "total_chapters": [
+            45,
+            42
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {
+    "removed": [
+      "novels/novel-long/chapter_0003.en.txt",
+      "novels/novel-long/chapter_0003.mp3",
+      "novels/novel-long/chapter_0003.zh.txt",
+      "novels/novel-long/chapter_0020.en.txt",
+      "novels/novel-long/chapter_0020.zh.txt",
+      "novels/novel-long/chapter_0030.zh.txt"
+    ]
+  },
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

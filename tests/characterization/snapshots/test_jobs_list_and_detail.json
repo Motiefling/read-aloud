@@ -1,0 +1,406 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/jobs",
+      "url": "/api/jobs",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "job-long-processing-running",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "running",
+          "progress_percent": 44.4,
+          "current_step": "Processing",
+          "error_message": null,
+          "created_at": "2025-01-09T10:00:00",
+          "updated_at": "2025-01-09T10:00:00"
+        },
+        {
+          "id": "job-paused-processing-interrupted",
+          "novel_id": "novel-paused",
+          "job_type": "processing",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted",
+          "error_message": null,
+          "created_at": "2025-01-07T10:00:00",
+          "updated_at": "2025-01-07T10:00:00"
+        },
+        {
+          "id": "job-paused-scrape-queued",
+          "novel_id": "novel-paused",
+          "job_type": "scrape",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-short-check-failed",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "timeout",
+          "created_at": "2025-01-05T11:00:00",
+          "updated_at": "2025-01-05T11:00:00"
+        },
+        {
+          "id": "job-short-check-done",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "No new chapters",
+          "error_message": null,
+          "created_at": "2025-01-05T10:00:00",
+          "updated_at": "2025-01-05T10:00:00"
+        },
+        {
+          "id": "job-long-full-running",
+          "novel_id": "novel-long",
+          "job_type": "full_pipeline",
+          "status": "interrupted",
+          "progress_percent": 50.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-04T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-long-processing-failed",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "failed",
+          "progress_percent": 30.0,
+          "current_step": "Translating",
+          "error_message": "CUDA out of memory",
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "job-short-scrape-failed",
+          "novel_id": "novel-short",
+          "job_type": "scrape",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "HTTP 503",
+          "created_at": "2025-01-02T11:00:00",
+          "updated_at": "2025-01-02T11:00:00"
+        },
+        {
+          "id": "job-long-processing-old",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-02T10:00:00"
+        },
+        {
+          "id": "job-long-scrape-done",
+          "novel_id": "novel-long",
+          "job_type": "scrape",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "2025-01-01T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/jobs",
+      "url": "/api/jobs",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "job-long-processing-running",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "running",
+          "progress_percent": 44.4,
+          "current_step": "Processing",
+          "error_message": null,
+          "created_at": "2025-01-09T10:00:00",
+          "updated_at": "2025-01-09T10:00:00"
+        },
+        {
+          "id": "job-paused-processing-interrupted",
+          "novel_id": "novel-paused",
+          "job_type": "processing",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted",
+          "error_message": null,
+          "created_at": "2025-01-07T10:00:00",
+          "updated_at": "2025-01-07T10:00:00"
+        },
+        {
+          "id": "job-paused-scrape-queued",
+          "novel_id": "novel-paused",
+          "job_type": "scrape",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-short-check-failed",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "timeout",
+          "created_at": "2025-01-05T11:00:00",
+          "updated_at": "2025-01-05T11:00:00"
+        },
+        {
+          "id": "job-short-check-done",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "No new chapters",
+          "error_message": null,
+          "created_at": "2025-01-05T10:00:00",
+          "updated_at": "2025-01-05T10:00:00"
+        },
+        {
+          "id": "job-long-full-running",
+          "novel_id": "novel-long",
+          "job_type": "full_pipeline",
+          "status": "interrupted",
+          "progress_percent": 50.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-04T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-long-processing-failed",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "failed",
+          "progress_percent": 30.0,
+          "current_step": "Translating",
+          "error_message": "CUDA out of memory",
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "job-short-scrape-failed",
+          "novel_id": "novel-short",
+          "job_type": "scrape",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "HTTP 503",
+          "created_at": "2025-01-02T11:00:00",
+          "updated_at": "2025-01-02T11:00:00"
+        },
+        {
+          "id": "job-long-processing-old",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-02T10:00:00"
+        },
+        {
+          "id": "job-long-scrape-done",
+          "novel_id": "novel-long",
+          "job_type": "scrape",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "2025-01-01T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/jobs",
+      "url": "/api/jobs",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "job-long-processing-running",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "running",
+          "progress_percent": 44.4,
+          "current_step": "Processing",
+          "error_message": null,
+          "created_at": "2025-01-09T10:00:00",
+          "updated_at": "2025-01-09T10:00:00"
+        },
+        {
+          "id": "job-paused-processing-interrupted",
+          "novel_id": "novel-paused",
+          "job_type": "processing",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted",
+          "error_message": null,
+          "created_at": "2025-01-07T10:00:00",
+          "updated_at": "2025-01-07T10:00:00"
+        },
+        {
+          "id": "job-paused-scrape-queued",
+          "novel_id": "novel-paused",
+          "job_type": "scrape",
+          "status": "interrupted",
+          "progress_percent": 0.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-short-check-failed",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "timeout",
+          "created_at": "2025-01-05T11:00:00",
+          "updated_at": "2025-01-05T11:00:00"
+        },
+        {
+          "id": "job-short-check-done",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "No new chapters",
+          "error_message": null,
+          "created_at": "2025-01-05T10:00:00",
+          "updated_at": "2025-01-05T10:00:00"
+        },
+        {
+          "id": "job-long-full-running",
+          "novel_id": "novel-long",
+          "job_type": "full_pipeline",
+          "status": "interrupted",
+          "progress_percent": 50.0,
+          "current_step": "Server restarted — waiting for you to resume",
+          "error_message": null,
+          "created_at": "2025-01-04T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "job-long-processing-failed",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "failed",
+          "progress_percent": 30.0,
+          "current_step": "Translating",
+          "error_message": "CUDA out of memory",
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "job-short-scrape-failed",
+          "novel_id": "novel-short",
+          "job_type": "scrape",
+          "status": "failed",
+          "progress_percent": 0.0,
+          "current_step": null,
+          "error_message": "HTTP 503",
+          "created_at": "2025-01-02T11:00:00",
+          "updated_at": "2025-01-02T11:00:00"
+        },
+        {
+          "id": "job-long-processing-old",
+          "novel_id": "novel-long",
+          "job_type": "processing",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-02T10:00:00"
+        },
+        {
+          "id": "job-long-scrape-done",
+          "novel_id": "novel-long",
+          "job_type": "scrape",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "Done",
+          "error_message": null,
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "2025-01-01T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/jobs/{job_id}",
+      "url": "/api/jobs/job-long-processing-failed",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "job-long-processing-failed",
+        "novel_id": "novel-long",
+        "job_type": "processing",
+        "status": "failed",
+        "progress_percent": 30.0,
+        "current_step": "Translating",
+        "error_message": "CUDA out of memory",
+        "created_at": "2025-01-03T10:00:00",
+        "updated_at": "2025-01-03T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/jobs/{job_id}",
+      "url": "/api/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "job-long-processing-running",
+        "novel_id": "novel-long",
+        "job_type": "processing",
+        "status": "running",
+        "progress_percent": 44.4,
+        "current_step": "Processing",
+        "error_message": null,
+        "created_at": "2025-01-09T10:00:00",
+        "updated_at": "2025-01-09T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/jobs/{job_id}",
+      "url": "/api/jobs/missing-job",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Job not found"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

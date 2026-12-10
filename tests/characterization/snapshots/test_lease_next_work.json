@@ -1,0 +1,63 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /internal/work/next",
+      "url": "/internal/work/next",
+      "as": "anonymous",
+      "note": "first scraped chapter of the top novel",
+      "status": 200,
+      "body": {
+        "chapter": {
+          "id": "ch-novel-long-0021",
+          "novel_id": "novel-long",
+          "chapter_number": 21,
+          "title": "第21章",
+          "source_url": "https://example.test/novel-long/21.html",
+          "status": "translated"
+        },
+        "novel": {
+          "id": "novel-long",
+          "title": "Long Novel",
+          "source_url": "https://www.ttkan.co/novel/chapters/long-novel"
+        },
+        "job_id": "job-long-processing-running",
+        "progress": {
+          "ready": 20,
+          "total": 45
+        }
+      }
+    },
+    {
+      "route": "GET /internal/work/next",
+      "url": "/internal/work/next",
+      "as": "anonymous",
+      "note": "leasing does not change the chapter: same again",
+      "status": 200,
+      "body": {
+        "chapter": {
+          "id": "ch-novel-long-0021",
+          "novel_id": "novel-long",
+          "chapter_number": 21,
+          "title": "第21章",
+          "source_url": "https://example.test/novel-long/21.html",
+          "status": "translated"
+        },
+        "novel": {
+          "id": "novel-long",
+          "title": "Long Novel",
+          "source_url": "https://www.ttkan.co/novel/chapters/long-novel"
+        },
+        "job_id": "job-long-processing-running",
+        "progress": {
+          "ready": 20,
+          "total": 45
+        }
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

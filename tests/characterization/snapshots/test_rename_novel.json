@@ -1,0 +1,71 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /api/novels/{novel_id}",
+      "url": "/api/novels/novel-paused",
+      "as": "anonymous",
+      "request": {
+        "title": "Third Novel"
+      },
+      "status": 200,
+      "body": {
+        "status": "updated"
+      }
+    },
+    {
+      "route": "PATCH /api/novels/{novel_id}",
+      "url": "/api/novels/novel-short",
+      "as": "anonymous",
+      "note": "empty title allowed",
+      "request": {
+        "title": ""
+      },
+      "status": 200,
+      "body": {
+        "status": "updated"
+      }
+    },
+    {
+      "route": "PATCH /api/novels/{novel_id}",
+      "url": "/api/novels/missing-novel",
+      "as": "anonymous",
+      "request": {
+        "title": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "title": [
+            "第三本小说",
+            "Third Novel"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        },
+        "novel-short": {
+          "title": [
+            "Short Novel",
+            ""
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

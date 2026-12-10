@@ -1,0 +1,177 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_a",
+      "request": {
+        "chapter_number": 7,
+        "position_seconds": 1.25
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_b",
+      "request": {
+        "chapter_number": 2,
+        "position_seconds": 30,
+        "playback_speed": 3.0
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "anonymous",
+      "note": "anonymous is user 'local', not legacy ''",
+      "request": {
+        "chapter_number": 9,
+        "position_seconds": 0
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/playback",
+      "url": "/api/novels/missing-novel/playback",
+      "as": "user_a",
+      "note": "unknown novel is accepted",
+      "request": {
+        "chapter_number": 1,
+        "position_seconds": 0
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "anonymous",
+      "note": "missing field",
+      "request": {
+        "chapter_number": 1
+      },
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "position_seconds"
+            ],
+            "msg": "Field required",
+            "input": {
+              "chapter_number": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 9,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 7,
+        "position_seconds": 1.25,
+        "playback_speed": 2.0,
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 2,
+        "position_seconds": 30.0,
+        "playback_speed": 3.0,
+        "updated_at": "<now>"
+      }
+    }
+  ],
+  "db_changes": {
+    "playback_state": {
+      "added": {
+        "local|novel-long": {
+          "user_id": "local",
+          "novel_id": "novel-long",
+          "chapter_number": 9,
+          "position_seconds": 0.0,
+          "playback_speed": 2.0,
+          "updated_at": "<now>"
+        },
+        "user-a@example.com|missing-novel": {
+          "user_id": "user-a@example.com",
+          "novel_id": "missing-novel",
+          "chapter_number": 1,
+          "position_seconds": 0.0,
+          "playback_speed": 2.0,
+          "updated_at": "<now>"
+        },
+        "user-b@example.com|novel-long": {
+          "user_id": "user-b@example.com",
+          "novel_id": "novel-long",
+          "chapter_number": 2,
+          "position_seconds": 30.0,
+          "playback_speed": 3.0,
+          "updated_at": "<now>"
+        }
+      },
+      "changed": {
+        "user-a@example.com|novel-long": {
+          "chapter_number": [
+            6,
+            7
+          ],
+          "position_seconds": [
+            123.5,
+            1.25
+          ],
+          "playback_speed": [
+            2.5,
+            2.0
+          ],
+          "updated_at": [
+            "2025-01-08 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

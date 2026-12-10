@@ -1,0 +1,440 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/queue/{novel_id}",
+      "url": "/api/queue/novel-long",
+      "as": "anonymous",
+      "note": "deletes scraped and error chapters",
+      "status": 200,
+      "body": {
+        "status": "removed"
+      }
+    },
+    {
+      "route": "DELETE /api/queue/{novel_id}",
+      "url": "/api/queue/novel-short",
+      "as": "anonymous",
+      "note": "not queued",
+      "status": 400,
+      "body": {
+        "detail": "Novel is not in the queue"
+      }
+    },
+    {
+      "route": "DELETE /api/queue/{novel_id}",
+      "url": "/api/queue/missing-novel",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters",
+      "url": "/api/novels/novel-long/chapters",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "ch-novel-long-0001",
+          "novel_id": "novel-long",
+          "chapter_number": 1,
+          "title": "第1章",
+          "title_english": "Chapter 1",
+          "status": "audio_ready",
+          "audio_duration_seconds": 601.0,
+          "audio_file_size_bytes": 100001,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0002",
+          "novel_id": "novel-long",
+          "chapter_number": 2,
+          "title": "第2章",
+          "title_english": "Chapter 2",
+          "status": "audio_ready",
+          "audio_duration_seconds": 602.0,
+          "audio_file_size_bytes": 100002,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0003",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "第3章",
+          "title_english": "Chapter 3",
+          "status": "audio_ready",
+          "audio_duration_seconds": 603.0,
+          "audio_file_size_bytes": 100003,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0004",
+          "novel_id": "novel-long",
+          "chapter_number": 4,
+          "title": "第4章",
+          "title_english": "Chapter 4",
+          "status": "audio_ready",
+          "audio_duration_seconds": 604.0,
+          "audio_file_size_bytes": 100004,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0005",
+          "novel_id": "novel-long",
+          "chapter_number": 5,
+          "title": "第5章",
+          "title_english": "Chapter 5",
+          "status": "audio_ready",
+          "audio_duration_seconds": 605.0,
+          "audio_file_size_bytes": 100005,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0006",
+          "novel_id": "novel-long",
+          "chapter_number": 6,
+          "title": "第6章",
+          "title_english": "Chapter 6",
+          "status": "audio_ready",
+          "audio_duration_seconds": 606.0,
+          "audio_file_size_bytes": 100006,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0007",
+          "novel_id": "novel-long",
+          "chapter_number": 7,
+          "title": "第7章",
+          "title_english": "Chapter 7",
+          "status": "audio_ready",
+          "audio_duration_seconds": 607.0,
+          "audio_file_size_bytes": 100007,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0008",
+          "novel_id": "novel-long",
+          "chapter_number": 8,
+          "title": "第8章",
+          "title_english": "Chapter 8",
+          "status": "audio_ready",
+          "audio_duration_seconds": 608.0,
+          "audio_file_size_bytes": 100008,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0009",
+          "novel_id": "novel-long",
+          "chapter_number": 9,
+          "title": "第9章",
+          "title_english": "Chapter 9",
+          "status": "audio_ready",
+          "audio_duration_seconds": 609.0,
+          "audio_file_size_bytes": 100009,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0010",
+          "novel_id": "novel-long",
+          "chapter_number": 10,
+          "title": "第10章",
+          "title_english": "Chapter 10",
+          "status": "audio_ready",
+          "audio_duration_seconds": 610.0,
+          "audio_file_size_bytes": 100010,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0011",
+          "novel_id": "novel-long",
+          "chapter_number": 11,
+          "title": "第11章",
+          "title_english": "Chapter 11",
+          "status": "audio_ready",
+          "audio_duration_seconds": 611.0,
+          "audio_file_size_bytes": 100011,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0012",
+          "novel_id": "novel-long",
+          "chapter_number": 12,
+          "title": "第12章",
+          "title_english": "Chapter 12",
+          "status": "audio_ready",
+          "audio_duration_seconds": 612.0,
+          "audio_file_size_bytes": 100012,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0013",
+          "novel_id": "novel-long",
+          "chapter_number": 13,
+          "title": "第13章",
+          "title_english": "Chapter 13",
+          "status": "audio_ready",
+          "audio_duration_seconds": 613.0,
+          "audio_file_size_bytes": 100013,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0014",
+          "novel_id": "novel-long",
+          "chapter_number": 14,
+          "title": "第14章",
+          "title_english": "Chapter 14",
+          "status": "audio_ready",
+          "audio_duration_seconds": 614.0,
+          "audio_file_size_bytes": 100014,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0015",
+          "novel_id": "novel-long",
+          "chapter_number": 15,
+          "title": "第15章",
+          "title_english": "Chapter 15",
+          "status": "audio_ready",
+          "audio_duration_seconds": 615.0,
+          "audio_file_size_bytes": 100015,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0016",
+          "novel_id": "novel-long",
+          "chapter_number": 16,
+          "title": "第16章",
+          "title_english": "Chapter 16",
+          "status": "audio_ready",
+          "audio_duration_seconds": 616.0,
+          "audio_file_size_bytes": 100016,
+          "translation_stale": true,
+          "audio_stale": true
+        },
+        {
+          "id": "ch-novel-long-0017",
+          "novel_id": "novel-long",
+          "chapter_number": 17,
+          "title": "第17章",
+          "title_english": "Chapter 17",
+          "status": "audio_ready",
+          "audio_duration_seconds": 617.0,
+          "audio_file_size_bytes": 100017,
+          "translation_stale": true,
+          "audio_stale": true
+        },
+        {
+          "id": "ch-novel-long-0018",
+          "novel_id": "novel-long",
+          "chapter_number": 18,
+          "title": "第18章",
+          "title_english": "Chapter 18",
+          "status": "audio_ready",
+          "audio_duration_seconds": 618.0,
+          "audio_file_size_bytes": 100018,
+          "translation_stale": true,
+          "audio_stale": true
+        },
+        {
+          "id": "ch-novel-long-0019",
+          "novel_id": "novel-long",
+          "chapter_number": 19,
+          "title": "第19章",
+          "title_english": "Chapter 19",
+          "status": "audio_ready",
+          "audio_duration_seconds": 619.0,
+          "audio_file_size_bytes": 100019,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0020",
+          "novel_id": "novel-long",
+          "chapter_number": 20,
+          "title": "第20章",
+          "title_english": "Chapter 20",
+          "status": "audio_ready",
+          "audio_duration_seconds": 620.0,
+          "audio_file_size_bytes": 100020,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0021",
+          "novel_id": "novel-long",
+          "chapter_number": 21,
+          "title": "第21章",
+          "title_english": "Chapter 21",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0022",
+          "novel_id": "novel-long",
+          "chapter_number": 22,
+          "title": "第22章",
+          "title_english": "Chapter 22",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0023",
+          "novel_id": "novel-long",
+          "chapter_number": 23,
+          "title": "第23章",
+          "title_english": "Chapter 23",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0024",
+          "novel_id": "novel-long",
+          "chapter_number": 24,
+          "title": "第24章",
+          "title_english": "Chapter 24",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0025",
+          "novel_id": "novel-long",
+          "chapter_number": 25,
+          "title": "第25章",
+          "title_english": "Chapter 25",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0026",
+          "novel_id": "novel-long",
+          "chapter_number": 26,
+          "title": "第26章",
+          "title_english": "Chapter 26",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0027",
+          "novel_id": "novel-long",
+          "chapter_number": 27,
+          "title": "第27章",
+          "title_english": "Chapter 27",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        },
+        {
+          "id": "ch-novel-long-0028",
+          "novel_id": "novel-long",
+          "chapter_number": 28,
+          "title": "第28章",
+          "title_english": "Chapter 28",
+          "status": "translated",
+          "audio_duration_seconds": null,
+          "audio_file_size_bytes": null,
+          "translation_stale": false,
+          "audio_stale": false
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "removed": [
+        "ch-novel-long-0029",
+        "ch-novel-long-0030",
+        "ch-novel-long-0031",
+        "ch-novel-long-0032",
+        "ch-novel-long-0033",
+        "ch-novel-long-0034",
+        "ch-novel-long-0035",
+        "ch-novel-long-0036",
+        "ch-novel-long-0037",
+        "ch-novel-long-0038",
+        "ch-novel-long-0039",
+        "ch-novel-long-0040",
+        "ch-novel-long-0041",
+        "ch-novel-long-0042",
+        "ch-novel-long-0043",
+        "ch-novel-long-0044",
+        "ch-novel-long-0045"
+      ]
+    },
+    "jobs": {
+      "changed": {
+        "job-long-processing-running": {
+          "status": [
+            "running",
+            "cancelled"
+          ],
+          "current_step": [
+            "Processing",
+            "Removed from queue"
+          ],
+          "updated_at": [
+            "2025-01-09 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "status": [
+            "processing",
+            "completed"
+          ],
+          "queue_position": [
+            1,
+            null
+          ],
+          "queue_status": [
+            "active",
+            null
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 1,
+  "background_tasks": []
+}

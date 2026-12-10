@@ -1,0 +1,29 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/31/retry",
+      "as": "anonymous",
+      "note": "pending status",
+      "status": 400,
+      "body": {
+        "detail": "Chapter is pending, not retryable"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/32/retry",
+      "as": "anonymous",
+      "note": "no .zh.txt",
+      "status": 400,
+      "body": {
+        "detail": "Chapter has no Chinese text file to process"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

@@ -1,0 +1,62 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/30",
+      "as": "anonymous",
+      "request": {
+        "title": "The Auction"
+      },
+      "status": 200,
+      "body": {
+        "status": "updated"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/30",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0030",
+        "novel_id": "novel-long",
+        "chapter_number": 30,
+        "title": "第30章",
+        "title_english": "The Auction",
+        "status": "scraped",
+        "audio_duration_seconds": null,
+        "audio_file_size_bytes": null,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "PATCH /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/99",
+      "as": "anonymous",
+      "request": {
+        "title": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0030": {
+          "title_english": [
+            null,
+            "The Auction"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

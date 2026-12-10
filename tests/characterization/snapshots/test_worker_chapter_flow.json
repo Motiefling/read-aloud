@@ -1,0 +1,127 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/translated",
+      "url": "/internal/chapters/ch-novel-long-0029/translated",
+      "as": "anonymous",
+      "request": {
+        "title_english": "The Gate",
+        "pre_replacements_hash": "h-pre"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/translated",
+      "url": "/internal/chapters/ch-novel-long-0021/translated",
+      "as": "anonymous",
+      "note": "no hash keeps the old one",
+      "request": {
+        "title_english": null
+      },
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/audio-ready",
+      "url": "/internal/chapters/ch-novel-long-0029/audio-ready",
+      "as": "anonymous",
+      "request": {
+        "audio_path": "novels/novel-long/chapter_0029.mp3",
+        "duration_seconds": 61.5,
+        "file_size_bytes": 4321,
+        "post_replacements_hash": "h-post"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "novel_completed": false,
+        "processed_chapters": 21
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/translated",
+      "url": "/internal/chapters/missing-chapter/translated",
+      "as": "anonymous",
+      "request": {},
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/audio-ready",
+      "url": "/internal/chapters/missing-chapter/audio-ready",
+      "as": "anonymous",
+      "request": {
+        "audio_path": "x",
+        "duration_seconds": 1,
+        "file_size_bytes": 1
+      },
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0021": {
+          "title_english": [
+            "Chapter 21",
+            null
+          ]
+        },
+        "ch-novel-long-0029": {
+          "title_english": [
+            null,
+            "The Gate"
+          ],
+          "audio_path": [
+            null,
+            "novels/novel-long/chapter_0029.mp3"
+          ],
+          "audio_duration_seconds": [
+            null,
+            61.5
+          ],
+          "audio_file_size_bytes": [
+            null,
+            4321
+          ],
+          "status": [
+            "scraped",
+            "audio_ready"
+          ],
+          "pre_replacements_hash": [
+            null,
+            "h-pre"
+          ],
+          "post_replacements_hash": [
+            null,
+            "h-post"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "processed_chapters": [
+            20,
+            21
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

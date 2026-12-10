@@ -1,0 +1,18 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/check-updates",
+      "url": "/api/novels/novel-paused/check-updates",
+      "as": "anonymous",
+      "status": 400,
+      "body": {
+        "detail": "No chapters to check updates from"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

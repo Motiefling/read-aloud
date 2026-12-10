@@ -1,0 +1,55 @@
+{
+  "describes": "CURRENT behavior: DB changes made by the app's startup hook",
+  "db_changes": {
+    "jobs": {
+      "changed": {
+        "job-long-full-running": {
+          "status": [
+            "running",
+            "interrupted"
+          ],
+          "current_step": [
+            "Processing",
+            "Server restarted — waiting for you to resume"
+          ],
+          "updated_at": [
+            "2025-01-04 10:00:00",
+            "<now>"
+          ]
+        },
+        "job-paused-scrape-queued": {
+          "status": [
+            "queued",
+            "interrupted"
+          ],
+          "current_step": [
+            "Queued",
+            "Server restarted — waiting for you to resume"
+          ],
+          "updated_at": [
+            "2025-01-06 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "status": [
+            "processing",
+            "completed"
+          ],
+          "queue_status": [
+            "active",
+            "queued"
+          ],
+          "updated_at": [
+            "2025-01-08 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  }
+}

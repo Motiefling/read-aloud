@@ -1,0 +1,120 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "user_id": "local",
+        "settings": {},
+        "listened": {
+          "novel-short": [
+            2
+          ]
+        },
+        "resume": null,
+        "played": {},
+        "progress": {}
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "user_id": "user-a@example.com",
+        "settings": {
+          "hide_read": true,
+          "novel_sort": "recent",
+          "playback_speed": 2.5
+        },
+        "listened": {
+          "novel-long": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "novel-short": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-long",
+          "chapter_number": 6,
+          "position_seconds": 123.5,
+          "playback_speed": 2.5,
+          "updated_at": "2025-01-08 10:00:00"
+        },
+        "played": {
+          "novel-long": "2025-01-08 10:00:00",
+          "novel-short": "2025-01-06 10:00:00"
+        },
+        "progress": {
+          "novel-long": 6,
+          "novel-short": 5
+        }
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "user_id": "user-b@example.com",
+        "settings": {
+          "chapter_sort": "desc"
+        },
+        "listened": {
+          "novel-short": [
+            1
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "position_seconds": 0.0,
+          "playback_speed": 1.5,
+          "updated_at": "2025-01-07 10:00:00"
+        },
+        "played": {
+          "novel-short": "2025-01-07 10:00:00"
+        },
+        "progress": {
+          "novel-short": 2
+        }
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "anonymous",
+      "note": "no header vs explicit 'local' are the same user",
+      "status": 200,
+      "body": {
+        "user_id": "local",
+        "settings": {},
+        "listened": {
+          "novel-short": [
+            2
+          ]
+        },
+        "resume": null,
+        "played": {},
+        "progress": {}
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

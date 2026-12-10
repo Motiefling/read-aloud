@@ -1,0 +1,51 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}/audio",
+      "url": "/api/novels/novel-long/chapters/1/audio",
+      "as": "anonymous",
+      "note": "audio_ready, file on disk",
+      "status": 200,
+      "content_type": "audio/mpeg",
+      "content-disposition": "attachment; filename=\"chapter_0001.mp3\"",
+      "accept-ranges": "bytes",
+      "bytes": 25,
+      "sha1": "a7bebf77932f"
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}/audio",
+      "url": "/api/novels/novel-long/chapters/20/audio",
+      "as": "anonymous",
+      "note": "audio_ready, file missing",
+      "status": 404,
+      "body": {
+        "detail": "Audio file not found on disk"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}/audio",
+      "url": "/api/novels/novel-long/chapters/21/audio",
+      "as": "anonymous",
+      "note": "translated, no audio",
+      "status": 404,
+      "body": {
+        "detail": "Audio not yet generated for this chapter"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}/audio",
+      "url": "/api/novels/novel-long/chapters/99/audio",
+      "as": "anonymous",
+      "note": "no such chapter",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

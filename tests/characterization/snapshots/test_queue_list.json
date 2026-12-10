@@ -1,0 +1,87 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 1,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        },
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 1,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        },
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 1,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        },
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

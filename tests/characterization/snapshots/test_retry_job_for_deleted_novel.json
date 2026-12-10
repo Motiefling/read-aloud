@@ -1,0 +1,24 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-short-scrape-failed/retry",
+      "as": "anonymous",
+      "status": 410,
+      "body": {
+        "detail": "Novel no longer exists"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "removed": [
+        "job-short-scrape-failed"
+      ]
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

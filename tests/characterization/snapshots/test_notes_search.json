@@ -1,0 +1,257 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "auction"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-long"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "auction"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-long"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "auction"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-long"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "private"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "private"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "private"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-long"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "100%"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-short"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "100%"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "100%"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "sure_thing"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": [
+          "novel-short"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "sure_thing"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "sure_thing"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "   "
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "   "
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "   "
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "params": {
+        "q": "nothing-matches"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_a",
+      "params": {
+        "q": "nothing-matches"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "user_b",
+      "params": {
+        "q": "nothing-matches"
+      },
+      "status": 200,
+      "body": {
+        "novel_ids": []
+      }
+    },
+    {
+      "route": "GET /api/notes/search",
+      "url": "/api/notes/search",
+      "as": "anonymous",
+      "note": "missing q parameter",
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "q"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

@@ -1,0 +1,218 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/notes/{note_id}",
+      "url": "/api/notes/note-a-book-private",
+      "as": "user_a",
+      "note": "own note, make shared",
+      "request": {
+        "title": "Names",
+        "body": "Updated",
+        "shared": true
+      },
+      "status": 200,
+      "body": {
+        "id": "note-a-book-private",
+        "novel_id": "novel-long",
+        "chapter_number": null,
+        "title": "Names",
+        "body": "Updated",
+        "shared": true,
+        "mine": true,
+        "author": null,
+        "created_at": "2025-01-06T10:00:00",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "PUT /api/notes/{note_id}",
+      "url": "/api/notes/note-a-ch3-shared",
+      "as": "user_b",
+      "note": "someone else's shared note",
+      "request": {
+        "title": "hijack"
+      },
+      "status": 403,
+      "body": {
+        "detail": "Only the author can change a shared note"
+      }
+    },
+    {
+      "route": "PUT /api/notes/{note_id}",
+      "url": "/api/notes/note-local-private",
+      "as": "user_b",
+      "note": "someone else's private note",
+      "request": {
+        "title": "hijack"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Note not found"
+      }
+    },
+    {
+      "route": "PUT /api/notes/{note_id}",
+      "url": "/api/notes/note-a-ch3-shared",
+      "as": "user_a",
+      "note": "omitted fields reset to defaults",
+      "request": {
+        "body": "only body"
+      },
+      "status": 200,
+      "body": {
+        "id": "note-a-ch3-shared",
+        "novel_id": "novel-long",
+        "chapter_number": null,
+        "title": "",
+        "body": "only body",
+        "shared": false,
+        "mine": true,
+        "author": null,
+        "created_at": "2025-01-06T11:00:00",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "PUT /api/notes/{note_id}",
+      "url": "/api/notes/missing-note",
+      "as": "anonymous",
+      "request": {
+        "title": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Note not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-book-private",
+          "novel_id": "novel-long",
+          "chapter_number": null,
+          "title": "Names",
+          "body": "Updated",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-book-private",
+          "novel_id": "novel-long",
+          "chapter_number": null,
+          "title": "Names",
+          "body": "Updated",
+          "shared": true,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "note-a-ch3-shared",
+          "novel_id": "novel-long",
+          "chapter_number": null,
+          "title": "",
+          "body": "only body",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-06T11:00:00",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-book-private",
+          "novel_id": "novel-long",
+          "chapter_number": null,
+          "title": "Names",
+          "body": "Updated",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "note-b-ch3-private",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "",
+          "body": "B's private thought",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-07T10:00:00",
+          "updated_at": "2025-01-07T10:00:00"
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "notes": {
+      "changed": {
+        "note-a-book-private": {
+          "body": [
+            "Ye Mo is the lead.",
+            "Updated"
+          ],
+          "shared": [
+            0,
+            1
+          ],
+          "updated_at": [
+            "2025-01-06 10:00:00",
+            "<now>"
+          ]
+        },
+        "note-a-ch3-shared": {
+          "chapter_number": [
+            3,
+            null
+          ],
+          "title": [
+            "Ch 3",
+            ""
+          ],
+          "body": [
+            "The auction starts here.",
+            "only body"
+          ],
+          "shared": [
+            1,
+            0
+          ],
+          "updated_at": [
+            "2025-01-06 11:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}
