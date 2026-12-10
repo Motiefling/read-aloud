@@ -37,12 +37,30 @@ _Filled in at the end of the run._
   fails the same way without the new tests: its mocked converter never writes the WAV
   that the code then deletes).
 
+- 2 (code). Regression runner: `python -m bench.regress run|compare|list` (package
+  `bench/regress/`), committed. Self-tested on run 2's outputs (reproduces run 2's
+  37 vs 0 leftover CJK for AWQ without/with the block).
+- 3. Corpus baseline: `bench/results/corpus_baseline/SUMMARY.md` + raw output (gitignored).
+  24 PDFs + 6 e-books; mean PDF coverage 85.1%; one flagged (Fleischmann2011, no text
+  layer, OCR recovers 4,311 words). Tesseract present; OCR check OK.
+
+## In progress
+
+- 2 (GPU runs). `bench/results/regress/chain.sh` runs hf_waterlock → hf_bf16_prod →
+  vllm_awq_pen_block, 3 seeds each, logging to `chain.log`; each run writes
+  `bench/results/regress/<config>/{raw,meta}.json`. The chain skips configs that already
+  have `meta.json`, so re-running it resumes. A partly finished run (raw.json but no
+  meta.json) restarts from scratch. Started 11:41.
+- 4. Phase 1 proposal drafted: `docs/restructure/PHASE1_PROPOSAL.md`; section 9.1 and
+  open question 10 wait for the regression results.
+
 ## Next
 
-2. Translation regression runner (`bench/regress.py`) + GPU runs.
-3. Extraction corpus baseline.
-4. Phase 1 proposal (`docs/restructure/PHASE1_PROPOSAL.md`).
-5. Logs (`DESIGN_LOG.md`, `PERF_LOG.md`).
+2. When the chain finishes: `python -m bench.regress compare hf_bf16_prod hf_waterlock
+   vllm_awq_pen_block --out perf_regress_baseline.md`, then write the answers to the two
+   waterlock questions at the top of `perf_regress_baseline.md`; confirm VRAM freed.
+4. Fill proposal section 9.1 + open question 10 from those results.
+5. Logs (`DESIGN_LOG.md`, `PERF_LOG.md`, `docs/figures/make_figures.py`).
 
 ## Decisions and notes
 
