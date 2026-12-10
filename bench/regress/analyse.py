@@ -13,6 +13,12 @@ English text plus the list of model calls (source chunk -> output). Metrics:
 * **Leakage, pinyin, degeneration** (reused from run 2's ``bench/report2.py``):
   leftover CJK, mid-chunk switches to Chinese (a run of >= 30 CJK characters),
   tone-marked pinyin density, toneless pinyin runs, sentences repeated 3+ times.
+  Added here: **character loops** (one character 30+ times in a row, or one short
+  token 15+ times in a row, e.g. "Liiiii..."), which the sentence check misses.
+* **Paragraph mismatches**: where the output keeps the source's paragraph structure,
+  pairs whose length ratio is far outside normal (English > 8x or < 1.2x the
+  Chinese, source >= 10 characters). These catch numbered output whose content
+  landed under the wrong number, which a length-only completeness test passes.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from bench.report2 import (_CJK_STRETCH, SWITCH_MIN, cjk_count, repeated_sentenc
                            toneless_pinyin_runs)
 
 LOW_RATIO = 2.3
+_CHAR_LOOP = re.compile(r"(.)\1{29,}|\b(\w{1,6}[ ,.-]+)\2{14,}")
 _NUMBERED = re.compile(r"^[ \t]*[\[【][ \t]*(\d+)[ \t]*[\]】][ \t]*", re.MULTILINE)
 
 
@@ -70,15 +77,15 @@ def load_run(name: str) -> dict:
     return {"name": name, "meta": meta, "chapters": chapters}
 
 
-def _role(call: dict) -> str:
+def _role(call: dict, numbered_chapter: bool) -> str:
+    """batch = numbered chunk; paragraph_retry = an unnumbered call in a chapter that is
+    otherwise numbered (waterlock's single-paragraph retry); chunk = anything else
+    (production's single pass passes no ``kind``, its chunks pass kind="chunk")."""
     if _NUMBERED.match(call["message"]):
         return "batch"
-    kind = call["kwargs"].get("kind")
-    if kind in ("chapter_single", "chunk", "pinyin_retry"):
-        return "chunk"
-    if kind is None and not call["has_system_prompt"]:
+    if numbered_chapter:
         return "paragraph_retry"
-    return kind or "other"
+    return "chunk"
 
 
 def _from_translator(raw: dict) -> dict:
@@ -86,10 +93,11 @@ def _from_translator(raw: dict) -> dict:
     for key, seeds in raw["chapters"].items():
         for seed, rec in seeds.items():
             calls = rec["calls"]
+            numbered = any(_NUMBERED.match(c["message"]) for c in calls)
             chunks = []
             for i, c in enumerate(calls):
                 superseded = i + 1 < len(calls) and calls[i + 1]["message"] == c["message"]
-                chunks.append({"src": c["message"], "out": c["output"], "role": _role(c),
+                chunks.append({"src": c["message"], "out": c["output"], "role": _role(c, numbered),
                                "superseded": superseded, "hit_max": c["hit_max_new_tokens"],
                                "temperature": c["kwargs"].get("temperature")})
             out.setdefault(key, {})[seed] = {
@@ -211,10 +219,15 @@ def chapter_metrics(key: str, rec: dict, source: str, ratio: float) -> dict:
         pinyin_flag=_pinyin_density(e) > _PINYIN_DENSITY_THRESHOLD,
         toneless_runs=len(toneless_pinyin_runs(e)),
         repeated=len(repeated_sentences(e)),
+        char_loops=len(_CHAR_LOOP.findall(e)),
         hit_max=any(c["hit_max"] for c in rec["chunks"]),
     )
     if len(out_p) == len(_paras(source)):  # paragraph structure kept: check each pair
-        m["final_short"] = sum(looks_short(s, t) for s, t in zip(_paras(source), out_p))
+        pairs = list(zip(_paras(source), out_p))
+        m["final_short"] = sum(looks_short(s, t) for s, t in pairs)
+        m["para_mismatch"] = [{"src": s[:40], "out": t[:80], "x": round(len(t) / len(s), 1)}
+                              for s, t in pairs
+                              if len(s) >= 10 and not (1.2 <= len(t) / len(s) <= 8)]
     return m
 
 
@@ -256,6 +269,8 @@ def summarize(an: dict) -> dict:
         "pinyin_flags": sum(m["pinyin_flag"] for m in ok),
         "toneless_runs": sum(m["toneless_runs"] for m in ok),
         "repeated": sum(m["repeated"] for m in ok),
+        "char_loops": sum(m["char_loops"] for m in ok),
+        "para_mismatch": sum(len(m.get("para_mismatch", [])) for m in ok),
         "hit_max": sum(m["hit_max"] for m in ok),
         "ratio_mean": round(statistics.mean(m["ratio"] for m in ok), 2) if ok else None,
         "ratio_min": min((m["ratio"] for m in ok), default=None),

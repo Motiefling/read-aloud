@@ -4,17 +4,56 @@ Branch: `restructure/phase-0` (from `perf/engine-bench`). Nothing pushed, nothin
 
 ## Morning report
 
-_Filled in at the end of the run._
+**Everything finished; nothing skipped.** The GPU runs happened (shared with Port's game,
+as she asked; vLLM capped at 0.6; everything I started was stopped and VRAM is back to
+the game's ~3.7 GB).
+
+- **Characterization tests:** 58 tests, 45 golden snapshots, all 54 HTTP routes + the
+  websocket as three identities, writes included with the resulting DB and file changes.
+  Deterministic over 4 runs. 16 current-behavior bugs recorded (list below); the worst:
+  cancelling a job or removing a novel from the queue **deletes** its scraped and error
+  chapter rows. Real-data smoke test: no route errors; counter drift and chapter-number
+  gaps confirmed in real data. Pre-existing failure, unrelated:
+  `tests/test_tts.py::TestGenerateChapterAudio::test_generates_and_converts`.
+- **Regression headline** (10 chapters × 3 seeds; `perf_regress_baseline.md`):
+
+  | | Production | Alan's fix | vLLM AWQ + block |
+  |---|---:|---:|---:|
+  | Chapters failed | 3 | 1 | 0 |
+  | Paragraphs dropped outright (est.) | ~8 | 0 | ~3 |
+  | Misnumbered paragraph pairs | n/a | 66 | 10 |
+  | Samples with leftover Chinese | 7/30 | 20/30 | 0/30 |
+  | Looping paragraph in output | 0 | 1 | 0 |
+
+  1. *Does Alan's fix eliminate dropped paragraphs?* Outright drops, yes: all 34 first-pass
+     misses were recovered. But content sometimes lands under the wrong number (and can
+     end up duplicated), and one looping paragraph ("Liiii…", 4,096 tokens) passed its
+     length-only check.
+  2. *Does penalty 1.05 bring back leakage?* Yes in practice: leftover Chinese in 20 of 30
+     samples vs 7 for production, as short untranslated names. Caveat: penalty and
+     chunking changed together, so the cause isn't isolated. The token block makes it moot.
+- **Corpus baseline:** 24 PDFs (mean coverage 85.1%, 329 suspect lines) and 6 e-books, all
+  pass except Fleischmann2011, which has no text layer (OCR recovers 4,311 words).
+  `bench/results/corpus_baseline/SUMMARY.md`.
+- **Phase 1 proposal:** `docs/restructure/PHASE1_PROPOSAL.md`. Open questions (each with a
+  recommendation inside): 1 package name (`readaloud/`), 2 one DB file or two, 3 the
+  1333.html duplicate pair, 4 replacement rules shared or per user, 5 when to write
+  section JSON, 6 who writes audio files, 7 migrated translations without block
+  alignment, 8 voice preset for migrated renders, 9 playback speed per user or per entry,
+  10 repetition penalty (recommended: 1.15 + token block).
+- **Logs:** `DESIGN_LOG.md` (D1) and `PERF_LOG.md` (backfilled runs + tonight; open
+  questions P1–P7), figures in `docs/figures/` from `make_figures.py`.
+- **Commits on `restructure/phase-0`:** `a265d7a` CLAUDE.md · `8b15fee` setup ·
+  `352638c` characterization tests · `8fc8746` regression runner · `26547d3` corpus
+  baseline + proposal draft · `d19b6a1` logs · final commit with results. Nothing pushed;
+  nothing merged; `main` untouched.
 
 ## Run setup
 
-- **Wake-ups:** a session-only cron job (`c531ec0f`, hourly at :17) re-prompts this session
-  to continue from this file. It lives only as long as this Claude session; if the session
-  ends (usage limit, closed window), resume by hand: open the session and say "continue the
-  run from RESTRUCTURE_PROGRESS.md". Removed when the run is done.
-- **GPU:** Port is playing a game (~6.5 GB VRAM). Per her instruction GPU runs go ahead
-  anyway, vLLM capped at `--gpu-memory-utilization 0.6`. Speed numbers from tonight are
-  not comparable with earlier benchmarks; leakage and coverage are.
+- **Wake-ups:** a session-only hourly cron job re-prompted this session; deleted at the end.
+- **GPU:** Port was playing a game (3.7–7.4 GB VRAM). Per her instruction GPU runs went
+  ahead anyway, vLLM capped at `--gpu-memory-utilization 0.6`. Speed numbers from tonight
+  are not comparable with earlier benchmarks; leakage and coverage are.
 - **Dev data** (`dev-data/`, gitignored), copied from `N:\Read-Aloud` (read-only):
   - `audiobooks.db` from `audiobooks.db.bak` (125 novels, 135,701 chapter rows).
   - Novels from `novels - Dev Copy`: `34b448b7…` (Reborn Urban Immortal Emperor, 6,500
@@ -28,39 +67,17 @@ _Filled in at the end of the run._
 ## Done
 
 - 0. Setup: branch, `CLAUDE.md` committed, dev data, this file.
-- 1. API characterization tests: `tests/characterization/` (README there). 58 tests,
-  45 golden snapshots, covering all 54 HTTP routes plus the websocket (enforced by
-  `test_zz_route_coverage.py`). Passed 4 runs in a row with identical snapshots.
-  Real-data smoke test: `python -m tests.characterization.smoke_real_data`; report in
-  `bench/results/phase0/smoke_real_data.md` (gitignored). Full suite: 106 passed, 1
-  failed (`tests/test_tts.py::TestGenerateChapterAudio::test_generates_and_converts`,
-  fails the same way without the new tests: its mocked converter never writes the WAV
-  that the code then deletes).
-
-- 2 (code). Regression runner: `python -m bench.regress run|compare|list` (package
-  `bench/regress/`), committed. Self-tested on run 2's outputs (reproduces run 2's
-  37 vs 0 leftover CJK for AWQ without/with the block).
-- 3. Corpus baseline: `bench/results/corpus_baseline/SUMMARY.md` + raw output (gitignored).
-  24 PDFs + 6 e-books; mean PDF coverage 85.1%; one flagged (Fleischmann2011, no text
-  layer, OCR recovers 4,311 words). Tesseract present; OCR check OK.
-
-## In progress
-
-- 2 (GPU runs). `bench/results/regress/chain.sh` runs hf_waterlock → hf_bf16_prod →
-  vllm_awq_pen_block, 3 seeds each, logging to `chain.log`; each run writes
-  `bench/results/regress/<config>/{raw,meta}.json`. The chain skips configs that already
-  have `meta.json`, so re-running it resumes. A partly finished run (raw.json but no
-  meta.json) restarts from scratch. Started 11:41.
-- 4. Phase 1 proposal drafted: `docs/restructure/PHASE1_PROPOSAL.md`; section 9.1 and
-  open question 10 wait for the regression results.
-
-## Next
-
-2. When the chain finishes: `python -m bench.regress compare hf_bf16_prod hf_waterlock
-   vllm_awq_pen_block --out perf_regress_baseline.md`, then write the answers to the two
-   waterlock questions at the top of `perf_regress_baseline.md`; confirm VRAM freed.
-4. Fill proposal section 9.1 + open question 10 from those results.
-5. Logs (`DESIGN_LOG.md`, `PERF_LOG.md`, `docs/figures/make_figures.py`).
+- 1. API characterization tests: `tests/characterization/` (README there). Real-data smoke
+  test: `python -m tests.characterization.smoke_real_data`; report in
+  `bench/results/phase0/smoke_real_data.md` (gitignored).
+- 2. Regression runner `python -m bench.regress run|compare|list` (`bench/regress/`) and
+  the three GPU runs (`bench/results/regress/<config>/`, gitignored; chain log there).
+  Wall time: waterlock 70.6 min, production 68.1 min, vLLM 7.7 min (shared GPU).
+  Report: `perf_regress_baseline.md` (local, gitignored like the other perf reports).
+  The bench's vLLM server now binds 127.0.0.1 inside WSL (was 0.0.0.0); verified working.
+- 3. Corpus baseline (see morning report).
+- 4. Phase 1 proposal, including section 9.1 from the regression results.
+- 5. Logs and figures.
 
 ## Decisions and notes
 
@@ -120,3 +137,7 @@ rules changed after they were rendered). Slowest call: 83 ms (`/api/queue`); the
 
 - `tests/characterization/` (committed), snapshots in `snapshots/`.
 - `bench/results/phase0/smoke_real_data.md` (gitignored).
+- `bench/regress/` (committed); runs in `bench/results/regress/` (gitignored), comparison
+  `bench/results/regress/compare_baseline.md`, report `perf_regress_baseline.md` (local).
+- `bench/results/corpus_baseline/` (gitignored).
+- `docs/restructure/PHASE1_PROPOSAL.md`, `DESIGN_LOG.md`, `PERF_LOG.md`, `docs/figures/`.

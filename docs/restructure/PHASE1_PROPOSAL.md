@@ -651,13 +651,36 @@ Alan's fix (`origin/waterlock`, commit `97769de`) is the starting point for both
   block on (so leaked Chinese is prevented at sampling time rather than patched by
   Opus-MT afterwards). Single-block retries are just more requests in the next batch.
 
-**Sampling settings, from tonight's regression run:** see
-[section 9.1](#91-what-tonights-regression-run-says) (filled in from
-`perf_regress_baseline.md` once the runs finished).
-
 ### 9.1 What tonight's regression run says
 
-_Pending: filled in when the GPU runs finish._
+Three configs, 10 chapters × 3 seeds each (`perf_regress_baseline.md`; summary in
+`PERF_LOG.md`, 2026-12-10):
+
+| | Production translator | Alan's translator | vLLM AWQ + token block |
+|---|---:|---:|---:|
+| Chapters failed | 3 | 1 | 0 |
+| Paragraphs dropped outright (est.) | ~8 | 0 | ~3 |
+| Misnumbered paragraph pairs | n/a | 66 | 10 |
+| Samples with leftover Chinese | 7 of 30 | 20 of 30 | 0 of 30 |
+| Looping paragraph reaching the output | 0 | 1 | 0 |
+
+So Alan's numbered chunks fix the drops, and the token block fixes the leakage; neither
+alone is enough. Three adjustments follow from what got through:
+
+1. **Penalty 1.15, not 1.05**, until a run separates chunking from penalty (Alan's
+   translator leaked in 20 of 30 samples vs 7; the two changes are confounded, so this is
+   the cautious choice, and with the token block on, leaked characters can't be emitted
+   either way).
+2. **Validate checks per block, not only "too short":** a length band per block (English
+   1.2–8× the Chinese, for source blocks of 10+ characters) catches content filed under the
+   wrong number, which today's 40-character minimum lets through; a character-loop check
+   catches `"Liiii…"`; a near-duplicate check across neighbouring blocks catches text
+   that a retry added twice. A failed block is re-sent **with its neighbours** (re-sending
+   it alone is what duplicates text).
+3. **A misnumbered batch is re-sent whole**, smaller, rather than patched block by block.
+
+The new runner (`bench.regress`) measures all of these, so step 11 of the implementation
+order is checked against tonight's numbers.
 
 ---
 
@@ -727,4 +750,8 @@ dependencies; step 14 is the only cutover.
    (`user_settings.playback_speed` and `playback_state.playback_speed`). *Recommended: keep
    both*, entry overrides user default, as today.
 10. **Sampling for the translate stage.** Production's 1.15 repetition penalty, or Alan's
-    1.05? *Recommendation depends on tonight's run:* see section 9.1.
+    1.05? *Recommended: 1.15 with the token block* (section 9.1). Alan's translator leaked
+    in 20 of 30 samples vs 7 for production, though chunking and penalty were changed
+    together; a run of Alan's chunking at 1.15 would settle which one did it. Worth asking
+    Alan why he lowered it: if 1.15 was hurting text that legitimately repeats, the blind
+    review should show it.

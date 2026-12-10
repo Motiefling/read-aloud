@@ -22,6 +22,8 @@ SUMMARY_ROWS = [
     ("pinyin_flags", "Tone-marked pinyin flags (>1% diacritics)"),
     ("toneless_runs", "Toneless pinyin runs"),
     ("repeated", "Sentences repeated 3+ times"),
+    ("char_loops", "Character loops (e.g. \"Liiii…\" 30+ times)"),
+    ("para_mismatch", "Paragraph pairs with implausible length (wrong content under a number?)"),
     ("hit_max", "Samples that hit max_new_tokens"),
     ("ratio_mean", "Mean chapter en/zh ratio"),
     ("ratio_min", "Lowest chapter en/zh ratio"),
@@ -102,6 +104,10 @@ def build(names: list[str]) -> str:
             for seed, m in sorted(seeds.items()):
                 if m["error"]:
                     lines.append(f"- {key} s{seed}: **failed**: {m['error'][:160]}")
+                if m.get("char_loops"):
+                    lines.append(f"- {key} s{seed}: **{m['char_loops']} character loop(s)**")
+                for mm in m.get("para_mismatch", [])[:3]:
+                    lines.append(f"- {key} s{seed}: paragraph length x{mm['x']}: {mm['src']!r} → {mm['out']!r}")
                 for i, c in enumerate(m["chunks"]):
                     why = []
                     if c["low_ratio"]:

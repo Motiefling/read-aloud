@@ -152,12 +152,13 @@ def fig_regress_ratio() -> None:
         ax.text(1.01, i, f"lowest {min(vals):.2f}", transform=ax.get_yaxis_transform(),
                 va="center", fontsize=8, color=TEXT)
     ax.axvline(2.3, color=REF, linewidth=1.2, linestyle="--", zorder=2)
-    ax.text(2.3, -0.62, " 2.3: likely missing content below", fontsize=8, color=TEXT_2)
+    ax.set_ylim(-0.75, len(groups) - 0.5)  # inverted below, so row 0 ends up on top
+    ax.text(2.33, -0.6, "below 2.3: likely missing content", fontsize=8, color=TEXT_2, va="center")
     ax.set_yticks(range(len(groups)), [g for g, _ in groups])
     ax.invert_yaxis()
     ax.set_xlabel("English characters per Chinese character, whole chapter")
     ax.set_title("Regression baseline: chapter length ratio, one dot per chapter × seed",
-                 loc="left", color=TEXT, pad=16)
+                 loc="left", color=TEXT)
     ax.grid(axis="y", visible=False)
     _save(fig, "regress_ratio.png")
 
