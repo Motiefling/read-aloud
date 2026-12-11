@@ -27,6 +27,12 @@ renumbered.
   can't run on a novel whose last chapter was recovered. Fine until the new acquire stage
   (which can list the TOC) replaces it?
 
+- **D8:** gaming mode's "others' VRAM" counts everything that isn't measured as ours (a load's
+  CUDA context, Kokoro until its load is measured). Good enough with a GB-sized threshold; a
+  per-process reading would need NVML on Linux or a Windows performance counter.
+- **D9:** the acquire pool can't continue a novel whose last chapter has no source URL (the
+  1,251 recovered chapters). Re-list the TOC to find the URL after the last known chapter?
+
 ## Timeline
 
 ### D1 (2026-12-10): restructure into ports and adapters
@@ -350,3 +356,67 @@ app's real-data smoke test ran on the repaired copy with no errors. Instructions
 `docs/restructure/recovery_instructions.md`, including "avoid Dismiss/Cancel until cutover".
 Open item D7: recovered chapters have no source URL, so "check for updates" fails on that
 novel in the old app ("scrape more chapters" still works).
+
+### D8 (2026-12-11): phase 2a, the new worker and the stages around it (steps 9–13)
+
+**What was built** (branch `restructure/phase-2a`; numbers in PERF_LOG 2026-12-11):
+
+- **Acquire (step 9):** `apps/server/acquire_pool.py` runs in the server process and works
+  through `acquire_requests` (migration 0005): one row per work with a remaining count, one
+  transaction per chapter, so a crash or restart resumes after the last stored chapter and no
+  path deletes anything (bug 17). Each chapter becomes a section with its section JSON (source
+  layer, normalized into blocks by `core/stages/normalize.py`) and acquire + normalize records,
+  and gets a translate job if its work is queued. Decision B is built here: the add-novel route
+  gives a second user a library entry only, and the pool continues past the last chapter's
+  "next" link without fetching any known chapter again.
+- **Sources (step 10):** `core/ports/source.py` with capabilities (`needs_browser`, `has_toc`,
+  `paginated_chapters`, `has_cover`); `adapters/sources/` has a base class, the fetchers (httpx,
+  Playwright, a recording wrapper for fixtures) and one module per site holding only that site's
+  rules. Selectors stay in config. The old scraper is wrapped (`apps/server/legacy_source.py`) as
+  the fallback; dxmwx.org uses it until one of its real pages has been recorded (the site
+  answered HTTP 520 when the fixtures were taken).
+- **Translate (step 11):** `core/stages/translate/` on a `TranslationEngine` port
+  (`core/ports/translation.py`); the vLLM adapter (`adapters/translation/vllm/`: HTTP client,
+  the WSL server with sleep mode on localhost, the token-block plugin moved from bench).
+- **Validate (step 12):** `core/validation/` (pure checks) and `core/stages/validate.py`, the
+  server's gate between translate and render: speech prep (`core/stages/speech_prep.py`: speech
+  rules, full-width forms made plain, tone marks stripped from names, sentences) then every
+  check; a failure sends the translate job back (failed after `max_attempts`), so nothing reaches
+  TTS without passing.
+- **Render (step 13):** `core/ports/tts.py`, `adapters/tts/kokoro.py` (sentence by sentence,
+  voice mixes), `adapters/audio/assemble.py` (gaps, normalising, MP3), `core/stages/render.py`
+  (layout and the alignment file `audio/<work>/<section>/<preset>.align.json`: sentence and
+  block spans, monotone, contiguous, ending at the audio's end).
+- **The worker:** `python -m readaloud.apps.worker`. `HttpWorkSource` long-polls
+  `/internal/v1`; a translate pool (up to 10 sections at once on vLLM), a render pool (one
+  section at a time) and a control loop (VRAM readings → gaming mode, server control, heartbeats,
+  engine sleep/stop).
+- **Decision E:** `core/worker/lifecycle.py` (start when work arrives, sleep after
+  `sleep_after_idle_s`, stop after `stop_after_idle_s`, sleep at once when paused);
+  `apps/worker/engine_manager.py` carries it out and measures each transition's VRAM change.
+- **Decision F:** `core/worker/gaming.py` (manual setting over auto; pause when others' VRAM
+  passes the threshold, resume after it stays below for the hold time; `VramAccount` = device
+  use − baseline − ours); `/internal/v1/control` (the worker reports and picks up the setting),
+  `/api/worker` (for the redesigned PWA), `python -m readaloud.apps.cli.gaming on|off|auto|status`
+  and `scripts/gaming.bat`. CPU narration while paused is `worker.gaming.cpu_narration_while_paused`.
+- `python -m readaloud.apps.server` runs the new server (localhost by default).
+
+**Changes from the proposal and the phase 1 code:**
+- Acquire runs from a per-work request table, not from jobs in the `acquire` pool. A chapter's
+  URL is only known after fetching the one before it, so a per-section job queue didn't fit; the
+  table is just as restart-safe and needs no leases (one server process).
+- SQLite sessions are now `BEGIN IMMEDIATE`. With the worker's concurrent results, deferred
+  transactions failed with "database is locked" when two tried to upgrade at once (found by the
+  end-to-end test). Sessions now queue on the 30 s busy timeout; reads are serialized with writes,
+  which is fine for one household.
+- The validate gate runs on the server when a translation arrives, rather than as its own leased
+  job: it is cheap (a few ms) and must happen before a render job exists.
+- The gaming toggle lives on the server (in memory: a restart goes back to auto) so the
+  redesigned PWA and the command reach it the same way; the worker polls it.
+- Two validate false positives, found by the gaming-mode run (22–32 of 60 chapters bounced to
+  "error"): full-width separators counted as CJK, and an empty speech block (a speech rule
+  deleting "(To be continued.)") was treated as dropped. Lines without Chinese now skip the
+  translation checks, speech prep makes full-width forms plain and drops CJK punctuation (never
+  Chinese characters), and an empty speech block is allowed. Tests cover both.
+- `GamingMode.settle` sets the ignore-window instead of extending it: after vLLM started,
+  readings were being ignored for the whole 15-minute start timeout.

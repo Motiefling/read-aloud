@@ -251,7 +251,62 @@ def fig_status_speed() -> None:
     _save(fig, "status_speed.png")
 
 
+# --------------- phase 2a: the new translate path vs the baseline ---------------
+
+SERIES4 = SERIES + ["#f2a600"]   # slot 4 (yellow): validated adjacent-pairs; rows are labelled, so
+                                  # colour only repeats what the row label says
+NEW_PATH_RUNS = [("Production", "hf_bf16_prod"), ("Alan's translator", "hf_waterlock"),
+                 ("vLLM + token block", "vllm_awq_pen_block"), ("New path (phase 2a)", "new_path")]
+
+
+def fig_new_path() -> None:
+    runs = []
+    for label, name in NEW_PATH_RUNS:
+        m = _load(RESULTS / "regress" / name / "metrics.json")
+        if m is None:
+            print(f"skip fig_new_path: no regress/{name}/metrics.json")
+            return
+        runs.append((label, m))
+    metrics = [("leftover_cjk", "Leftover Chinese characters", True),
+               ("para_mismatch", "Misnumbered paragraphs", False),
+               ("final_short", "Too-short paragraphs (dropped?)", False)]
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.6), sharey=True, gridspec_kw={"wspace": 0.12})
+    rnd = random.Random(11)
+    for ax, (key, xlabel, symlog) in zip(axes, metrics):
+        for i, (label, m) in enumerate(runs):
+            vals = []
+            for ch in m["chapters"].values():
+                for smp in ch.values():
+                    if smp.get("ratio") is None:
+                        continue
+                    v = smp.get(key, 0)
+                    vals.append(len(v) if isinstance(v, list) else (v or 0))
+            ys = [i + rnd.uniform(-0.18, 0.18) for _ in vals]
+            ax.scatter(vals, ys, s=26, color=SERIES4[i], edgecolor="white", linewidth=1, zorder=3)
+            ax.text(0.97, i - 0.32, f"total {sum(vals):,}", transform=ax.get_yaxis_transform(), ha="right",
+                    va="center", fontsize=8, color=TEXT)
+        if symlog:
+            from matplotlib.ticker import FixedLocator, FuncFormatter
+            ax.set_xscale("symlog", linthresh=1)
+            ax.set_xlim(-0.3, 1500)
+            ax.xaxis.set_major_locator(FixedLocator([0, 1, 10, 100]))
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+        else:
+            ax.set_xlim(-0.5, 12)
+            from matplotlib.ticker import MaxNLocator
+            ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+        ax.set_title(xlabel, loc="left", fontsize=9.5, color=TEXT)
+        ax.set_xlabel("per chapter sample", fontsize=8.5)
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(runs)), [r[0] for r in runs])
+    axes[0].invert_yaxis()
+    fig.suptitle("New translate path vs tonight's baseline: no leaked Chinese, no dropped paragraphs "
+                 "(its 3 'misnumbered' are one separator line with no Chinese)", x=0.01, y=1.03, ha="left",
+                 color=TEXT, fontsize=10.5)
+    _save(fig, "new_path_vs_baseline.png")
+
+
 if __name__ == "__main__":
     for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency,
-               fig_status_speed):
+               fig_status_speed, fig_new_path):
         fn()

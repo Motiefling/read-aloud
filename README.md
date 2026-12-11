@@ -146,22 +146,38 @@ cutover. Imports in `readaloud/` only point down the layers (enforced by
 `tests/unit/test_layers.py`).
 
 ```
-readaloud/                 # new core (phase 1), not deployed yet
+readaloud/                 # new core (phases 1-2a), not deployed yet
   base/                    # layer 1: models, ids, clock, vocab, config/ (one file per area)
-  contracts/v1/            # layer 1: versioned worker <-> server messages
+  contracts/v1/            # layer 1: versioned worker <-> server messages (leases, results, control)
   core/                    # layer 2: rules written against ports
-    ports/                 # interfaces: works, library, rules, queue (JobStore), storage
+    ports/                 # interfaces: works, library, rules, queue, storage, identity,
+                           #   source, translation, tts
+    stages/                # normalize, translate/ (numbered chunks + retries), speech_prep,
+                           #   validate (the gate before TTS), render (layout + alignment file)
+    validation/            # the checks: missing, CJK, pinyin, length band, loops, duplicates
+    worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)
     queue/                 # lease rules, queue service, lease inputs, result recording
-    legacy/status.py       # old-API status strings, derived from the new state
+    legacy/                # old-API status strings and the chapter-list row
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/identity.py    # canonical source URLs (dedup)
   adapters/                # layer 3: one folder per technology
-    persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import, legacy view
+    persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import + recovery, legacy view
     storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
+    sources/               # fetchers, base class, sites/ (one module per site), registry
+    translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
+    tts/kokoro.py          # Kokoro, sentence by sentence
+    audio/assemble.py      # concatenation, normalising, MP3
+    gpu/nvidia_smi.py      # device VRAM readings
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
-    server/                # FastAPI on the new core: compat routes (today's /api, /internal), /internal/v1
-    cli/                   # migrate, migration_report, db_digest, verify_legacy_text
+    server/                # FastAPI: compat routes (today's /api, /internal), /internal/v1, worker
+                           #   control, acquire pool; python -m readaloud.apps.server
+    worker/                # long-poll worker: translate + render pools, engine manager, control loop;
+                           #   python -m readaloud.apps.worker
+    cli/                   # migrate, migration_report, db_digest, verify_legacy_text, gaming
+scripts/                   # recover_orphan_chapters.py (current app), gaming.bat, older one-offs
+bench/                     # regress/ (regression runner), rehearsal/ (dress rehearsal, gaming test),
+                           #   sources/ (fixture recorder, acquire check)
 app/                       # the current app (production)
   main.py              # FastAPI entry point
   config.py            # Pydantic settings loaded from config.yaml
@@ -199,7 +215,9 @@ pytest tests/
 - `tests/characterization/`: golden snapshots of every current API route (phase 0).
 - `tests/compat/`: the same tests run against the new app on a migrated copy of the fixture;
   intended differences are listed in `tests/compat/README.md`.
-- `tests/unit/`: the new code, by layer (base, contracts, core, persistence, storage).
+- `tests/unit/`: the new code, by layer (base, contracts, core, persistence, storage, sources).
+  Site adapter tests read recorded pages from `tests/fixtures/sources/` (gitignored; record
+  them with `python -m bench.sources.record_fixtures`) and skip when they are missing.
 - `python -m bench.regress`: the translation regression set (see `bench/regress/`).
 
 The translator has a comprehensive test suite (`tests/test_translator.py`). Scraper and TTS tests exist but are minimal.
