@@ -1,0 +1,169 @@
+"""WorkRepository on SQLite."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import asdict
+
+from ....base.models import Render, Section, StageRecord, VoicePreset, Work, WorkSource
+from ....base.vocab import Stage
+from ....core.legacy.status import SectionFacts, WorkFacts
+from . import legacy_view, rows
+
+_LIVE = "removed_at IS NULL"
+
+
+class SqliteWorkRepository:
+    def __init__(self, con: sqlite3.Connection) -> None:
+        self.con = con
+
+    # ---------------- works ----------------
+    def get_work(self, work_id: str, *, include_removed: bool = False) -> Work | None:
+        r = self.con.execute("SELECT * FROM works WHERE id = ?" + ("" if include_removed else f" AND {_LIVE}"),
+                             (work_id,)).fetchone()
+        return rows.work(r) if r else None
+
+    def list_works(self) -> list[Work]:
+        return [rows.work(r) for r in self.con.execute(f"SELECT * FROM works WHERE {_LIVE} ORDER BY created_at, id")]
+
+    def save_work(self, w: Work) -> None:
+        d = asdict(w)
+        d["kind"], d["acquire_state"] = w.kind.value, w.acquire_state.value
+        cols = list(d)
+        self.con.execute(
+            f"INSERT INTO works ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
+            f"ON CONFLICT(id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in cols if c != 'id')}",
+            tuple(d[c] for c in cols))
+
+    def touch_work(self, work_id: str, now: str) -> None:
+        self.con.execute("UPDATE works SET updated_at = ? WHERE id = ?", (now, work_id))
+
+    def remove_work(self, work_id: str, now: str) -> None:
+        """Soft-delete the work: it disappears everywhere, its identity is released (so the
+        same URL can be added again), and everything hanging off it is deleted, except
+        replacement rules, which keep pointing at the removed row (what the old app did)."""
+        sec = "SELECT id FROM sections WHERE work_id = ?"
+        ent = "SELECT id FROM library_entries WHERE work_id = ?"
+        for sql in (
+            f"DELETE FROM entry_tags WHERE entry_id IN ({ent})",
+            f"DELETE FROM listened_sections WHERE entry_id IN ({ent})",
+            f"DELETE FROM progress WHERE entry_id IN ({ent})",
+            "DELETE FROM library_entries WHERE work_id = ?",
+            "DELETE FROM notes WHERE work_id = ?",
+            f"DELETE FROM jobs WHERE section_id IN ({sec})",
+            f"DELETE FROM renders WHERE section_id IN ({sec})",
+            f"DELETE FROM stage_records WHERE section_id IN ({sec})",
+            "DELETE FROM sections WHERE work_id = ?",
+            "DELETE FROM queue_order WHERE work_id = ?",
+            "DELETE FROM work_sources WHERE work_id = ?",
+            "DELETE FROM compat_work_state WHERE work_id = ?",
+        ):
+            self.con.execute(sql, (work_id,))
+        self.con.execute("UPDATE works SET removed_at = ?, updated_at = ? WHERE id = ?", (now, now, work_id))
+
+    def sources(self, work_id: str) -> list[WorkSource]:
+        return [rows.work_source(r) for r in self.con.execute(
+            "SELECT * FROM work_sources WHERE work_id = ? ORDER BY source, identity", (work_id,))]
+
+    def add_source(self, s: WorkSource) -> None:
+        self.con.execute("INSERT INTO work_sources (work_id, source, identity, added_url) VALUES (?, ?, ?, ?)",
+                         (s.work_id, s.source, s.identity, s.added_url))
+
+    def find_by_source(self, source: str, identity: str) -> Work | None:
+        r = self.con.execute("SELECT w.* FROM works w JOIN work_sources s ON s.work_id = w.id "
+                             f"WHERE s.source = ? AND s.identity = ? AND w.{_LIVE}", (source, identity)).fetchone()
+        return rows.work(r) if r else None
+
+    # ---------------- sections ----------------
+    def sections(self, work_id: str) -> list[Section]:
+        return [rows.section(r) for r in self.con.execute(
+            f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal", (work_id,))]
+
+    def section(self, section_id: str) -> Section | None:
+        r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
+        return rows.section(r) if r else None
+
+    def section_by_number(self, work_id: str, number: int) -> Section | None:
+        r = self.con.execute(f"SELECT * FROM sections WHERE work_id = ? AND number = ? AND {_LIVE}",
+                             (work_id, number)).fetchone()
+        return rows.section(r) if r else None
+
+    def last_section(self, work_id: str) -> Section | None:
+        """The live section with the highest chapter number (the old app's 'last chapter')."""
+        r = self.con.execute(f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} "
+                             "ORDER BY number IS NULL, number DESC, ordinal DESC LIMIT 1", (work_id,)).fetchone()
+        return rows.section(r) if r else None
+
+    def add_section(self, s: Section) -> None:
+        d = asdict(s)
+        self.con.execute(f"INSERT INTO sections ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})", tuple(d.values()))
+
+    def next_ordinal(self, work_id: str) -> int:
+        return self.con.execute("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM sections WHERE work_id = ?",
+                                (work_id,)).fetchone()[0]
+
+    def set_translated_title(self, section_id: str, title: str | None) -> None:
+        self.con.execute("UPDATE sections SET title_translated = ? WHERE id = ?", (title, section_id))
+
+    def remove_section(self, section_id: str, now: str) -> None:
+        """Soft-delete: the section leaves every listing; its jobs, renders and stage records
+        go; listened marks and notes keep pointing at it (what the old app did)."""
+        for sql in ("DELETE FROM jobs WHERE section_id = ?", "DELETE FROM renders WHERE section_id = ?",
+                    "DELETE FROM stage_records WHERE section_id = ?"):
+            self.con.execute(sql, (section_id,))
+        self.con.execute("UPDATE sections SET removed_at = ? WHERE id = ?", (now, section_id))
+
+    # ---------------- stage state ----------------
+    def stage_record(self, section_id: str, stage: Stage) -> StageRecord | None:
+        r = self.con.execute("SELECT * FROM stage_records WHERE section_id = ? AND stage = ?",
+                             (section_id, Stage(stage).value)).fetchone()
+        return rows.stage_record(r) if r else None
+
+    def stage_records(self, work_id: str) -> dict[tuple[str, Stage], StageRecord]:
+        return {(r["section_id"], Stage(r["stage"])): rows.stage_record(r) for r in self.con.execute(
+            "SELECT sr.* FROM stage_records sr JOIN sections s ON s.id = sr.section_id WHERE s.work_id = ?",
+            (work_id,))}
+
+    def record_stage(self, rec: StageRecord) -> None:
+        self.con.execute(
+            "INSERT INTO stage_records (section_id, stage, state, input_hash, config_hash, output_hash, output_key, "
+            "detail, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(section_id, stage) DO UPDATE SET "
+            "state = excluded.state, input_hash = excluded.input_hash, config_hash = excluded.config_hash, "
+            "output_hash = excluded.output_hash, output_key = excluded.output_key, detail = excluded.detail, "
+            "updated_at = excluded.updated_at",
+            (rec.section_id, rec.stage.value, rec.state.value, rec.input_hash, rec.config_hash, rec.output_hash,
+             rec.output_key, json.dumps(rec.detail, sort_keys=True) if rec.detail else None, rec.updated_at))
+
+    def latest_render(self, section_id: str) -> Render | None:
+        r = self.con.execute("SELECT * FROM renders WHERE section_id = ? ORDER BY created_at DESC, preset_hash DESC "
+                             "LIMIT 1", (section_id,)).fetchone()
+        return rows.render(r) if r else None
+
+    def latest_renders(self, work_id: str) -> dict[str, Render]:
+        out: dict[str, Render] = {}
+        for r in self.con.execute("SELECT r.* FROM renders r JOIN sections s ON s.id = r.section_id "
+                                  "WHERE s.work_id = ? ORDER BY r.section_id, r.created_at, r.preset_hash", (work_id,)):
+            out[r["section_id"]] = rows.render(r)
+        return out
+
+    def save_render(self, rd: Render) -> None:
+        self.con.execute(
+            "INSERT INTO renders (section_id, preset_hash, input_hash, audio_key, duration_s, bytes, alignment, "
+            "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(section_id, preset_hash) DO UPDATE SET "
+            "input_hash = excluded.input_hash, audio_key = excluded.audio_key, duration_s = excluded.duration_s, "
+            "bytes = excluded.bytes, alignment = excluded.alignment, created_at = excluded.created_at",
+            (rd.section_id, rd.preset_hash, rd.input_hash, rd.audio_key, rd.duration_s, rd.bytes,
+             rd.alignment.value, rd.created_at))
+
+    def ensure_preset(self, preset: VoicePreset, now: str) -> str:
+        self.con.execute("INSERT OR IGNORE INTO voice_presets (hash, name, body, created_at) VALUES (?, ?, ?, ?)",
+                         (preset.hash, preset.name, json.dumps(preset.to_dict(), sort_keys=True), now))
+        return preset.hash
+
+    # ---------------- facts ----------------
+    def section_facts(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, SectionFacts]:
+        return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id)
+
+    def work_facts(self, work_id: str | None = None) -> dict[str, WorkFacts]:
+        return legacy_view.work_facts(self.con, work_id)

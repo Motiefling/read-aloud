@@ -1,0 +1,146 @@
+"""LibraryRepository on SQLite."""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import replace
+
+from ....base.ids import stable_id
+from ....base.models import LibraryEntry, Note, Progress
+from ....core.ports.library import ListenedMark, ProgressView
+from . import rows
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class SqliteLibraryRepository:
+    def __init__(self, con: sqlite3.Connection) -> None:
+        self.con = con
+
+    def ensure_user(self, user_id: str, now: str) -> None:
+        self.con.execute("INSERT OR IGNORE INTO users (id, display_name, created_at) VALUES (?, NULL, ?)",
+                         (user_id, now))
+
+    # ---------------- entries and tags ----------------
+    def entry(self, user_id: str, work_id: str) -> LibraryEntry | None:
+        r = self.con.execute("SELECT * FROM library_entries WHERE user_id = ? AND work_id = ?",
+                             (user_id, work_id)).fetchone()
+        if r is None:
+            return None
+        tags = tuple(t[0] for t in self.con.execute("SELECT tag FROM entry_tags WHERE entry_id = ? ORDER BY tag",
+                                                    (r["id"],)))
+        return rows.entry(r, tags)
+
+    def ensure_entry(self, user_id: str, work_id: str, now: str) -> LibraryEntry:
+        existing = self.entry(user_id, work_id)
+        if existing:
+            return existing
+        self.ensure_user(user_id, now)
+        entry = LibraryEntry(id=stable_id("entry", user_id, work_id), user_id=user_id, work_id=work_id, added_at=now)
+        self.con.execute("INSERT INTO library_entries (id, user_id, work_id, preset_hash, added_at) "
+                         "VALUES (?, ?, ?, NULL, ?)", (entry.id, user_id, work_id, now))
+        return entry
+
+    def tags_by_work(self, user_id: str) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for r in self.con.execute("SELECT e.work_id, t.tag FROM entry_tags t JOIN library_entries e ON e.id = t.entry_id "
+                                  "WHERE e.user_id = ? ORDER BY t.tag", (user_id,)):
+            out.setdefault(r["work_id"], []).append(r["tag"])
+        return out
+
+    def set_tags(self, entry_id: str, tags: list[str]) -> None:
+        self.con.execute("DELETE FROM entry_tags WHERE entry_id = ?", (entry_id,))
+        self.con.executemany("INSERT INTO entry_tags (entry_id, tag) VALUES (?, ?)", [(entry_id, t) for t in tags])
+
+    # ---------------- listened ----------------
+    def mark_listened(self, user_id: str, work_id: str, section_id: str, now: str) -> None:
+        entry = self.ensure_entry(user_id, work_id, now)
+        self.con.execute("INSERT OR IGNORE INTO listened_sections (entry_id, section_id, listened_at) VALUES (?, ?, ?)",
+                         (entry.id, section_id, now))
+
+    def unmark_listened(self, user_id: str, work_id: str, section_id: str) -> None:
+        self.con.execute("DELETE FROM listened_sections WHERE section_id = ? AND entry_id IN "
+                         "(SELECT id FROM library_entries WHERE user_id = ? AND work_id = ?)",
+                         (section_id, user_id, work_id))
+
+    def listened(self, user_id: str) -> list[ListenedMark]:
+        """Ordered by chapter number, then work (the old API's order)."""
+        return [ListenedMark(r["work_id"], r["section_id"], r["number"], r["listened_at"]) for r in self.con.execute(
+            "SELECT e.work_id, l.section_id, s.number, l.listened_at FROM listened_sections l "
+            "JOIN library_entries e ON e.id = l.entry_id JOIN sections s ON s.id = l.section_id "
+            "WHERE e.user_id = ? ORDER BY s.number, e.work_id", (user_id,))]
+
+    # ---------------- progress ----------------
+    _PROGRESS = ("SELECT p.*, e.work_id, s.number FROM progress p JOIN library_entries e ON e.id = p.entry_id "
+                 "JOIN sections s ON s.id = p.section_id WHERE e.user_id = ?")
+
+    def progress(self, user_id: str, work_id: str) -> ProgressView | None:
+        r = self.con.execute(self._PROGRESS + " AND e.work_id = ?", (user_id, work_id)).fetchone()
+        return ProgressView(r["work_id"], r["number"], rows.progress(r)) if r else None
+
+    def all_progress(self, user_id: str) -> list[ProgressView]:
+        """Most recently updated first (ties by work id, as the old API returned them)."""
+        return [ProgressView(r["work_id"], r["number"], rows.progress(r))
+                for r in self.con.execute(self._PROGRESS + " ORDER BY p.updated_at DESC, e.work_id", (user_id,))]
+
+    def save_progress(self, user_id: str, work_id: str, progress: Progress, now: str, *,
+                      only_if_absent: bool = False) -> None:
+        entry = self.ensure_entry(user_id, work_id, now)
+        p = replace(progress, entry_id=entry.id)
+        verb = "INSERT OR IGNORE" if only_if_absent else "INSERT"
+        tail = "" if only_if_absent else (
+            " ON CONFLICT(entry_id) DO UPDATE SET section_id = excluded.section_id, position_s = excluded.position_s, "
+            "block_id = excluded.block_id, speed = excluded.speed, updated_at = excluded.updated_at")
+        self.con.execute(f"{verb} INTO progress (entry_id, section_id, position_s, block_id, speed, updated_at) "
+                         f"VALUES (?, ?, ?, ?, ?, ?){tail}",
+                         (p.entry_id, p.section_id, p.position_s, p.block_id, p.speed, p.updated_at))
+
+    # ---------------- settings ----------------
+    def settings(self, user_id: str) -> dict[str, str]:
+        return {r["key"]: r["value"] for r in self.con.execute(
+            "SELECT key, value FROM user_settings WHERE user_id = ? ORDER BY key", (user_id,))}
+
+    def set_setting(self, user_id: str, key: str, value_json: str, now: str, *, only_if_absent: bool = False) -> None:
+        self.ensure_user(user_id, now)
+        if only_if_absent:
+            self.con.execute("INSERT OR IGNORE INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)",
+                             (user_id, key, value_json, now))
+        else:
+            self.con.execute("INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) "
+                             "ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, "
+                             "updated_at = excluded.updated_at", (user_id, key, value_json, now))
+
+    # ---------------- notes ----------------
+    def notes_for_work(self, work_id: str, viewer: str) -> list[Note]:
+        """Visible to ``viewer`` (own + shared). Book notes first, then by chapter number,
+        each oldest first."""
+        return [rows.note(r) for r in self.con.execute(
+            "SELECT n.* FROM notes n LEFT JOIN sections s ON s.id = n.section_id "
+            "WHERE n.work_id = ? AND (n.author_id = ? OR n.shared = 1) "
+            "ORDER BY n.section_id IS NOT NULL, s.number, n.created_at, n.rowid", (work_id, viewer))]
+
+    def note(self, note_id: str) -> Note | None:
+        r = self.con.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        return rows.note(r) if r else None
+
+    def save_note(self, n: Note) -> None:
+        self.ensure_user(n.author_id, n.created_at)
+        self.con.execute(
+            "INSERT INTO notes (id, work_id, section_id, block_id, author_id, title, body, shared, created_at, "
+            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+            "section_id = excluded.section_id, block_id = excluded.block_id, title = excluded.title, "
+            "body = excluded.body, shared = excluded.shared, updated_at = excluded.updated_at",
+            (n.id, n.work_id, n.section_id, n.block_id, n.author_id, n.title, n.body, int(n.shared),
+             n.created_at, n.updated_at))
+
+    def delete_note(self, note_id: str) -> None:
+        self.con.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+
+    def search_notes(self, viewer: str, text: str) -> list[str]:
+        """Ids of works with a visible note whose title or body contains ``text``."""
+        pattern = f"%{_escape_like(text)}%"
+        return [r[0] for r in self.con.execute(
+            "SELECT DISTINCT work_id FROM notes WHERE (author_id = ? OR shared = 1) "
+            "AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')", (viewer, pattern, pattern))]
