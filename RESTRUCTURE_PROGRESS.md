@@ -1,3 +1,30 @@
+# Restructure phase 1 (steps 1-8): progress
+
+Branch: `restructure/phase-1` (from `restructure/phase-0`). Nothing pushed, nothing merged.
+Handoff: build steps 1-8 of `docs/restructure/PHASE1_PROPOSAL.md` section 10, then stop.
+Wake-ups: session cron job (hourly at :13) re-prompts from the "Next" list; delete when done.
+
+## Next
+1. Step 1: `readaloud/base` (models, ids, clock, config split) + unit tests.
+2. Step 2: `readaloud/contracts/v1` + round-trip tests.
+3. Step 3: migration framework + `0001_initial.sql`.
+4. Step 4: import migration + dry-run report (`docs/restructure/migration_dry_run.md`).
+5. Step 5: SQLite repository adapter.
+6. Step 7: storage adapter (before step 6: the compat layer needs it).
+7. Step 6: compatibility layer, router by router, against the phase 0 snapshots.
+8. Step 8: queue core + `/internal/v1`.
+9. Report (top of this file and in chat), logs, README layout.
+
+## Done
+(nothing yet)
+
+## Decisions made during phase 1
+- **Bug 12 is fixed, not reproduced** (asked Port): nothing dangling is stored. Listened,
+  playback and migrate ignore missing chapters/novels with the same 200 response; a note on a
+  missing chapter and a rule for a missing novel return 404.
+
+---
+
 # Restructure phase 0: progress
 
 Branch: `restructure/phase-0` (from `perf/engine-bench`). Nothing pushed, nothing merged.
