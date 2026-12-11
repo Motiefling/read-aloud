@@ -210,6 +210,48 @@ def fig_compat_latency() -> None:
     _save(fig, "compat_latency.png")
 
 
+# --------------- phase 2a: status speed (decision A) ---------------
+
+def fig_status_speed() -> None:
+    p1 = _load(RESULTS / "phase1" / "compat_latency.json")
+    p2 = _load(RESULTS / "phase2a" / "compat_latency.json")
+    if p1 is None or p2 is None:
+        print("skip fig_status_speed: needs phase1/ and phase2a/compat_latency.json "
+              "(python -m tests.compat.smoke_real_data --latency-json bench/results/phase2a/compat_latency.json)")
+        return
+    import statistics
+    before = {r["route"]: r["new"] for r in p1["routes"]}
+    routes = [r for r in p2["routes"] if r["route"] in before]
+    series = [("old app (stored status)", SERIES[0], -0.24, lambda r: r["old"]),
+              ("new app, phase 1", SERIES[1], 0.0, lambda r: before[r["route"]]),
+              ("new app, phase 2a (SQL status + indexes)", SERIES[2], 0.24, lambda r: r["new"])]
+    fig, ax = plt.subplots(figsize=(8, 4.4))
+    rng = random.Random(0)
+    for i, r in enumerate(routes):
+        for k, (label, color, off, get) in enumerate(series):
+            vals = get(r)
+            ys = [i + off + rng.uniform(-0.04, 0.04) for _ in vals]
+            ax.scatter(vals, ys, s=20, color=color, edgecolor="white", linewidth=0.8, zorder=3,
+                       label=label if i == 0 else None)
+            med = statistics.median(vals)
+            ax.text(max(vals) * 1.12, i + off, f"{med:,.0f} ms" if med >= 10 else f"{med:.1f} ms",
+                    va="center", fontsize=7.5, color=TEXT)
+    ax.set_xscale("log")
+    ax.set_xlim(1, 2000)
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+    ax.xaxis.set_major_locator(FixedLocator([1, 10, 100, 1000]))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_yticks(range(len(routes)), [r["route"] for r in routes])
+    ax.set_ylim(len(routes) - 0.5, -0.5)
+    ax.set_xlabel("response time, ms (log scale; 7 calls each, label = median)")
+    ax.set_title("Computed status after decision A: from 7-9x slower to about 2x", loc="left", color=TEXT)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.4, -0.16), ncol=3, fontsize=8)
+    ax.grid(axis="y", visible=False)
+    _save(fig, "status_speed.png")
+
+
 if __name__ == "__main__":
-    for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency):
+    for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency,
+               fig_status_speed):
         fn()

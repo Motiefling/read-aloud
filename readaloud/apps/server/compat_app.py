@@ -20,6 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from ...adapters.persistence.sqlite import SqliteStore
+from ...adapters.persistence.sqlite.connection import SqliteTuning
 from ...adapters.storage.datadir import DataDirStore
 from ...base.config import Settings
 from ...base.config.loader import PROJECT_ROOT
@@ -108,7 +109,7 @@ def build_deps(settings: Settings) -> ServerDeps:
     profile = settings.active_model()
     translate_config = {"translate_stage": settings.translate_stage.model_dump(),
                         "model": profile.model_dump() if profile else None}
-    return ServerDeps(store=SqliteStore(settings.database_path()), files=DataDirStore(settings.data_dir()),
+    return ServerDeps(store=SqliteStore(settings.database_path(), SqliteTuning(settings.database.cache_mb, settings.database.mmap_mb)), files=DataDirStore(settings.data_dir()),
                       render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)

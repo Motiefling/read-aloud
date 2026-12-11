@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Iterator
 
 from .compat_store import CompatStore
-from .connection import connect
+from .connection import SqliteTuning, connect
 from .library_repo import SqliteLibraryRepository
 from .queue_repo import SqliteQueueRepository
 from .rules_repo import SqliteRuleRepository
@@ -26,12 +26,13 @@ class Session:
 
 
 class SqliteStore:
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, tuning: SqliteTuning | None = None) -> None:
         self.path = Path(path)
+        self.tuning = tuning
 
     @contextmanager
     def session(self) -> Iterator[Session]:
-        con = connect(self.path)
+        con = connect(self.path, self.tuning)
         try:
             con.execute("BEGIN")
             try:

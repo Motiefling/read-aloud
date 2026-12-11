@@ -64,6 +64,7 @@ def _flatten(v, p=""):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--latency-json", type=Path, default=ROOT / "bench" / "results" / "phase1" / "compat_latency.json")
     args = ap.parse_args()
     if "app.config" in sys.modules:
         raise SystemExit("app was imported before the temp config was set")
@@ -88,6 +89,8 @@ def main() -> None:
     from readaloud.adapters.storage.datadir import DataDirStore
     from readaloud.apps.server.compat_app import create_app
     from readaloud.apps.server.deps import ServerDeps
+    from readaloud.adapters.persistence.sqlite.connection import SqliteTuning
+    from readaloud.base.config import DatabaseSettings
     from readaloud.base.models import VoicePreset
 
     assert Path(app.database.DATABASE_PATH).is_relative_to(tmp)
@@ -97,7 +100,8 @@ def main() -> None:
             options={"voice": old_settings.tts.voice, "speed": old_settings.tts.speed, "tts_engine": "kokoro"})
     migrate_s = time.perf_counter() - t0
 
-    deps = ServerDeps(store=SqliteStore(new_db), files=DataDirStore(data),
+    db_conf = DatabaseSettings()
+    deps = ServerDeps(store=SqliteStore(new_db, SqliteTuning(db_conf.cache_mb, db_conf.mmap_mb)), files=DataDirStore(data),
                       render_preset=lambda: VoicePreset.single(old_settings.tts.voice, "kokoro", 1.0, legacy=True))
     listener = _main_listener(old_db)
     who = {"anonymous": {}, "main_listener": {"Tailscale-User-Login": listener},
@@ -144,7 +148,7 @@ def main() -> None:
                     t1 = time.perf_counter(); c.get(url, headers=who[w]); runs[name].append(round((time.perf_counter() - t1) * 1000, 1))
             label = url.replace(biggest, "<6,500-chapter novel>")
             latency.append({"route": label, **runs})
-        out_json = ROOT / "bench" / "results" / "phase1" / "compat_latency.json"
+        out_json = args.latency_json
         out_json.parent.mkdir(parents=True, exist_ok=True)
         out_json.write_text(json.dumps({"novel_sections": len(nc.get(f"/api/novels/{biggest}/chapters").json()),
                                         "routes": latency}, indent=1), encoding="utf-8")

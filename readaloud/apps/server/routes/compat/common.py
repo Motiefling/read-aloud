@@ -86,34 +86,18 @@ def current_hashes(s: Session, work_id: str) -> tuple[str, str]:
 
 
 def chapter_rows(s: Session, work_id: str, number: int | None = None) -> list[dict]:
-    if number is not None:
-        one = s.works.section_by_number(work_id, number)
-        if one is None:
-            return []
-        sections = [one]
-        facts = s.works.section_facts(section_id=one.id)
-        r = s.works.latest_render(one.id)
-        renders = {one.id: r} if r else {}
-        hashes = {(one.id, st): rec.input_hash for st in (Stage.TRANSLATE, Stage.SPEECH_PREP)
-                  if (rec := s.works.stage_record(one.id, st)) is not None}
-    else:
-        sections = s.works.sections(work_id)
-        if not sections:
-            return []
-        facts = s.works.section_facts(work_id=work_id)
-        renders = s.works.latest_renders(work_id)
-        hashes = s.works.input_hashes(work_id, (Stage.TRANSLATE, Stage.SPEECH_PREP))
+    listing = s.works.chapter_listing(work_id, number)   # one query: fields, status, render, hashes
+    if not listing:
+        return []
     pre_now, post_now = current_hashes(s, work_id)
     out = []
-    for sec in sorted(sections, key=lambda x: (x.number is None, x.number, x.ordinal)):
-        r = renders.get(sec.id)
-        stored_pre = unwrap_legacy_hash(hashes.get((sec.id, Stage.TRANSLATE)))
-        stored_post = unwrap_legacy_hash(hashes.get((sec.id, Stage.SPEECH_PREP)))
+    for c in listing:
+        stored_pre = unwrap_legacy_hash(c.translate_input_hash)
+        stored_post = unwrap_legacy_hash(c.speech_prep_input_hash)
         out.append({
-            "id": sec.id, "novel_id": work_id, "chapter_number": sec.number, "title": sec.title,
-            "title_english": sec.title_translated, "status": chapter_status(facts[sec.id]),
-            "audio_duration_seconds": r.duration_s if r else None,
-            "audio_file_size_bytes": r.bytes if r else None,
+            "id": c.id, "novel_id": work_id, "chapter_number": c.number, "title": c.title,
+            "title_english": c.title_translated, "status": c.status,
+            "audio_duration_seconds": c.duration_s, "audio_file_size_bytes": c.bytes,
             "translation_stale": bool(stored_pre) and stored_pre != pre_now,
             "audio_stale": bool(stored_post) and stored_post != post_now,
         })
@@ -121,7 +105,7 @@ def chapter_rows(s: Session, work_id: str, number: int | None = None) -> list[di
 
 
 def section_status(s: Session, section_id: str) -> str:
-    return chapter_status(s.works.section_facts(section_id=section_id)[section_id])
+    return s.works.statuses(section_id=section_id)[section_id]
 
 
 def live_status_counts(s: Session, work_id: str) -> Counter:
@@ -130,7 +114,7 @@ def live_status_counts(s: Session, work_id: str) -> Counter:
 
 def status_counts_by_work(s: Session, work_ids: list[str]) -> dict[str, Counter]:
     """Old-vocabulary chapter status counts of the live sections of each work (one query)."""
-    return {w: Counter(chapter_status(f) for f in facts) for w, facts in s.works.facts_by_work(work_ids).items()}
+    return s.works.status_counts(work_ids)
 
 
 # ---------------- queueing ----------------

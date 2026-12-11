@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from .loader import config_path, read_yaml, resolve_path
 from .queue import QueueSettings
 from .scraper import ScraperSettings, SiteProfile
-from .server import ServerSettings
+from .server import DatabaseSettings, ServerSettings
 from .translation import ModelProfile, Sampling, TokenBlock, TranslateStageSettings, TranslationSettings
 from .tts import TTSSettings
 from .worker import CelerySettings, InternalApiSettings
@@ -24,6 +24,7 @@ class Settings(BaseModel):
     translation_models: dict[str, ModelProfile] = {}
     tts: TTSSettings = TTSSettings()
     server: ServerSettings = ServerSettings()
+    database: DatabaseSettings = DatabaseSettings()
     celery: CelerySettings = CelerySettings()
     internal_api: InternalApiSettings = InternalApiSettings()
     queue: QueueSettings = QueueSettings()
@@ -44,7 +45,7 @@ def load_settings(path: Path | str | None = None) -> Settings:
 
 __all__ = [
     "Settings", "load_settings", "config_path",
-    "ServerSettings", "ScraperSettings", "SiteProfile", "TranslationSettings",
+    "ServerSettings", "DatabaseSettings", "ScraperSettings", "SiteProfile", "TranslationSettings",
     "TranslateStageSettings", "ModelProfile", "Sampling", "TokenBlock", "TTSSettings",
     "InternalApiSettings", "CelerySettings", "QueueSettings",
 ]

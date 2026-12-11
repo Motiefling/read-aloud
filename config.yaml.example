@@ -52,6 +52,9 @@ scraper:
       toc_url_pattern: /novel/chapters/{slug}
       use_browser: true
   user_agent: Mozilla/5.0 (compatible; personal audiobook project)
+database:          # new server only (readaloud/); the old app ignores it
+  cache_mb: 256    # SQLite page cache per connection
+  mmap_mb: 1024    # memory-mapped reads; 0 if the database file is on a network drive
 server:
   data_dir: ./data
   database_path: ./data/audiobooks.db

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from dataclasses import asdict
 
 from ....base.models import Render, Section, StageRecord, VoicePreset, Work, WorkSource
 from ....base.vocab import Stage
+from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
 from . import legacy_view, rows
 
@@ -178,8 +180,14 @@ class SqliteWorkRepository:
     def section_facts(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, SectionFacts]:
         return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id)
 
-    def facts_by_work(self, work_ids: list[str]) -> dict[str, list[SectionFacts]]:
-        return legacy_view.section_facts_by_work(self.con, work_ids)
+    def statuses(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, str]:
+        return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, live_only=section_id is None)
+
+    def status_counts(self, work_ids: list[str]) -> dict[str, Counter]:
+        return legacy_view.status_counts(self.con, work_ids)
+
+    def chapter_listing(self, work_id: str, number: int | None = None) -> list[ChapterListing]:
+        return legacy_view.chapter_listing(self.con, work_id, number)
 
     def work_facts(self, work_id: str | None = None) -> dict[str, WorkFacts]:
         return legacy_view.work_facts(self.con, work_id)

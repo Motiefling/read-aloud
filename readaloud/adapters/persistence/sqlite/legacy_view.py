@@ -1,7 +1,9 @@
 """The new tables seen in the old app's shape.
 
-- ``section_facts`` / ``work_facts``: the inputs ``core.legacy.status`` derives the old
-  ``status`` strings from (one query each, fast enough for 135k sections).
+- ``STATUS_SQL`` / ``statuses`` / ``status_counts`` / ``chapter_listing``: the old ``status``
+  strings computed in SQL (the same rules as ``core.legacy.status``), so lists and counts
+  need no per-row Python. ``section_facts`` / ``work_facts``: the raw inputs, for code that
+  needs more than the status string.
 - ``export_rows``: every old table rebuilt from the new ones. The import migration's
   invariant checks compare it with the old data; the compatibility tests diff it against the
   phase 0 snapshots; ``write_legacy_db`` turns it into an old-schema file (a rollback path).
@@ -13,12 +15,15 @@ the old app did when a chapter or novel was deleted (phase 0 bugs 3 and 4).
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from ....base.ids import unwrap_legacy_hash
-from ....core.legacy.status import SectionFacts, WorkFacts, chapter_status, novel_status, queue_status
+from ....core.legacy.listing import ChapterListing
+from ....core.legacy.status import SectionFacts, WorkFacts, novel_status, queue_status
 from .connection import split_statements
 
 LEGACY_KEY_PREFIX = "legacy/"
@@ -97,49 +102,81 @@ SELECT s.id,
 FROM sections s
 """
 
+# core.legacy.status.chapter_status, rule for rule, as one SQL expression over a section ``s``.
+# CASE stops at the first match, so most sections cost one index lookup (decision A, D6).
+# tests/unit/persistence/test_status_sql.py checks it against the Python rules for every
+# combination of facts; change both together.
+STATUS_SQL = """CASE
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
+               AND j.stage = 'translate') THEN 'scraped'
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')) THEN 'translated'
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed') THEN 'error'
+  WHEN EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id) THEN 'audio_ready'
+  WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate'
+               AND r.state = 'done') THEN 'translated'
+  WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire'
+               AND r.state = 'done') THEN 'scraped'
+  ELSE 'pending' END"""
 
-def section_facts(con: sqlite3.Connection, *, work_id: str | None = None, section_id: str | None = None,
-                  work_ids: list[str] | None = None, live_only: bool = False) -> dict[str, SectionFacts]:
-    """One section or one work: per-section index lookups (~0.1 s for 6,500 sections). Many
-    works or everything: one scan per table merged in Python (per-row lookups cost ~5 µs
-    each; 90k sections took 1.6 s that way, 0.5 s scanning)."""
-    if section_id is None and work_id is None:
-        return {sid: f for sid, (_, f) in _scan_facts(con, work_ids, live_only).items()}
-    clauses, args = (["s.id = ?"], [section_id]) if section_id is not None else (["s.work_id = ?"], [work_id])
-    if live_only:
-        clauses.append("s.removed_at IS NULL")
-    rows = con.execute(_FACTS_SQL + " WHERE " + " AND ".join(clauses), tuple(args))
+
+def section_facts(con: sqlite3.Connection, *, work_id: str | None = None,
+                  section_id: str | None = None) -> dict[str, SectionFacts]:
+    """The status inputs of one section or one work (for code that needs more than the
+    status string, e.g. "does it have an active job")."""
+    if (work_id is None) == (section_id is None):
+        raise ValueError("give exactly one of work_id, section_id")
+    where, arg = ("s.id = ?", section_id) if section_id is not None else ("s.work_id = ?", work_id)
+    rows = con.execute(_FACTS_SQL + " WHERE " + where, (arg,))
     return {r[0]: SectionFacts(r[1], bool(r[2]), bool(r[3]), r[4], bool(r[5])) for r in rows}
 
 
-def _scan_facts(con: sqlite3.Connection, work_ids: list[str] | None, live_only: bool) -> dict[str, tuple[str, SectionFacts]]:
+def statuses(con: sqlite3.Connection, *, work_id: str | None = None, section_id: str | None = None,
+             live_only: bool = False) -> dict[str, str]:
+    """Old-vocabulary status per section: of one section, one work, or (no argument) all."""
     clauses, args = [], []
-    if work_ids is not None:
-        clauses.append(f"work_id IN ({', '.join('?' * len(work_ids))})")
-        args += list(work_ids)
+    if section_id is not None:
+        clauses.append("s.id = ?"); args.append(section_id)
+    if work_id is not None:
+        clauses.append("s.work_id = ?"); args.append(work_id)
     if live_only:
-        clauses.append("removed_at IS NULL")
-    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    active: dict[str, str] = {}
-    for sid, stage in con.execute("SELECT section_id, stage FROM jobs WHERE state IN ('pending', 'leased')"):
-        cur = active.get(sid)
-        if cur != "translate":
-            active[sid] = "translate" if stage == "translate" else min(stage, cur or stage)
-    failed = {r[0] for r in con.execute("SELECT section_id FROM jobs WHERE state = 'failed'")}
-    rendered = {r[0] for r in con.execute("SELECT DISTINCT section_id FROM renders")}
-    translate = dict(con.execute("SELECT section_id, state FROM stage_records WHERE stage = 'translate'").fetchall())
-    acquired = {r[0] for r in con.execute("SELECT section_id FROM stage_records WHERE stage = 'acquire' AND state = 'done'")}
-    return {sid: (wid, SectionFacts(active.get(sid), sid in failed, sid in rendered, translate.get(sid), sid in acquired))
-            for sid, wid in con.execute(f"SELECT id, work_id FROM sections {where}", args)}
+        clauses.append("s.removed_at IS NULL")
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    return dict(con.execute(f"SELECT s.id, {STATUS_SQL} FROM sections s{where}", args).fetchall())
 
 
-def section_facts_by_work(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, list[SectionFacts]]:
-    """Facts of the live sections of several works, grouped by work."""
-    out: dict[str, list[SectionFacts]] = {w: [] for w in work_ids}
-    if work_ids:
-        for wid, f in _scan_facts(con, work_ids, live_only=True).values():
-            out[wid].append(f)
+def status_counts(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, Counter]:
+    """Status counts of the live sections of each work, aggregated in SQL (no per-row Python)."""
+    out: dict[str, Counter] = {w: Counter() for w in work_ids}
+    if not work_ids:
+        return out
+    for wid, st, n in con.execute(
+            # CROSS JOIN pins the order: walk each work's live sections on idx_sections_work_live
+            f"SELECT s.work_id, {STATUS_SQL} AS st, COUNT(*) FROM (SELECT value AS wid FROM json_each(?)) w "
+            f"CROSS JOIN sections s ON s.work_id = w.wid WHERE s.removed_at IS NULL GROUP BY 1, 2",
+            (json.dumps(list(work_ids)),)):
+        out[wid][st] = n
     return out
+
+
+def chapter_listing(con: sqlite3.Connection, work_id: str, number: int | None = None) -> list[ChapterListing]:
+    """Everything the old chapter list shows, in one query: section fields, status, the latest
+    render's duration and size, and the stored rule hashes."""
+    sql = f"""
+    SELECT s.id, s.number, s.ordinal, s.title, s.title_translated, {STATUS_SQL} AS status,
+           r.duration_s, r.bytes,
+           (SELECT input_hash FROM stage_records x WHERE x.section_id = s.id AND x.stage = 'translate'),
+           (SELECT input_hash FROM stage_records x WHERE x.section_id = s.id AND x.stage = 'speech_prep')
+    FROM sections s
+    LEFT JOIN renders r ON r.rowid = (SELECT rowid FROM renders r2 WHERE r2.section_id = s.id
+                                      ORDER BY r2.created_at DESC, r2.preset_hash DESC LIMIT 1)
+    WHERE s.work_id = ? AND s.removed_at IS NULL"""
+    args: list = [work_id]
+    if number is not None:
+        sql += " AND s.number = ?"
+        args.append(number)
+    rows = [ChapterListing(*r) for r in con.execute(sql, args)]
+    rows.sort(key=lambda x: (x.number is None, x.number, x.ordinal))
+    return rows
 
 
 def work_facts(con: sqlite3.Connection, work_id: str | None = None) -> dict[str, WorkFacts]:
@@ -185,7 +222,7 @@ def export_rows(con: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
             "created_at": w["created_at"], "updated_at": w["updated_at"],
         })
 
-    sfacts = section_facts(con)
+    sstatus = statuses(con)
     renders = _latest_renders(con)
     records: dict[tuple[str, str], sqlite3.Row] = {
         (r["section_id"], r["stage"]): r
@@ -205,7 +242,7 @@ def export_rows(con: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
             "audio_path": legacy_path_of(r["audio_key"]) if r else None,
             "audio_duration_seconds": r["duration_s"] if r else None,
             "audio_file_size_bytes": r["bytes"] if r else None,
-            "status": chapter_status(sfacts[s["id"]]),
+            "status": sstatus[s["id"]],
             "pre_replacements_hash": unwrap_legacy_hash(pre["input_hash"]) if pre else None,
             "post_replacements_hash": unwrap_legacy_hash(post["input_hash"]) if post else None,
             "created_at": s["created_at"],

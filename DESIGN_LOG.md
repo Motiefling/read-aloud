@@ -20,8 +20,8 @@ renumbered.
 
 - **D1:** resolved: Port approved the phase 1 proposal (answers in D2).
 - **D3:** the import has only run on copies. Running it for real is part of cutover (step 14).
-- **D4:** old-API status is derived on every read: the 6,500-chapter list is 290 ms (old
-  40 ms), the queue 563 ms (old 62 ms) (PERF_LOG P8). Keep, or store a derived status per section?
+- **D4:** resolved (decision A, [D6](#d6-2026-12-10-decisions-for-phase-2a-a-f)): status
+  stays computed, now in SQL. List 75 ms, queue 106 ms (old 41 / 55), PERF_LOG P8.
 
 ## Timeline
 
@@ -266,3 +266,30 @@ and an idle long-poll.
 met for now by the two pools running side by side; if the translate pool races ahead in
 practice, a per-work lead limit can be added to `rules.eligible`.
 
+### D6 (2026-12-10): decisions for phase 2a (A–F)
+
+Port's decisions on the phase 1 open questions plus two new ones, recorded with the handoff
+for phase 2a (steps 9–13 on `restructure/phase-2a`). Built as noted under each.
+
+- **A. Status speed:** status stays computed (the old app's stored counters drifted, phase
+  0 bugs 2 and 5). Made fast instead: one SQL `CASE` (`legacy_view.STATUS_SQL`) mirrors
+  `core.legacy.status` and is tested against it for every combination of facts. The chapter
+  list is one query. Migration `0003_status_indexes` adds three covering indexes, and the
+  store sets a page cache and mmap per connection (config `database:`; mmap must stay off
+  if the DB file is on a network drive). The status rules now exist twice, in Python (single
+  sections, the facts some write paths need) and in SQL (lists, counts); the equivalence
+  test is what keeps them together. Numbers: PERF_LOG 2026-12-10 (P8). *Built.*
+- **B. Re-adding a URL:** reuse the existing work and fetch only chapters that don't exist
+  yet; never re-scrape existing ones. A second user adding it just gets a library entry,
+  with no scraping or GPU work.
+- **C. Cleanup:** the 200 duplicate loser MP3s are deleted at cutover, after the rollback
+  window. Nothing is deleted in phase 2a.
+- **D. No login:** in production config, requests without a `Tailscale-User-Login` header
+  are refused with a clear error; the `local` user exists only in dev config.
+- **E. vLLM lifecycle:** the worker starts vLLM in WSL when work arrives, health-checks it,
+  puts it to sleep after a few idle minutes and shuts it down after a longer idle period
+  (both in config). Localhost only.
+- **F. Gaming mode:** pause = stop leasing, let in-flight work finish, sleep vLLM, pause
+  narration. Triggers: a manual toggle (API endpoint plus a command on Port's PC) and an
+  automatic one when other programs' VRAM passes a threshold, resuming after it stays below
+  for a set time. Narration on CPU while paused is a setting, off by default.
