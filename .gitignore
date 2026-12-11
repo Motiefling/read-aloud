@@ -84,3 +84,6 @@ celerybeat-schedule*
 dev-data/
 config.dev.yaml
 bench/results/corpus_baseline/
+
+# recorded site pages for the source adapter tests (novel text: never in git)
+tests/fixtures/sources/

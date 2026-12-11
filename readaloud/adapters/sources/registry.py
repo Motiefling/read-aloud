@@ -16,6 +16,11 @@ from .sites.ttkan import Ttkan
 
 SITES: dict[str, type[SiteSource]] = {c.id: c for c in (FunsMe, Dxmwx, Ttkan, Piaotia, Ixdzs8)}
 
+# Adapters not yet checked against a real recorded page: the old scraper keeps serving these
+# when the caller gives a fallback. dxmwx.org answered HTTP 520 (Cloudflare: origin down) when
+# the fixtures were recorded on 2026-12-11; its module is checked on synthetic pages only.
+UNVERIFIED = {"dxmwx.org"}
+
 
 class UnsupportedSite(Exception):
     pass
@@ -32,6 +37,8 @@ def site_key(url: str, scraper: ScraperSettings) -> str:
 def source_for(url: str, scraper: ScraperSettings, fetcher=None, fallback=None):
     key = site_key(url, scraper)
     cls = SITES.get(key)
+    if key in UNVERIFIED and fallback is not None:
+        return fallback(key, scraper.sites[key])
     if cls is None:
         if fallback is None:
             raise UnsupportedSite(f"{key} has a profile but no adapter")

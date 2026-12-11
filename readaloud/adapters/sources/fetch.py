@@ -44,8 +44,15 @@ class BrowserFetcher:
         page = await self._ensure()
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         await page.wait_for_timeout(self.wait_ms)
-        await page.wait_for_load_state("domcontentloaded")
-        return await page.content()
+        for attempt in range(4):            # a bot check may still be redirecting: let it land
+            try:
+                await page.wait_for_load_state("load", timeout=15000)
+                return await page.content()
+            except Exception as e:
+                if "navigating" not in str(e) or attempt == 3:
+                    raise
+                await page.wait_for_timeout(2000)
+        raise RuntimeError("unreachable")
 
     async def close(self) -> None:
         if self._browser:
