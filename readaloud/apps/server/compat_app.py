@@ -28,6 +28,7 @@ from ...base.config.loader import PROJECT_ROOT
 from ...adapters.identity.tailscale import HEADER, TailscaleIdentity
 from ...base.models import VoicePreset
 from ...core.ports.identity import LoginRequired
+from ...core.validation import ValidationConfig
 from .deps import ServerDeps
 from .routes import internal_v1
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
@@ -130,5 +131,6 @@ def build_deps(settings: Settings) -> ServerDeps:
     return ServerDeps(store=SqliteStore(settings.database_path(), tuning), files=DataDirStore(settings.data_dir()),
                       render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
                       identity=TailscaleIdentity(require_login=settings.server.require_login),
+                      validation=ValidationConfig(**settings.validation.model_dump()),
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)

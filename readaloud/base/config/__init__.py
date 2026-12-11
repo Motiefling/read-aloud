@@ -14,6 +14,7 @@ from .scraper import ScraperSettings, SiteProfile
 from .server import DatabaseSettings, ServerSettings
 from .translation import ModelProfile, Sampling, TokenBlock, TranslateStageSettings, TranslationSettings
 from .tts import TTSSettings
+from .validation import ValidationSettings
 from .worker import CelerySettings, InternalApiSettings
 
 
@@ -28,6 +29,7 @@ class Settings(BaseModel):
     celery: CelerySettings = CelerySettings()
     internal_api: InternalApiSettings = InternalApiSettings()
     queue: QueueSettings = QueueSettings()
+    validation: ValidationSettings = ValidationSettings()
 
     def data_dir(self) -> Path:
         return resolve_path(self.server.data_dir)
@@ -47,5 +49,5 @@ __all__ = [
     "Settings", "load_settings", "config_path",
     "ServerSettings", "DatabaseSettings", "ScraperSettings", "SiteProfile", "TranslationSettings",
     "TranslateStageSettings", "ModelProfile", "Sampling", "TokenBlock", "TTSSettings",
-    "InternalApiSettings", "CelerySettings", "QueueSettings",
+    "InternalApiSettings", "CelerySettings", "QueueSettings", "ValidationSettings",
 ]

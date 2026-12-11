@@ -26,6 +26,7 @@ from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, R
 from ....core.queue import LeaseProblem, QueueService
 from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
+from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from .compat.common import deps
 
@@ -136,11 +137,16 @@ async def results(request: Request):
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _doc(s, d, section, work)
-                record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
+                gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
+                                        cfg=d.validation, max_attempts=d.max_attempts)
+                if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
+                    return Ack(accepted=True, reason="validate failed: " + ", ".join(
+                        f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")
                 preset = d.render_preset()
                 s.works.ensure_preset(preset, now)
-                rec = s.works.stage_record(section.id, Stage.TRANSLATE)
-                s.queue.enqueue(section.id, Stage.RENDER, now, render_key=preset.hash, input_hash=rec.output_hash,
+                s.queue.enqueue(section.id, Stage.RENDER, now, render_key=preset.hash, input_hash=gate.speech_hash,
                                 config_hash=content_hash(preset.to_dict()))
             elif isinstance(msg, RenderResult) and job.stage is Stage.RENDER:
                 record_render(s.works, job, msg, now)

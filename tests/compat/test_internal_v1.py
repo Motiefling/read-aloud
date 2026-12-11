@@ -102,3 +102,22 @@ def test_idle_long_poll_returns_empty(server):
     with deps.store.session() as s:
         s.queue.set_paused("novel-long", True, "2026-01-01 00:00:00")
     assert lease(client, "translate", 5, wait_s=1) == []
+
+
+def test_validate_gate_sends_bad_translations_back(server):
+    """Step 12: a translation with leftover Chinese never gets a render job; it goes back to
+    translate, and after the attempt limit the section reads 'error' in the old API."""
+    client, deps, clock, data = server
+    bad_blocks = [{"id": "s0029.b0001", "text": "Chapter 29: 叶默 arrives."}, {"id": "s0029.b0002", "text": "Second paragraph."}]
+    for attempt in range(1, 4):
+        leases = [l for l in lease(client, "translate", 5) if l["section_id"] == "ch-novel-long-0029"]
+        assert leases, f"attempt {attempt}: the section should be leased again"
+        r = client.post(f"{V1}/results", json={"contract": "v1", "type": "translate_result", "lease_id": leases[0]["lease_id"],
+                                                "blocks": bad_blocks, "engine": {"id": "vllm"}}).json()
+        assert r["accepted"] is True and r["reason"].startswith("validate failed: cjk")
+        clock.advance(seconds=700)          # let the other leases of this batch expire
+    with deps.store.session() as s:
+        assert section_status(s, "ch-novel-long-0029") == "error"
+        rec = s.works.stage_record("ch-novel-long-0029", "validate")
+        assert rec.state.value == "failed" and rec.detail["by_check"] == {"cjk": 2}   # translation + speech gate
+        assert not [j for j in s.queue.jobs_for_section("ch-novel-long-0029") if j.stage.value == "render"]

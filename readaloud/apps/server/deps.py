@@ -11,6 +11,7 @@ from ...adapters.persistence.sqlite import SqliteStore
 from ...adapters.storage.datadir import DataDirStore
 from ...base.clock import Clock, SystemClock, format_ts
 from ...base.models import VoicePreset
+from ...core.validation import ValidationConfig
 
 
 @dataclass
@@ -29,6 +30,7 @@ class ServerDeps:
     max_attempts: int = 3
     long_poll_max_seconds: int = 30
     translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
+    validation: ValidationConfig = field(default_factory=ValidationConfig)
 
     def now(self) -> str:
         return format_ts(self.clock.now())
