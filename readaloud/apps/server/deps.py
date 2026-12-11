@@ -31,6 +31,7 @@ class ServerDeps:
     long_poll_max_seconds: int = 30
     translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
     validation: ValidationConfig = field(default_factory=ValidationConfig)
+    control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
 
     def now(self) -> str:
         return format_ts(self.clock.now())

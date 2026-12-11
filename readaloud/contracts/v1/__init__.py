@@ -1,6 +1,7 @@
 """Contract v1. Import message types from here."""
 
 from .common import CONTRACT, Message
+from .control import ControlState, GamingSetting, SetGaming, WorkerStatus
 from .leases import (Block, Heartbeat, Lease, LeaseBatch, LeaseInput, LeaseRequest, RenderInput,
                      SentenceRef, TranslateInput, WorkerCapabilities)
 from .results import (Ack, AlignmentSpan, CallStats, EngineInfo, RenderResult, StageFailure,
@@ -14,4 +15,5 @@ __all__ = [
     "CallStats", "EngineInfo", "TranslateResult", "AlignmentSpan", "RenderResult", "StageFailure",
     "StageResult", "parse_stage_result", "Ack",
     "VoicePresetV1", "VoiceWeightV1", "PostOpV1",
+    "WorkerStatus", "ControlState", "SetGaming", "GamingSetting",
 ]

@@ -34,7 +34,10 @@ class SqliteStore:
     def session(self) -> Iterator[Session]:
         con = connect(self.path, self.tuning)
         try:
-            con.execute("BEGIN")
+            # IMMEDIATE: take the write lock up front, so concurrent sessions (worker results,
+            # long-polls, the PWA) queue on the 30 s busy timeout instead of failing with
+            # "database is locked" when two deferred transactions both try to upgrade.
+            con.execute("BEGIN IMMEDIATE")
             try:
                 yield Session(con)
             except BaseException:

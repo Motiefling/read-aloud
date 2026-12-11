@@ -67,7 +67,7 @@ def test_readings_during_our_own_transitions_are_ignored():
 
 def test_others_is_device_use_minus_baseline_minus_own():
     acct = VramAccount()
-    acct.nothing_loaded(2800)                       # desktop apps
+    acct.start(2800)                                # desktop apps
     assert acct.others(2800) == 0
     acct.measure_transition(2800, 22100)            # vLLM started: +19.3 GB is ours
     assert acct.others(22100) == 0
@@ -75,3 +75,19 @@ def test_others_is_device_use_minus_baseline_minus_own():
     acct.measure_transition(22100, 4000)            # vLLM slept: ~1.2 GB left of ours
     assert round(acct.own_mb) == 1200
     assert acct.others(13000) == 9000
+
+
+def test_baseline_only_goes_down_so_a_game_cannot_hide_in_it():
+    acct = VramAccount()
+    acct.start(2800)
+    acct.nothing_loaded(11800)                      # unloaded while a 9 GB game runs
+    assert acct.baseline_mb == 2800 and acct.others(11800) == 9000
+    acct.nothing_loaded(2500)                       # a browser closed
+    assert acct.baseline_mb == 2500
+
+
+def test_settle_window_can_be_shortened_after_a_transition():
+    g = GamingMode(threshold_mb=6000)
+    g.settle(until=900)                              # vLLM starting: could take up to 15 min
+    g.settle(until=70)                               # it was ready at 65 s
+    assert g.observe(71, 9000) is True
