@@ -14,10 +14,16 @@ Done:
 - Chapter recovery (259958a): bug 17 cause + tests; migration 0004 recovers 1,251 chapters on the dev
   copy; scripts/recover_orphan_chapters.py + docs/restructure/recovery_instructions.md. DESIGN_LOG D7.
 
+- Step 12 (fd49aac): core/validation + speech prep + server gate; tests replay the real failures.
+- Step 11 part (166d5d1): translate stage, vLLM adapter, lifecycle + gaming policy (fake-clock tests).
+- Step 11 regress (GPU, 2026-12-11 ~00:10): `bench.regress run --config new_path`, 3 seeds x 10 chapters:
+  errors 0, est. dropped 0, samples with CJK 0, loops 0, para mismatch 3 (all one no-Chinese separator
+  line passed through, x1.0 -> effectively 0), final short 0, ratio mean 3.43. Seeds took 14.8/12.3/12.6 s
+  for 28,662 source chars (~2,200 chars/s; production ~41). vLLM load 65 s. Report:
+  bench/results/regress/compare_new_path.md. NOT YET LOGGED in PERF_LOG (needs figure).
+
 Next:
-1. Step 12 validate (pure core + tests with the real failures)
-2. Step 11 worker: translate stage (numbered chunks), vLLM adapter, long-poll client, vLLM lifecycle (E)
-3. GPU: step 11 regress run on the new path
+3. Worker app (http source, translate pool, engine manager, control endpoint); PERF_LOG entry + figure for the regress
 4. Step 13 render pool + alignment (Kokoro); GPU check
 5. Gaming mode (F): logic + fake-clock tests, then the real CUDA-load test
 6. Step 9 acquire pool; step 10 site adapters (live scraping <= 5 chapters, one novel)
