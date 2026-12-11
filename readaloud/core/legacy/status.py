@@ -21,10 +21,11 @@ else 'pending'.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 
-@dataclass(frozen=True, slots=True)
-class SectionFacts:
+class SectionFacts(NamedTuple):
+    """A NamedTuple, not a dataclass: status lists build ~100k of these per request."""
     active_stage: str | None      # stage of a pending/leased job, translate preferred
     has_failed_job: bool
     has_render: bool

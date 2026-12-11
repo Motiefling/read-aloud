@@ -1,0 +1,125 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/add-chapters",
+      "url": "/api/novels/novel-short/add-chapters",
+      "as": "anonymous",
+      "note": "not in queue: gets next position",
+      "request": {
+        "max_chapters": 3
+      },
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-1>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/add-chapters",
+      "url": "/api/novels/novel-paused/add-chapters",
+      "as": "anonymous",
+      "note": "already queued",
+      "request": {
+        "start_url": "https://www.dxmwx.org/read/999_4.html"
+      },
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-2>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/add-chapters",
+      "url": "/api/novels/missing-novel/add-chapters",
+      "as": "anonymous",
+      "request": {},
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — scraping 3 more chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": "novel-paused",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — scraping more chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "queue_status": [
+            "paused",
+            "scraping"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        },
+        "novel-short": {
+          "status": [
+            "completed",
+            "pending"
+          ],
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "scraping"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [
+    {
+      "task": "scrape_additional_chapters",
+      "args": [
+        "novel-short",
+        "<uuid-1>",
+        3,
+        null
+      ],
+      "kwargs": {}
+    },
+    {
+      "task": "scrape_additional_chapters",
+      "args": [
+        "novel-paused",
+        "<uuid-2>",
+        null,
+        "https://www.dxmwx.org/read/999_4.html"
+      ],
+      "kwargs": {}
+    }
+  ]
+}

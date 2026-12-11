@@ -1,0 +1,82 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/queue/{novel_id}",
+      "url": "/api/queue/novel-short",
+      "as": "anonymous",
+      "note": "no scraped chapters",
+      "status": 400,
+      "body": {
+        "detail": "No scraped chapters to process — scrape first"
+      }
+    },
+    {
+      "route": "POST /api/queue/{novel_id}",
+      "url": "/api/queue/novel-short",
+      "as": "anonymous",
+      "note": "one scraped chapter",
+      "status": 200,
+      "body": {
+        "status": "queued",
+        "queue_position": 3
+      }
+    },
+    {
+      "route": "POST /api/queue/{novel_id}",
+      "url": "/api/queue/novel-long",
+      "as": "anonymous",
+      "note": "already queued",
+      "status": 400,
+      "body": {
+        "detail": "Novel is already in the queue"
+      }
+    },
+    {
+      "route": "POST /api/queue/{novel_id}",
+      "url": "/api/queue/missing-novel",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-short-0005": {
+          "status": [
+            "audio_ready",
+            "scraped"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-short": {
+          "status": [
+            "completed",
+            "pending"
+          ],
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "queued"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 1,
+  "background_tasks": []
+}

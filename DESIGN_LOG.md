@@ -20,6 +20,8 @@ renumbered.
 
 - **D1:** resolved: Port approved the phase 1 proposal (answers in D2).
 - **D3:** the import has only run on copies. Running it for real is part of cutover (step 14).
+- **D4:** old-API status is derived on every read: the 6,500-chapter list is 286 ms (old
+  37 ms), the queue 564 ms (old 58 ms). Keep, or store a derived status per section?
 
 ## Timeline
 
@@ -167,4 +169,58 @@ and rolls back if any fails. The strongest check rebuilds the old tables from th
   databases (per-table SHA-256 over every row, `python -m readaloud.apps.cli.db_digest`).
 - **Not found in the proposal's survey:** the 3,203 orphan chapter rows; "first chapter
   number isn't 1" is 7 novels among live ones (the proposal's 9 included deleted novels).
+
+### D4 (2026-12-11): the compatibility layer and three data-integrity fixes
+
+**What was built.** `readaloud/apps/server/compat_app.py` and `routes/compat/`: every old
+`/api` and `/internal` route reimplemented on the repository (eight routers: novels, chapters,
+jobs, queue, me, notes, replacements, internal). The voice-settings routes and the websocket
+touch no database, so the old routers are mounted unchanged (bug 7, voice selection rewriting
+`config.yaml`, stays with them). Not deployed: production still runs `app/`; background
+scraping arrives with the acquire pool (step 9).
+
+**How it is checked** ([tests/compat/README.md](tests/compat/README.md)): the 58 phase 0
+characterization tests run unchanged against the new app. The fixture is seeded in the old
+schema and migrated by the real import; DB changes are diffed on the legacy export (new tables
+rebuilt in the old shape), so they compare directly with the phase 0 snapshots. **41 match
+their phase 0 snapshot byte for byte; 17 differ on purpose**, each only in the fields of one
+fix. The phase 0 snapshots are untouched (the old app still passes all 58); the regenerated
+ones live in `tests/compat/snapshots/`.
+
+**The fixes the handoff asked for** (each regenerated only its own snapshots):
+
+- **(a) Cancelling a job or removing a novel from the queue keeps its chapters.** Before, every
+  chapter not `audio_ready`/`translated` was deleted (17 rows in the fixture) and the `.zh.txt`
+  files were orphaned; the real data shows the damage: 1,256 such orphan files for one novel.
+  Now pending and leased jobs are cancelled and nothing is deleted. The stored counters are
+  still set to the translated + audio_ready count, as before. (`test_cancel_job`,
+  `test_remove_from_queue`)
+- **(b) A queued novel is never `completed`.** Novel status is derived
+  (`core/legacy/status.py`): queued → `processing` while a worker is on it, else `pending`;
+  not queued → `failed` / `completed` (has audio) / `pending`. Nine snapshots change only in
+  that field. (`test_startup_rewrites_state` and the eight listed in the README)
+- **(c) A partial reorder can't leave two novels at one position.** The listed novels go
+  first in the given order; the others keep their relative order after them;
+  `queue_order.position` is UNIQUE. (`test_reorder_queue`)
+- **Bug 12** (Port, D2): nothing dangling is stored. Five snapshots.
+
+**Behavior decided while building** (not covered by a snapshot):
+
+- Adding a URL whose canonical identity already exists reuses that work (re-scrapes it)
+  instead of creating a duplicate, per settled decision 2. The old API made a second copy;
+  that is how the three duplicate pairs came about.
+- Renders the old worker reports get the preset `legacy-<current voice>`.
+
+**Real data** (`python -m tests.compat.smoke_real_data`: old app on the backup, new app on its
+migrated copy, 54 read calls for the 3 local novels as 3 identities): 46 of 54 responses
+identical. The other 8 differ only in derived status (42 novels), the 3 merged-away copies
+(absent from lists, their jobs and listened marks moved to the merged work), the 2 orphan
+listened marks, and the merged 1333 work's recomputed counters.
+
+**Problem: deriving status is slower.** The old app read a stored `status` column; the new
+one derives it from jobs, renders and stage records. After moving large lookups to
+one-scan-per-table and pinning join orders: the 6,500-chapter list takes 286 ms (old 37 ms),
+`/api/queue` 564 ms (old 58 ms; the PWA polls it every 10 s while the queue view is open),
+`/api/me` 92 ms (old 22 ms). Fine for one household; if it matters, the repository can keep a
+derived status per section, updated on every write (open question for Port).
 

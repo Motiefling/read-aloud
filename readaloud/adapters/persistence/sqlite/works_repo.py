@@ -95,6 +95,11 @@ class SqliteWorkRepository:
                              "ORDER BY number IS NULL, number DESC, ordinal DESC LIMIT 1", (work_id,)).fetchone()
         return rows.section(r) if r else None
 
+    def section_numbers(self, work_id: str) -> dict[str, int | None]:
+        """Chapter number of every section of the work, removed ones included (notes and
+        listened marks can point at a removed section)."""
+        return {r[0]: r[1] for r in self.con.execute("SELECT id, number FROM sections WHERE work_id = ?", (work_id,))}
+
     def add_section(self, s: Section) -> None:
         d = asdict(s)
         self.con.execute(f"INSERT INTO sections ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})", tuple(d.values()))
@@ -122,8 +127,16 @@ class SqliteWorkRepository:
 
     def stage_records(self, work_id: str) -> dict[tuple[str, Stage], StageRecord]:
         return {(r["section_id"], Stage(r["stage"])): rows.stage_record(r) for r in self.con.execute(
-            "SELECT sr.* FROM stage_records sr JOIN sections s ON s.id = sr.section_id WHERE s.work_id = ?",
+            "SELECT sr.* FROM sections s CROSS JOIN stage_records sr ON sr.section_id = s.id WHERE s.work_id = ?",
             (work_id,))}
+
+    def input_hashes(self, work_id: str, stages: tuple[Stage, ...]) -> dict[tuple[str, Stage], str]:
+        """Just the input hashes of some stages for a work's sections (cheap: no detail parsing)."""
+        marks = ", ".join("?" * len(stages))
+        return {(r[0], Stage(r[1])): r[2] for r in self.con.execute(
+            # CROSS JOIN pins the join order: drive from the work's sections, not a stage-wide index scan
+            f"SELECT sr.section_id, sr.stage, sr.input_hash FROM sections s CROSS JOIN stage_records sr "
+            f"ON sr.section_id = s.id WHERE s.work_id = ? AND sr.stage IN ({marks})", (work_id, *[Stage(x).value for x in stages]))}
 
     def record_stage(self, rec: StageRecord) -> None:
         self.con.execute(
@@ -142,7 +155,7 @@ class SqliteWorkRepository:
 
     def latest_renders(self, work_id: str) -> dict[str, Render]:
         out: dict[str, Render] = {}
-        for r in self.con.execute("SELECT r.* FROM renders r JOIN sections s ON s.id = r.section_id "
+        for r in self.con.execute("SELECT r.* FROM sections s CROSS JOIN renders r ON r.section_id = s.id "
                                   "WHERE s.work_id = ? ORDER BY r.section_id, r.created_at, r.preset_hash", (work_id,)):
             out[r["section_id"]] = rows.render(r)
         return out
@@ -164,6 +177,9 @@ class SqliteWorkRepository:
     # ---------------- facts ----------------
     def section_facts(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, SectionFacts]:
         return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id)
+
+    def facts_by_work(self, work_ids: list[str]) -> dict[str, list[SectionFacts]]:
+        return legacy_view.section_facts_by_work(self.con, work_ids)
 
     def work_facts(self, work_id: str | None = None) -> dict[str, WorkFacts]:
         return legacy_view.work_facts(self.con, work_id)

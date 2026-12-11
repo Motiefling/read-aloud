@@ -1,0 +1,186 @@
+"""/api/novels: the old routes, on the repository."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+
+from .....adapters.persistence.sqlite.compat_store import CompatWorkState
+from .....base.ids import new_id
+from .....base.models import Work, WorkSource
+from .....base.vocab import AcquireState, WorkKind
+from .....core.sources.identity import canonical_url, source_of
+from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
+from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+MAX_TAGS = 20
+MAX_TAG_LENGTH = 40
+
+
+def _job(job_id: str, novel_id: str, job_type: str, status: str, step: str, now: str) -> dict:
+    return {"id": job_id, "novel_id": novel_id, "job_type": job_type, "status": status, "progress_percent": 0,
+            "current_step": step, "created_at": now, "updated_at": now}
+
+
+@router.post("", response_model=dict)
+async def request_novel(request: NovelRequest, http: Request):
+    """Add a novel by URL and start scraping it. A URL whose work already exists (same
+    canonical identity) reuses that work instead of creating a duplicate."""
+    d = deps(http)
+    now = d.now()
+    job_id = new_id()
+    with d.store.session() as s:
+        existing = s.works.find_by_source(source_of(request.url), canonical_url(request.url))
+        novel_id = existing.id if existing else new_id()
+        if existing is None:
+            s.works.save_work(Work(id=novel_id, title=request.title or "Untitled Novel",
+                                   source_lang=d.legacy_source_lang, kind=WorkKind.WEB_SERIAL,
+                                   acquire_state=AcquireState.PENDING, created_at=now, updated_at=now))
+            s.works.add_source(WorkSource(novel_id, source_of(request.url), canonical_url(request.url), request.url))
+            s.compat.save_state(CompatWorkState(novel_id))
+        ensure_queued(s, d, novel_id, now)
+        set_activity(s, novel_id, "scraping", unpause=True, now=now)
+        s.works.touch_work(novel_id, now)
+        s.compat.add_job(_job(job_id, novel_id, "scrape", "queued", "Queued — scraping chapters", now))
+    start_url = request.start_chapter_url or request.url
+    log.info("Launching scrape task for novel %s (%s)", novel_id, start_url)
+    if d.scrape_and_store is not None:
+        fire_background(d.scrape_and_store(novel_id, job_id, start_url, request.max_chapters))
+    return {"novel_id": novel_id, "job_id": job_id}
+
+
+@router.get("", response_model=list[NovelResponse])
+def list_novels(http: Request):
+    with deps(http).store.session() as s:
+        return novel_rows(s)
+
+
+@router.get("/{novel_id}", response_model=NovelResponse)
+def get_novel(novel_id: str, http: Request):
+    with deps(http).store.session() as s:
+        rows = novel_rows(s, novel_id)
+    if not rows:
+        raise HTTPException(404, "Novel not found")
+    return rows[0]
+
+
+@router.put("/{novel_id}/tags")
+def set_novel_tags(novel_id: str, update: TagsUpdate, http: Request):
+    """Replace a novel's tags (trimmed, lowercased, de-duplicated). Tags are still shared by
+    everyone through the old API: they live on one user's library entry (bug 13, kept)."""
+    tags: list[str] = []
+    for raw in update.tags:
+        tag = " ".join(raw.split()).lower()
+        if not tag or tag in tags:
+            continue
+        if len(tag) > MAX_TAG_LENGTH:
+            raise HTTPException(400, f"Tags can be at most {MAX_TAG_LENGTH} characters")
+        tags.append(tag)
+    if len(tags) > MAX_TAGS:
+        raise HTTPException(400, f"A novel can have at most {MAX_TAGS} tags")
+    d = deps(http)
+    with d.store.session() as s:
+        if s.works.get_work(novel_id) is None:
+            raise HTTPException(404, "Novel not found")
+        owner = tags_owner(s, fallback=user_id(http))
+        entry = s.library.ensure_entry(owner, novel_id, d.now())
+        s.library.set_tags(entry.id, tags)
+    return {"tags": sorted(tags)}
+
+
+@router.post("/{novel_id}/check-updates", response_model=dict)
+async def check_updates(novel_id: str, http: Request):
+    d = deps(http)
+    now = d.now()
+    job_id = new_id()
+    with d.store.session() as s:
+        if s.works.get_work(novel_id) is None:
+            raise HTTPException(404, "Novel not found")
+        last = s.works.last_section(novel_id)
+        if last is None or not last.source_ref:
+            raise HTTPException(400, "No chapters to check updates from")
+        url = last.source_ref
+        s.compat.add_job(_job(job_id, novel_id, "check_updates", "running", "Checking for new chapters", now))
+    fire_background(run_update_check(d, job_id, url))
+    return {"job_id": job_id}
+
+
+async def run_update_check(d, job_id: str, url: str) -> None:
+    try:
+        has_updates = await d.check_for_updates(url)
+        with d.store.session() as s:
+            s.compat.update_job(job_id, status="completed", progress_percent=100,
+                                current_step="New chapters available" if has_updates else "No new chapters",
+                                updated_at=d.now())
+    except Exception as e:
+        with d.store.session() as s:
+            s.compat.update_job(job_id, status="failed", error_message=str(e), updated_at=d.now())
+
+
+@router.post("/{novel_id}/add-chapters", response_model=dict)
+async def add_chapters(novel_id: str, request: AddChaptersRequest, http: Request):
+    d = deps(http)
+    now = d.now()
+    job_id = new_id()
+    with d.store.session() as s:
+        if s.works.get_work(novel_id) is None:
+            raise HTTPException(404, "Novel not found")
+        step = "Queued — scraping more chapters"
+        if request.max_chapters:
+            step = f"Queued — scraping {request.max_chapters} more chapters"
+        s.compat.add_job(_job(job_id, novel_id, "scrape", "queued", step, now))
+        ensure_queued(s, d, novel_id, now)
+        set_activity(s, novel_id, "scraping", unpause=True, now=now)
+        s.works.touch_work(novel_id, now)
+    log.info("Launching additional chapter scrape for novel %s", novel_id)
+    if d.scrape_additional_chapters is not None:
+        fire_background(d.scrape_additional_chapters(novel_id, job_id, request.max_chapters, request.start_url))
+    return {"job_id": job_id}
+
+
+@router.patch("/{novel_id}")
+def rename_novel(novel_id: str, request: RenameRequest, http: Request):
+    d = deps(http)
+    with d.store.session() as s:
+        w = s.works.get_work(novel_id)
+        if w is None:
+            raise HTTPException(404, "Novel not found")
+        s.works.save_work(replace(w, title=request.title, updated_at=d.now()))
+    return {"status": "updated"}
+
+
+@router.get("/{novel_id}/cover")
+def get_cover_image(novel_id: str, http: Request):
+    d = deps(http)
+    with d.store.session() as s:
+        w = s.works.get_work(novel_id)
+    if w is None:
+        raise HTTPException(404, "Novel not found")
+    if not w.cover_key:
+        raise HTTPException(404, "No cover image available")
+    path = d.files.local_path(w.cover_key)
+    if path is None or not path.exists():
+        raise HTTPException(404, "Cover image file not found on disk")
+    media_type = {".png": "image/png", ".webp": "image/webp"}.get(path.suffix, "image/jpeg")
+    return FileResponse(str(path), media_type=media_type)
+
+
+@router.delete("/{novel_id}")
+def delete_novel(novel_id: str, http: Request):
+    """Delete a novel, its per-user state, notes, old jobs and files. Its replacement rules
+    stay (phase 0 bug 4, kept)."""
+    d = deps(http)
+    with d.store.session() as s:
+        if s.works.get_work(novel_id) is None:
+            raise HTTPException(404, "Novel not found")
+        s.works.remove_work(novel_id, d.now())
+        s.compat.delete_jobs_of(novel_id)
+    d.files.delete_prefix(f"legacy/novels/{novel_id}")
+    d.wake()
+    return {"status": "deleted"}

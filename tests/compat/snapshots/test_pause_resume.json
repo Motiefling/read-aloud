@@ -1,0 +1,96 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/queue/{novel_id}/pause",
+      "url": "/api/queue/novel-long/pause",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "paused"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/pause",
+      "url": "/api/queue/novel-long/pause",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "already_paused"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/resume",
+      "url": "/api/queue/novel-long/resume",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "resumed"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/resume",
+      "url": "/api/queue/novel-long/resume",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "not_paused"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/pause",
+      "url": "/api/queue/novel-short/pause",
+      "as": "anonymous",
+      "status": 400,
+      "body": {
+        "detail": "Novel is not in the queue"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/resume",
+      "url": "/api/queue/novel-short/resume",
+      "as": "anonymous",
+      "status": 400,
+      "body": {
+        "detail": "Novel is not in the queue"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/pause",
+      "url": "/api/queue/missing-novel/pause",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    },
+    {
+      "route": "PUT /api/queue/{novel_id}/resume",
+      "url": "/api/queue/missing-novel/resume",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "status": [
+            "processing",
+            "pending"
+          ],
+          "queue_status": [
+            "active",
+            "queued"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 1,
+  "background_tasks": []
+}

@@ -57,6 +57,7 @@ CREATE TABLE stage_records (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (section_id, stage)
 );
+CREATE INDEX idx_stage_records_by_stage ON stage_records(stage, section_id, state);   -- status scans
 
 CREATE TABLE voice_presets (
     hash TEXT PRIMARY KEY,
@@ -180,6 +181,7 @@ CREATE TABLE jobs (
 );
 CREATE INDEX idx_jobs_lease ON jobs(pool, state, lease_expires_at);
 CREATE INDEX idx_jobs_lease_id ON jobs(lease_id);
+CREATE INDEX idx_jobs_state ON jobs(state, section_id, stage);                       -- status scans
 
 -- ---------- Transitional: old-API state with no meaning in the new model ----------
 -- Read and written only by the compatibility layer (readaloud/apps/server/routes/compat).

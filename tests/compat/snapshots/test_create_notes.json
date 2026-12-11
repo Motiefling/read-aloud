@@ -1,0 +1,338 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_a",
+      "request": {
+        "title": "  Trimmed  ",
+        "body": " text ",
+        "shared": true
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-1>",
+        "novel_id": "novel-short",
+        "chapter_number": null,
+        "title": "Trimmed",
+        "body": "text",
+        "shared": true,
+        "mine": true,
+        "author": null,
+        "created_at": "<now>",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_b",
+      "request": {
+        "chapter_number": 2,
+        "body": "B ch2"
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-2>",
+        "novel_id": "novel-short",
+        "chapter_number": 2,
+        "title": "",
+        "body": "B ch2",
+        "shared": false,
+        "mine": true,
+        "author": null,
+        "created_at": "<now>",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "request": {
+        "title": "anon"
+      },
+      "status": 200,
+      "body": {
+        "id": "<uuid-3>",
+        "novel_id": "novel-short",
+        "chapter_number": null,
+        "title": "anon",
+        "body": "",
+        "shared": false,
+        "mine": true,
+        "author": null,
+        "created_at": "<now>",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "note": "blank title and body",
+      "request": {
+        "title": "  ",
+        "body": ""
+      },
+      "status": 400,
+      "body": {
+        "detail": "A note needs a title or some text"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "note": "chapter 0",
+      "request": {
+        "chapter_number": 0,
+        "body": "x"
+      },
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "greater_than_equal",
+            "loc": [
+              "body",
+              "chapter_number"
+            ],
+            "msg": "Input should be greater than or equal to 1",
+            "input": 0,
+            "ctx": {
+              "ge": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "note": "title too long",
+      "request": {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "string_too_long",
+            "loc": [
+              "body",
+              "title"
+            ],
+            "msg": "String should have at most 100 characters",
+            "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "ctx": {
+              "max_length": 100
+            }
+          }
+        ]
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "note": "chapter beyond the novel is accepted",
+      "request": {
+        "chapter_number": 500,
+        "body": "far"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/notes",
+      "url": "/api/novels/missing-novel/notes",
+      "as": "anonymous",
+      "request": {
+        "title": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": false,
+          "author": "user-b@example.com",
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        },
+        {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Trimmed",
+          "body": "text",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "<uuid-3>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "anon",
+          "body": "",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "note-local-private",
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "title": "Local",
+          "body": "100% sure_thing",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-08T10:00:00",
+          "updated_at": "2025-01-08T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": false,
+          "author": "user-b@example.com",
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        },
+        {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Trimmed",
+          "body": "text",
+          "shared": true,
+          "mine": true,
+          "author": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        },
+        {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Trimmed",
+          "body": "text",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        {
+          "id": "<uuid-2>",
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "title": "",
+          "body": "B ch2",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "notes": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "user_id": "user-a@example.com",
+          "title": "Trimmed",
+          "body": "text",
+          "shared": 1,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "user_id": "user-b@example.com",
+          "title": "",
+          "body": "B ch2",
+          "shared": 0,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-3>": {
+          "id": "<uuid-3>",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "user_id": "local",
+          "title": "anon",
+          "body": "",
+          "shared": 0,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

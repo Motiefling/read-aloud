@@ -19,6 +19,14 @@ class SqliteRuleRepository:
             "SELECT * FROM replacement_rules WHERE stage = ? AND (work_id = ? OR work_id IS NULL) "
             "ORDER BY (work_id IS NULL), LENGTH(find_text) DESC, find_text", (Stage(stage).value, work_id))]
 
+    def rules_in_creation_order(self, stage: Stage, work_id: str) -> list[ReplacementRule]:
+        """The work's rules, then global ones, each in the order they were added (the order
+        the old worker endpoint returned them in)."""
+        return [rows.rule(r) for r in self.con.execute(
+            "SELECT * FROM replacement_rules WHERE stage = ? AND (work_id = ? OR work_id IS NULL) "
+            "ORDER BY work_id IS NULL, rowid",
+            (Stage(stage).value, work_id))]
+
     def rule(self, stage: Stage, rule_id: str) -> ReplacementRule | None:
         r = self.con.execute("SELECT * FROM replacement_rules WHERE stage = ? AND id = ?",
                              (Stage(stage).value, rule_id)).fetchone()

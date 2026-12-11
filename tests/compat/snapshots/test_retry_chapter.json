@@ -1,0 +1,119 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/42/retry",
+      "as": "anonymous",
+      "note": "error",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/1/retry",
+      "as": "anonymous",
+      "note": "audio_ready",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/21/retry",
+      "as": "anonymous",
+      "note": "translated",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/30/retry",
+      "as": "anonymous",
+      "note": "scraped",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-short/chapters/2/retry",
+      "as": "anonymous",
+      "note": "novel not queued: gets a position",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/retry",
+      "url": "/api/novels/novel-long/chapters/99/retry",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0001": {
+          "status": [
+            "audio_ready",
+            "scraped"
+          ]
+        },
+        "ch-novel-long-0021": {
+          "status": [
+            "translated",
+            "scraped"
+          ]
+        },
+        "ch-novel-long-0042": {
+          "status": [
+            "error",
+            "scraped"
+          ]
+        },
+        "ch-novel-short-0002": {
+          "status": [
+            "audio_ready",
+            "scraped"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-short": {
+          "status": [
+            "completed",
+            "pending"
+          ],
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "queued"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 5,
+  "background_tasks": []
+}

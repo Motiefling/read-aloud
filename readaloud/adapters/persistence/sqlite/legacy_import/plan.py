@@ -55,6 +55,21 @@ def _short(i: str) -> str:
     return i[:8]
 
 
+def _evidence_status(c: dict) -> str:
+    """The furthest stage a chapter row has evidence of. Normally its status; but a chapter
+    retried after translation or audio keeps its audio path and hashes while its status says
+    'scraped' (or 'translated'). Its stage records then reflect that evidence, and a pending
+    job keeps the old status (see the jobs section)."""
+    st = c["status"]
+    if st == "scraped" and (c["audio_path"] or c["post_replacements_hash"]):
+        return "audio_ready"
+    if st == "scraped" and c["pre_replacements_hash"]:
+        return "translated"
+    if st == "translated" and (c["audio_path"] or c["post_replacements_hash"]):
+        return "audio_ready"
+    return st
+
+
 def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
     voice = options.get("voice")
     if not voice:
@@ -185,6 +200,7 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
             unknown_status[st] += 1
             continue
         nid, num, t = c["novel_id"], c["chapter_number"], c["created_at"]
+        st = _evidence_status(c)
         zh = text_key(nid, num, "zh")
         rec = lambda stage, state, inp, key=None, detail=None: R["stage_records"].append({
             "section_id": sid, "stage": stage, "state": state, "input_hash": inp, "config_hash": LEGACY,
@@ -234,7 +250,12 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
     for sid, c in sorted(effective.items()):
         st, wid = c["status"], section_novel[sid]
         job = None
-        if st == "error":
+        retried = _evidence_status(c) != st
+        if retried and st == "scraped":      # retried after translation/audio: keep it waiting
+            job = ("translate", "translate", "pending", "", 0, legacy_hash(c["pre_replacements_hash"]))
+        elif retried and st == "translated":
+            job = ("render", "render", "pending", preset.hash, 0, legacy_hash(c["post_replacements_hash"]))
+        elif st == "error":
             job = ("translate", "translate", "failed", "", 1, legacy_hash(c["pre_replacements_hash"]))
         elif wid in queued_ids and st == "scraped":
             job = ("translate", "translate", "pending", "", 0, legacy_hash(c["pre_replacements_hash"]))

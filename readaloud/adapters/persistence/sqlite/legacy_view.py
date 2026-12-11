@@ -87,27 +87,59 @@ def legacy_path_of(key: str | None) -> str | None:
 
 
 _FACTS_SQL = """
-SELECT s.id AS id,
+SELECT s.id,
   (SELECT j.stage FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
-     ORDER BY j.stage = 'translate' DESC, j.stage LIMIT 1) AS active_stage,
-  EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed') AS failed,
-  EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id) AS has_render,
-  (SELECT r.state FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate') AS translate_state,
-  EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire' AND r.state = 'done') AS acquired
+     ORDER BY j.stage = 'translate' DESC, j.stage LIMIT 1),
+  EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed'),
+  EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id),
+  (SELECT r.state FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate'),
+  EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire' AND r.state = 'done')
 FROM sections s
 """
 
 
-def section_facts(con: sqlite3.Connection, *, work_id: str | None = None,
-                  section_id: str | None = None) -> dict[str, SectionFacts]:
-    sql, args = _FACTS_SQL, ()
-    if section_id is not None:
-        sql, args = sql + " WHERE s.id = ?", (section_id,)
-    elif work_id is not None:
-        sql, args = sql + " WHERE s.work_id = ?", (work_id,)
-    return {r["id"]: SectionFacts(r["active_stage"], bool(r["failed"]), bool(r["has_render"]),
-                                  r["translate_state"], bool(r["acquired"]))
-            for r in con.execute(sql, args)}
+def section_facts(con: sqlite3.Connection, *, work_id: str | None = None, section_id: str | None = None,
+                  work_ids: list[str] | None = None, live_only: bool = False) -> dict[str, SectionFacts]:
+    """One section or one work: per-section index lookups (~0.1 s for 6,500 sections). Many
+    works or everything: one scan per table merged in Python (per-row lookups cost ~5 µs
+    each; 90k sections took 1.6 s that way, 0.5 s scanning)."""
+    if section_id is None and work_id is None:
+        return {sid: f for sid, (_, f) in _scan_facts(con, work_ids, live_only).items()}
+    clauses, args = (["s.id = ?"], [section_id]) if section_id is not None else (["s.work_id = ?"], [work_id])
+    if live_only:
+        clauses.append("s.removed_at IS NULL")
+    rows = con.execute(_FACTS_SQL + " WHERE " + " AND ".join(clauses), tuple(args))
+    return {r[0]: SectionFacts(r[1], bool(r[2]), bool(r[3]), r[4], bool(r[5])) for r in rows}
+
+
+def _scan_facts(con: sqlite3.Connection, work_ids: list[str] | None, live_only: bool) -> dict[str, tuple[str, SectionFacts]]:
+    clauses, args = [], []
+    if work_ids is not None:
+        clauses.append(f"work_id IN ({', '.join('?' * len(work_ids))})")
+        args += list(work_ids)
+    if live_only:
+        clauses.append("removed_at IS NULL")
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    active: dict[str, str] = {}
+    for sid, stage in con.execute("SELECT section_id, stage FROM jobs WHERE state IN ('pending', 'leased')"):
+        cur = active.get(sid)
+        if cur != "translate":
+            active[sid] = "translate" if stage == "translate" else min(stage, cur or stage)
+    failed = {r[0] for r in con.execute("SELECT section_id FROM jobs WHERE state = 'failed'")}
+    rendered = {r[0] for r in con.execute("SELECT DISTINCT section_id FROM renders")}
+    translate = dict(con.execute("SELECT section_id, state FROM stage_records WHERE stage = 'translate'").fetchall())
+    acquired = {r[0] for r in con.execute("SELECT section_id FROM stage_records WHERE stage = 'acquire' AND state = 'done'")}
+    return {sid: (wid, SectionFacts(active.get(sid), sid in failed, sid in rendered, translate.get(sid), sid in acquired))
+            for sid, wid in con.execute(f"SELECT id, work_id FROM sections {where}", args)}
+
+
+def section_facts_by_work(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, list[SectionFacts]]:
+    """Facts of the live sections of several works, grouped by work."""
+    out: dict[str, list[SectionFacts]] = {w: [] for w in work_ids}
+    if work_ids:
+        for wid, f in _scan_facts(con, work_ids, live_only=True).values():
+            out[wid].append(f)
+    return out
 
 
 def work_facts(con: sqlite3.Connection, work_id: str | None = None) -> dict[str, WorkFacts]:

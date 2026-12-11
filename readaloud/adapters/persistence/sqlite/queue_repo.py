@@ -78,8 +78,7 @@ class SqliteQueueRepository:
         of the section are superseded (cancelled), so a retry clears the error."""
         stage = Stage(stage)
         job_id = stable_id("job", section_id, stage.value, render_key)
-        self.con.execute("UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE section_id = ? AND state = 'failed'",
-                         (now, section_id))
+        self.supersede_failures(section_id, now)
         self.con.execute(
             "INSERT INTO jobs (id, section_id, stage, render_key, pool, state, priority_hint, attempts, input_hash, "
             "config_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, 0, ?, ?, ?, ?) "
@@ -90,6 +89,11 @@ class SqliteQueueRepository:
             (job_id, section_id, stage.value, render_key, STAGE_POOL[stage].value, priority_hint, input_hash,
              config_hash, now, now))
         return job_id
+
+    def supersede_failures(self, section_id: str, now: str) -> int:
+        """A newer attempt replaces the section's failed jobs (they become cancelled)."""
+        return self.con.execute("UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE section_id = ? "
+                                "AND state = 'failed'", (now, section_id)).rowcount
 
     def active_jobs(self, section_id: str) -> list[Job]:
         return [job_from_row(r) for r in self.con.execute(

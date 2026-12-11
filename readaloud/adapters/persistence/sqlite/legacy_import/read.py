@@ -62,13 +62,13 @@ def read_legacy(con: sqlite3.Connection) -> OldData | None:
     return OldData(
         novels=_rows(con, "novels", "created_at, id"),
         chapters=_rows(con, "chapters", "novel_id, chapter_number, id"),
-        jobs=_rows(con, "jobs", "created_at, id"),
+        jobs=_rows(con, "jobs", "rowid"),        # rowid: keeps the old order for equal times
         playback=_rows(con, "playback_state", "user_id, novel_id"),
         tags=_rows(con, "novel_tags", "novel_id, tag"),
         notes=_rows(con, "notes", "rowid"),   # rowid: keeps the old tie order for equal times
         settings=_rows(con, "user_settings", "user_id, key"),
         listened=_rows(con, "listened_chapters", "user_id, novel_id, chapter_number"),
-        pre_rules=_rows(con, "pre_translation_replacements", "created_at, id"),
-        post_rules=_rows(con, "post_translation_replacements", "created_at, id"),
+        pre_rules=_rows(con, "pre_translation_replacements", "rowid"),
+        post_rules=_rows(con, "post_translation_replacements", "rowid"),
         extra_tables=extra,
     )

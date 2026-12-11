@@ -1,0 +1,107 @@
+"""The API server on the new core, serving today's URLs (the compatibility layer).
+
+    create_app(deps)       the FastAPI app; tests pass their own ``ServerDeps``
+    build_deps(settings)   real dependencies from config
+
+Routes: /api/* and the old /internal/* reimplemented on the repository (routes/compat),
+plus /internal/v1 (step 8). Voice settings and the websocket touch no database, so the old
+routers are mounted unchanged until their own step (the voice-select bug 7 stays with them).
+Not deployed yet: production still runs ``app/``. Background scraping arrives with the
+acquire pool (step 9); until then ``scrape_and_store`` is not wired.
+"""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+
+from ...adapters.persistence.sqlite import SqliteStore
+from ...adapters.storage.datadir import DataDirStore
+from ...base.config import Settings
+from ...base.config.loader import PROJECT_ROOT
+from ...base.models import VoicePreset
+from .deps import ServerDeps
+from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
+
+log = logging.getLogger(__name__)
+RESTART_STEP = "Server restarted — waiting for you to resume"
+
+
+def run_startup(d: ServerDeps) -> dict[str, int]:
+    """What the old startup did, on the new state: running/queued whole-novel jobs become
+    interrupted, works marked active or scraping go back to plain queued, and leased jobs
+    return to pending. Novel status needs no rewrite: it is derived (phase 0 bug 5, fixed)."""
+    now = d.now()
+    with d.store.session() as s:
+        interrupted = s.compat.interrupt_running(RESTART_STEP, now)
+        touched = 0
+        for st in s.compat.states().values():
+            if st.queue_activity in ("active", "scraping"):
+                s.works.touch_work(st.work_id, now)
+                touched += 1
+        s.compat.clear_activity("active")
+        s.compat.clear_activity("scraping")
+        released = s.queue.release_all_leases(now)
+    log.info("startup: %d jobs interrupted, %d works reset to queued, %d leases released",
+             interrupted, touched, released)
+    return {"interrupted": interrupted, "reset": touched, "released": released}
+
+
+def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | None = None) -> FastAPI:
+    from app.api.settings import router as settings_router      # no DB access; moves in its own step
+    from app.api.websocket import router as websocket_router
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if run_startup_hook:
+            run_startup(d)
+        yield
+
+    app = FastAPI(title="Light Novel Audiobook Server", description="Converts Chinese light novels into English audiobooks.",
+                  version="0.2.0", lifespan=lifespan)
+    app.state.deps = d
+
+    @app.middleware("http")
+    async def revalidate_app_files(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith(("/api", "/internal", "/ws")):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    app.include_router(novels.router, prefix="/api/novels", tags=["novels"])
+    app.include_router(chapters.router, prefix="/api/novels", tags=["chapters"])
+    app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"])
+    app.include_router(replacements.router, prefix="/api", tags=["replacements"])
+    app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
+    app.include_router(queue.router, prefix="/api/queue", tags=["queue"])
+    app.include_router(me.router, prefix="/api/me", tags=["me"])
+    app.include_router(notes.router, prefix="/api", tags=["notes"])
+    app.include_router(internal.router, prefix="/internal", tags=["internal"])
+    app.include_router(websocket_router, tags=["websocket"])
+
+    pwa = pwa_dir if pwa_dir is not None else PROJECT_ROOT / "pwa"
+    if pwa.exists():
+        app.mount("/", StaticFiles(directory=str(pwa), html=True), name="pwa")
+    return app
+
+
+def build_deps(settings: Settings) -> ServerDeps:
+    """Real dependencies. The voice for renders comes from the old app's live settings object,
+    which the (old) voice-select route mutates."""
+    from app.config import settings as old_settings
+    from app.pipeline import scraper
+    from app.queue_signal import notify_queue_changed
+
+    async def check_for_updates(url: str) -> bool:
+        return await scraper.check_for_updates(url)
+
+    def render_preset() -> VoicePreset:
+        t = old_settings.tts
+        return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
+
+    return ServerDeps(store=SqliteStore(settings.database_path()), files=DataDirStore(settings.data_dir()),
+                      render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates)
