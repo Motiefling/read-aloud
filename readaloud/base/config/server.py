@@ -8,6 +8,9 @@ class ServerSettings(BaseModel):
     port: int = 8800
     data_dir: str = "data"
     database_path: str = "data/audiobooks.db"
+    # Decision D: refuse /api requests without a Tailscale-User-Login header. Set false only
+    # in a dev config, where such requests act as the 'local' user. (New server only.)
+    require_login: bool = True
 
 
 class DatabaseSettings(BaseModel):

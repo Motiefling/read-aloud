@@ -22,7 +22,7 @@ class ServerDeps:
     scrape_and_store: Callable[..., Awaitable[Any]] | None = None
     scrape_additional_chapters: Callable[..., Awaitable[Any]] | None = None
     check_for_updates: Callable[[str], Awaitable[bool]] | None = None
-    identity: TailscaleIdentity = TailscaleIdentity()
+    identity: TailscaleIdentity = field(default_factory=TailscaleIdentity)   # dev default: no login -> 'local'
     clock: Clock = SystemClock()
     legacy_source_lang: str = "zh"                    # the old API only adds Chinese web novels
     lease_seconds: dict[str, int] = field(default_factory=lambda: {"acquire": 300, "translate": 600, "render": 600})

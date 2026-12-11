@@ -17,13 +17,18 @@ def _old_config(path: Path):
     return AppConfig.from_yaml(path)
 
 
+NEW_ONLY = {"server": {"require_login"}}
+
+
 @pytest.mark.parametrize("path", [EXAMPLE, PROJECT_ROOT / "config.dev.yaml"])
 def test_shared_sections_match_the_old_app(path):
     if not path.exists():
         pytest.skip(f"{path.name} not present")
     new, old = load_settings(path), _old_config(path)
     for section in SHARED:
-        assert getattr(new, section).model_dump() == getattr(old, section).model_dump(), section
+        old_d, new_d = getattr(old, section).model_dump(), getattr(new, section).model_dump()
+        assert {k: new_d[k] for k in old_d} == old_d, section       # keys only the new server has are ignored
+        assert set(new_d) - set(old_d) <= NEW_ONLY.get(section, set()), section
     old_t, new_t = old.translation.model_dump(), new.translation.model_dump()
     for key in ("model_path", "max_new_tokens", "temperature", "device"):
         assert new_t[key] == old_t[key]

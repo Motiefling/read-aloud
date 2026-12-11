@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ...adapters.persistence.sqlite import SqliteStore
@@ -24,13 +25,17 @@ from ...adapters.persistence.sqlite.connection import SqliteTuning
 from ...adapters.storage.datadir import DataDirStore
 from ...base.config import Settings
 from ...base.config.loader import PROJECT_ROOT
+from ...adapters.identity.tailscale import HEADER, TailscaleIdentity
 from ...base.models import VoicePreset
+from ...core.ports.identity import LoginRequired
 from .deps import ServerDeps
 from .routes import internal_v1
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
 
 log = logging.getLogger(__name__)
 RESTART_STEP = "Server restarted — waiting for you to resume"
+LOGIN_REQUIRED_MESSAGE = (f"Not signed in: no {HEADER} header. This server only accepts requests that come "
+                          "through Tailscale (open it at its tailnet address, not by IP or localhost).")
 
 
 def run_startup(d: ServerDeps) -> dict[str, int]:
@@ -66,6 +71,18 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app = FastAPI(title="Light Novel Audiobook Server", description="Converts Chinese light novels into English audiobooks.",
                   version="0.2.0", lifespan=lifespan)
     app.state.deps = d
+
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        """Decision D: with ``require_login`` on, /api refuses callers without a Tailscale login.
+        The PWA's static files and /internal (the worker, a machine) are not user requests."""
+        if request.url.path.startswith("/api") and d.identity.require_login                 and not d.identity.has_login(request.headers):
+            return JSONResponse(status_code=401, content={"detail": LOGIN_REQUIRED_MESSAGE})
+        return await call_next(request)
+
+    @app.exception_handler(LoginRequired)
+    async def login_required(request: Request, exc: LoginRequired):
+        return JSONResponse(status_code=401, content={"detail": LOGIN_REQUIRED_MESSAGE})
 
     @app.middleware("http")
     async def revalidate_app_files(request: Request, call_next):
@@ -109,7 +126,9 @@ def build_deps(settings: Settings) -> ServerDeps:
     profile = settings.active_model()
     translate_config = {"translate_stage": settings.translate_stage.model_dump(),
                         "model": profile.model_dump() if profile else None}
-    return ServerDeps(store=SqliteStore(settings.database_path(), SqliteTuning(settings.database.cache_mb, settings.database.mmap_mb)), files=DataDirStore(settings.data_dir()),
+    tuning = SqliteTuning(settings.database.cache_mb, settings.database.mmap_mb)
+    return ServerDeps(store=SqliteStore(settings.database_path(), tuning), files=DataDirStore(settings.data_dir()),
                       render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
+                      identity=TailscaleIdentity(require_login=settings.server.require_login),
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)
