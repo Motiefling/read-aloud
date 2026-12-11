@@ -13,8 +13,9 @@ import json
 import sys
 from pathlib import Path
 
-from ...adapters.persistence.sqlite.migrator import migrate
+from ...adapters.persistence.sqlite.migrator import MigrationFailed, migrate
 from ...base.clock import SystemClock, format_ts
+from ...base.config import load_settings
 
 PROTECTED = [Path("dev-data/audiobooks.db")]
 
@@ -34,17 +35,32 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="apply, report, then roll back")
     ap.add_argument("--target", type=int, help="stop after this migration number")
     ap.add_argument("--now", help="timestamp to record (default: current UTC time)")
-    ap.add_argument("--legacy-files", type=Path, help="data dir whose novels/ the import checks MP3s against (read only)")
+    ap.add_argument("--legacy-novels", type=Path,
+                    help="folder of <novel_id>/ dirs the import checks MP3s against, by listing only")
+    ap.add_argument("--config", type=Path, help="config file (default: READ_ALOUD_CONFIG or config.yaml)")
     ap.add_argument("--voice", default=None, help="voice of migrated renders (default: tts.voice from config)")
+    ap.add_argument("--keep-local-user", action="store_true",
+                    help="don't merge the 'local' user into the main listener (tests only)")
     ap.add_argument("--report", type=Path, help="write the JSON report here")
     args = ap.parse_args(argv)
 
     check_safe(args.db)
     if not args.db.exists():
         sys.exit(f"{args.db} does not exist")
-    options = {k: v for k, v in {"legacy_files": args.legacy_files, "voice": args.voice}.items() if v}
-    report = migrate(args.db, now=args.now or format_ts(SystemClock().now()), dry_run=args.dry_run,
-                     target=args.target, options=options)
+    tts = load_settings(args.config).tts
+    options = {"voice": args.voice or tts.voice, "speed": tts.speed, "tts_engine": tts.engine}
+    if args.legacy_novels:
+        options["legacy_novels"] = args.legacy_novels
+    if args.keep_local_user:
+        options["merge_into_owner"] = [""]
+    try:
+        report = migrate(args.db, now=args.now or format_ts(SystemClock().now()), dry_run=args.dry_run,
+                         target=args.target, options=options)
+    except MigrationFailed as e:
+        if args.report:
+            args.report.write_text(json.dumps(e.report, indent=2, default=str, ensure_ascii=False), encoding="utf-8")
+        print(f"migration failed and was rolled back: {e}", file=sys.stderr)
+        return 1
     text = json.dumps(report, indent=2, default=str, ensure_ascii=False)
     if args.report:
         args.report.write_text(text, encoding="utf-8")

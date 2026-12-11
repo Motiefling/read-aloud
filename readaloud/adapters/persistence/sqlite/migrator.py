@@ -21,6 +21,15 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _NAME = re.compile(r"^(\d{4})_(\w+)\.(sql|py)$")
 
 
+class MigrationFailed(RuntimeError):
+    """A migration or its invariant checks failed; everything was rolled back. ``report``
+    holds what the migrations recorded before failing (invariant results included)."""
+
+    def __init__(self, message: str, report: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.report = report
+
+
 @dataclass
 class MigrationContext:
     con: sqlite3.Connection
@@ -93,6 +102,10 @@ def migrate(db_path: Path | str, *, now: str, dry_run: bool = False, target: int
                 raise RuntimeError(f"foreign key check failed after migrating: {[tuple(p) for p in legacy[:10]]}")
             ctx.report["applied"] = [f"{m.version:04d}_{m.name}" for m in todo]
             ctx.report["schema_version"] = sorted(applied_versions(con))
+        except Exception as e:
+            con.execute("ROLLBACK")
+            ctx.report["failed"] = str(e)
+            raise MigrationFailed(str(e), ctx.report) from e
         except BaseException:
             con.execute("ROLLBACK")
             raise

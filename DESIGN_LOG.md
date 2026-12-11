@@ -8,15 +8,18 @@ renumbered.
 ## Current state
 
 - **Architecture:** restructure into ports and adapters in progress. Phase 0 (safety net)
-  is on `restructure/phase-0`; phase 1 is proposed, not started
-  ([D1](#d1-2026-12-10-restructure-into-ports-and-adapters)).
+  is on `restructure/phase-0`; phase 1 steps 1-8 are being built on `restructure/phase-1`
+  ([D1](#d1-2026-12-10-restructure-into-ports-and-adapters),
+  [D2](#d2-2026-12-10-phase-1-approved-decisions-and-schema-changes),
+  [D3](#d3-2026-12-10-importing-the-old-data)). New code lives in `readaloud/`; `app/` is
+  unchanged and still what runs in production.
 - **API behavior today** is pinned by golden snapshots in `tests/characterization/`
   (58 tests, every route).
 
 ## Open items
 
-- **D1:** phase 1 proposal awaiting Port's answers to its open questions
-  ([docs/restructure/PHASE1_PROPOSAL.md](docs/restructure/PHASE1_PROPOSAL.md#11-open-questions)).
+- **D1:** resolved: Port approved the phase 1 proposal (answers in D2).
+- **D3:** the import has only run on copies. Running it for real is part of cutover (step 14).
 
 ## Timeline
 
@@ -75,3 +78,93 @@ order of implementation, and 10 open questions with recommendations.
 
 **Problems found:** the production database's real schema has a `term_dictionaries` table
 and a `novels.dictionary_id` column that `app/database.py` no longer creates (both empty).
+
+### D2 (2026-12-10): phase 1 approved: decisions and schema changes
+
+**Port's answers to the proposal's open questions** (now marked resolved in
+[PHASE1_PROPOSAL.md](docs/restructure/PHASE1_PROPOSAL.md#11-open-questions-all-resolved)):
+
+1. New code goes in a fresh `readaloud/` package beside `app/`.
+2. Same SQLite file; old tables renamed `legacy_*`, not deleted.
+3. The 1333.html pair is the same novel (Alan re-added it after the first copy broke; the
+   title was translated differently). All three duplicate pairs merge by one rule: more
+   audio_ready wins, listened marks combined, latest progress wins, the loser's audio fills
+   chapters the winner lacks.
+4. Replacement rules are shared, recording `created_by`; per-user rules stay possible later.
+5. Section JSON for migrated chapters is written lazily; the legacy reader serves the old
+   `.zh.txt`/`.en.txt` files until then.
+6. In phase 1 the worker writes audio straight to the shared drive; the server records the key.
+7. Migrated translations are stored unaligned (`alignment: none`).
+8. Migrated renders get a `legacy-af_bella` voice preset.
+9. Playback speed: both the per-user default and the per-entry speed; the entry wins.
+10. Translate sampling: repetition penalty 1.15 plus the CJK token block, keeping Alan's
+    numbered chunks and retries (config only for now: `translate_stage` and
+    `translation_models` in `config.yaml.example`).
+11. (Asked during the build.) Phase 0 bug 12 (user data for chapters and novels that don't
+    exist) is **fixed, not reproduced**: the new schema's foreign keys can't hold it, and
+    keeping it would mean columns whose only job is to preserve a bug.
+
+**Changes to the proposal made while building** (each marked in the proposal):
+
+- **Migration `0000_legacy_rename` runs before `0001_initial`.** The new schema reuses three
+  old table names (`notes`, `user_settings`, `jobs`). Consequence: the old app must never
+  start on a migrated database (its `init_db` would recreate empty old tables).
+- **Soft delete** (`works.removed_at`, `sections.removed_at`). The old API's delete routes
+  keep listened marks and notes (bug 3) and rules (bug 4); with foreign keys those can only
+  stay if the section or work row stays. Soft delete keeps them anchored without dangling
+  references, and is the better behavior for a shared library anyway.
+- **`sections.number`**: the source's chapter number, unique among live sections. The old
+  routes address chapters by number; `ordinal` stays the gap-free reading order.
+- **`stage_records.output_key`**: where a stage's output lives. For migrated chapters it is
+  the old text file (`legacy/novels/<id>/chapter_NNNN.zh.txt`), so the legacy reader can find
+  it without guessing (merged sections may live in the other copy's folder).
+- **`jobs.render_key` defaults to `''`**, not NULL: SQLite treats NULLs as distinct, so
+  `UNIQUE (section_id, stage, render_key)` would not hold for non-render jobs.
+- **Transitional `compat_*` tables**, used only by the compatibility layer and dropped at
+  cutover: `compat_work_state` (stored `total_chapters`/`processed_chapters`, which the old
+  API exposes with their drift, and `queue_status` active/scraping), `compat_jobs` (the
+  whole-novel jobs `/api/jobs` lists and the old worker updates) and `compat_settings`
+  (which user's entry carries the old shared tags).
+- **Old-vocabulary status is derived** (`readaloud/core/legacy/status.py`): chapter status
+  from jobs, stage records and renders; novel status from the queue and audio. A queued
+  novel is never `completed` (the fix the handoff asked for, bug 5).
+- **`translated` chapters get a render job**, not a speech_prep job: the old worker does
+  speech prep and TTS together.
+
+### D3 (2026-12-10): importing the old data
+
+**What was built.** `readaloud/adapters/persistence/sqlite/legacy_import/` (read, plan,
+write, checks), run as migration `0002_import_legacy` by
+`python -m readaloud.apps.cli.migrate`. It plans every new row from the old data first
+(pure, no writes), inserts them, then runs 11 invariant checks inside the same transaction
+and rolls back if any fails. The strongest check rebuilds the old tables from the new ones
+(`legacy_view.export_rows`) and compares them column by column with the old rows.
+
+**Results on the real data** (two fresh copies of the production backup; full report in
+[docs/restructure/migration_dry_run.md](docs/restructure/migration_dry_run.md)):
+
+| | Before | After |
+|---|---:|---:|
+| Novels → works | 125 | 122 (3 merged) |
+| Chapter rows → sections | 135,701 | 129,619 |
+| Listened marks | 14,708 | 14,681 |
+| Playback rows → progress | 118 | 116 |
+| Audio_ready chapters → renders | 55,667 | 55,467 |
+
+- **Where the differences go:** 3,203 chapter rows belong to 3 novels that no longer exist
+  (dropped, counted); 2,879 chapters of the merged copies map onto their winners' sections;
+  2 listened marks point at missing chapters (dropped, listed); 25 listened marks and 2
+  progress rows existed in both copies of a merged pair (combined; latest progress wins);
+  200 of the losers' MP3s duplicate audio the winners already have (left on disk, unused).
+- **Merges:** 1978 and 2462 map chapter for chapter by URL. 1333's copies share no chapter
+  URLs, so chapters map by number; the loser fills one chapter the winner was missing
+  (its counters go 299→300, 237→238). Two paused queue entries of losers are dropped.
+- **All 11 invariants pass.** All 55,467 renders point at an MP3 that exists (checked by
+  listing `N:\Read-Aloud\novels - Dev Copy`, read only).
+- **Novel status now derived:** 42 novels read differently, all queued or paused ones that
+  were stored as `completed` (41) or `failed` (1); they now read `pending`.
+- **Deterministic:** two runs on fresh copies gave identical reports and identical
+  databases (per-table SHA-256 over every row, `python -m readaloud.apps.cli.db_digest`).
+- **Not found in the proposal's survey:** the 3,203 orphan chapter rows; "first chapter
+  number isn't 1" is 7 novels among live ones (the proposal's 9 included deleted novels).
+

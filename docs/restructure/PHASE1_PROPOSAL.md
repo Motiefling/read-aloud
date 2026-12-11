@@ -1,6 +1,8 @@
 # Phase 1 proposal: the new core
 
-**Status:** proposal for Port's review. Nothing here is built yet.
+**Status:** approved by Port (all 11 open questions resolved, see section 11). Steps 1-8
+are being built on `restructure/phase-1`; changes made while building are marked
+"*Changed in phase 1:*" below and logged in `DESIGN_LOG.md` (D2, D3).
 **Written:** 2026-12-10, on `restructure/phase-0`.
 **Based on:** the settled decisions in the phase 0 handoff, the current code, the real
 data in `dev-data/audiobooks.db` (a copy of the production backup, read-only queries),
@@ -438,6 +440,17 @@ CREATE TABLE jobs (
 CREATE INDEX idx_jobs_lease ON jobs(pool, state, lease_expires_at);
 ```
 
+*Changed in phase 1 (built as `0001_initial.sql`; DESIGN_LOG D2):* `works.removed_at` and
+`sections.removed_at` (soft delete, so the old API's delete routes keep listened marks,
+notes and rules anchored, as they did before); `sections.number` (the source's chapter
+number, which the old routes address chapters by; unique among live sections); 
+`stage_records.output_key` (where the output lives, e.g. a legacy text file); nullable
+`renders.audio_key` (legacy rows marked audio_ready without a file); `jobs.render_key`
+defaults to `''` (SQLite treats NULLs as distinct, so the UNIQUE would not hold); and three
+transitional tables only the compatibility layer uses, dropped at cutover:
+`compat_work_state` (stored chapter counters and `queue_status` active/scraping),
+`compat_jobs` (the whole-novel jobs `/api/jobs` lists) and `compat_settings`.
+
 Notes per table:
 
 - **works / work_sources:** a work is the content; `work_sources` is how we recognize it
@@ -475,6 +488,12 @@ Numbered migrations in `adapters/persistence/sqlite/migrations/` (`0001_initial.
    rollback and for the compatibility layer's tests until cutover is signed off);
 3. checks invariants after copying (every listened mark points at a section, every
    audio_ready chapter has a render, counts per work match) and aborts on any mismatch.
+
+*Changed in phase 1:* a migration `0000_legacy_rename` runs first and renames the old tables
+to `legacy_*`, because the new schema reuses three old names (`notes`, `user_settings`,
+`jobs`). The import (`0002_import_legacy`) then reads from `legacy_*`. The old app must
+never start on a migrated database. Results on the real data:
+[migration_dry_run.md](migration_dry_run.md).
 
 Today's `init_db()` (ALTER TABLE if a column is missing, path rewrites) becomes
 migrations 0000-era history: the import migration requires a DB that already has every
@@ -514,7 +533,7 @@ column `init_db` adds.
 | Old chapter status | Count | New stage records | Jobs created |
 |---|---:|---|---|
 | `scraped` | 79,749 | acquire done, normalize done (from `.zh.txt`) | translate `pending` only if the work is in `queue_order`, else none |
-| `translated` | 1 | + translate done (`legacy`) | speech_prep `pending` |
+| `translated` | 1 | + translate done (`legacy`) | render `pending` (*changed in phase 1:* the old worker does speech prep and TTS in one go, so phase 1 has one render job; split at step 13 if needed) |
 | `audio_ready` | 55,667 | + translate done, speech_prep done, validate `skipped (legacy)`; render with `alignment='none'` | none |
 | `error` | 284 (30 novels) | acquire + normalize done; translate `failed`, `detail.legacy_error` | translate `failed` (attempts 1), retryable from the UI |
 
@@ -538,7 +557,7 @@ Notes keep their author (Alan's login).
 |---|---:|---|
 | Same source URL added twice | 3 URLs → 6 novels (all funs.me) | Merge into one work each (section 6.6) |
 | …same title, same chapters (1978.html, 2462.html) | 2 pairs | Keep the copy with more audio_ready as the work; the other's listened marks are unioned in; latest progress wins; the other's audio stays as a second render source for sections the winner lacks |
-| …different titles and chapter counts (1333.html: 299 vs 100 chapters) | 1 pair | **Don't auto-merge.** Likely a re-scrape after a rename, but needs a look. Open question 3 |
+| …different titles and chapter counts (1333.html: 299 vs 100 chapters) | 1 pair | **Merged too** (resolved, question 3: same novel, re-added after the first copy broke). Chapters map by number (the copies share no chapter URLs) |
 | Chapter URLs shared between novels | 4,726 | All belong to the duplicate pairs above |
 | Novel with 0 chapters | 1 (69shuba.tw, a site that can't be scraped) | work with `acquire_state = failed`, no sections |
 | Gaps in chapter numbers | 206 missing numbers in 15 novels | ordinal renumbers 1..n; label keeps the original |
@@ -546,6 +565,7 @@ Notes keep their author (Alan's login).
 | `total_chapters` ≠ chapter rows | 3 novels | dropped column; counts computed |
 | `processed_chapters` ≠ audio_ready rows | 6 novels | same |
 | Listened marks pointing at a missing chapter | 2 | dropped, listed in the migration report |
+| Chapter rows whose novel row no longer exists (*found in phase 1*) | 3,203 in 3 deleted novels | dropped, counted in the migration report |
 | audio_ready chapters with no stored rule hash | 2,601 (post) / 2,602 (pre) | `input_hash = 'legacy:none'`; shown as "rendered before rules were tracked", not stale |
 | Paused novels with unprocessed chapters | 41 of 41 paused | `queue_order.paused = 1`; their pending translate jobs exist but aren't leased |
 | `completed` novels still queued | 2 (+ 41 paused) | status is derived now, so this can't recur (characterization bug 5) |
@@ -713,45 +733,60 @@ dependencies; step 14 is the only cutover.
 
 ---
 
-## 11. Open questions
+## 11. Open questions (all resolved)
 
 1. **Package name and location.** New code in a fresh `readaloud/` package beside `app/`,
    or grow `app/` in place? *Recommended: `readaloud/`*, so moved and unmoved code are easy
    to tell apart and the old tree can be deleted in one go at the end.
+   **Resolved:** a fresh `readaloud/` package beside `app/`.
 2. **One database file or two?** Import into new tables in the same SQLite file (old ones
    renamed `legacy_*`), or a fresh file? *Recommended: same file*, one writer, one backup,
    and the compatibility layer can be tested against both shapes during the move.
+   **Resolved:** same file; old tables renamed `legacy_*`, not deleted.
 3. **The 1333.html pair** ("Strongest Cultivation Student in the Metropolis", 299 chapters,
    and "Record of Cultivation Professor's Life", 100 chapters, same URL). Merge, or keep as
    two works? *Recommended: keep as two works* and flag for Alan to check; merge the other
    two pairs automatically.
+   **Resolved:** the same novel (Alan re-added it after the first copy broke; the title was translated differently). All three pairs merge by one rule: the copy with more audio_ready chapters becomes the work, listened marks are combined, the latest progress wins, and the other copy's audio fills chapters the winner lacks. Every merge is listed in the migration report.
 4. **Replacement rules: shared or per user?** They change shared content (a translate rule
    changes the translation everyone hears), so per-user rules would mean per-user
    translations. *Recommended: shared, with `created_by` recorded*; revisit if real
    accounts arrive.
+   **Resolved:** shared, recording `created_by`. Keep the design open to per-user rules later (not built).
 5. **When to write section JSON for the ~135,000 migrated chapters.** All at migration (a
    big write to the shared drive), or lazily when a stage next touches a section?
    *Recommended: lazily*, with the legacy reader serving `.zh.txt`/`.en.txt` until then.
+   **Resolved:** lazily; the legacy reader serves `.zh.txt`/`.en.txt` until then.
 6. **Who writes audio files in phase 1?** The worker writes MP3s straight to the shared
    drive (as today), or uploads them to the server, which writes them? *Recommended: worker
    writes to the shared drive for phase 1* (it's the same machine as the GPU and the files
    are big); the `RenderResult` carries the key, and the server only records it. An upload
    adapter can replace this later without touching the core.
+   **Resolved:** in phase 1 the worker writes audio straight to the shared drive; the server records the key.
 7. **Migrated translations without block alignment.** Today's `.en.txt` files don't map
    paragraph-for-paragraph to the source (merges and splits). Store them as one unaligned
    translation per section (read-along shows the section, not the block), or re-translate
    to get block ids? *Recommended: store unaligned*, mark `alignment: none`, and re-translate
    only when a work is re-queued or a user asks.
+   **Resolved:** stored unaligned (`alignment: none`).
 8. **Which voice preset do migrated renders get?** One preset built from the current
    `tts.voice` in config (`af_bella`, speed 1.0), or "unknown legacy voice"? *Recommended:
    a `legacy-af_bella` preset*, since every existing MP3 was rendered with whatever voice was
    configured at the time and the config history isn't recorded.
+   **Resolved:** a `legacy-af_bella` preset (built from `tts.voice` at migration time).
 9. **Playback speed: per user setting or per library entry?** Today it's both
    (`user_settings.playback_speed` and `playback_state.playback_speed`). *Recommended: keep
    both*, entry overrides user default, as today.
+   **Resolved:** keep both; the entry's speed overrides the user's default.
 10. **Sampling for the translate stage.** Production's 1.15 repetition penalty, or Alan's
     1.05? *Recommended: 1.15 with the token block* (section 9.1). Alan's translator leaked
     in 20 of 30 samples vs 7 for production, though chunking and penalty were changed
     together; a run of Alan's chunking at 1.15 would settle which one did it. Worth asking
     Alan why he lowered it: if 1.15 was hurting text that legitimately repeats, the blind
     review should show it.
+    **Resolved:** repetition penalty 1.15 plus the CJK token block, keeping Alan's numbered chunks and retries (config only in phase 1; the translate stage itself is step 11).
+11. *(Added in phase 1.)* **Phase 0 bug 12** (user data stored for chapters and novels that
+    don't exist): the new schema's foreign keys can't hold it.
+    **Resolved (Port):** fixed, not reproduced. Listened marks, playback and the
+    localStorage migration ignore a missing chapter or novel (same 200 response); a note
+    on a missing chapter and a rule for a missing novel return 404.
