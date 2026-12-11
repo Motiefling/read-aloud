@@ -1,0 +1,151 @@
+"""/internal/v1: the versioned worker API (contracts/v1). Not used by any worker yet; the
+current worker still talks to the old /internal routes until step 11.
+
+    POST /internal/v1/leases      LeaseRequest  -> LeaseBatch  (long-polls up to wait_s when idle)
+    POST /internal/v1/heartbeat   Heartbeat     -> Ack
+    POST /internal/v1/results     TranslateResult | RenderResult | StageFailure -> Ack
+
+A message whose ``contract`` this server doesn't speak gets HTTP 409 with the supported
+versions. No auth: tailnet only (CLAUDE.md invariant).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from ....base.ids import content_hash, legacy_hash
+from ....base.models import VoicePreset
+from ....base.vocab import JobState, Pool, Stage
+from ....contracts import UnsupportedContract, check_version
+from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, RenderResult, StageFailure,
+                              TranslateResult, parse_stage_result)
+from ....core.queue import LeaseProblem, QueueService
+from ....core.queue.inputs import render_input, translate_input
+from ....core.queue.results import record_render, record_translation
+from ..deps import ServerDeps
+from .compat.common import deps
+
+router = APIRouter()
+
+
+async def _payload(request: Request) -> dict | JSONResponse:
+    data = json.loads(await request.body() or b"{}")
+    try:
+        check_version(data)
+    except UnsupportedContract as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "supported": list(e.supported)})
+    return data
+
+
+def _queue(d: ServerDeps, s) -> QueueService:
+    return QueueService(s.queue, d.clock, lease_seconds=d.lease_seconds, max_attempts=d.max_attempts)
+
+
+def _doc(s, d: ServerDeps, section, work):
+    zh = s.works.stage_record(section.id, Stage.NORMALIZE)
+    en = s.works.stage_record(section.id, Stage.TRANSLATE)
+    return d.files.load_doc(work.id, section.id, section.ordinal, source_key=zh.output_key if zh else None,
+                            translation_key=en.output_key if en and en.state.value == "done" else None,
+                            source_lang=work.source_lang, target_lang=work.target_lang)
+
+
+def _preset(s, render_key: str) -> VoicePreset | None:
+    row = s.con.execute("SELECT body FROM voice_presets WHERE hash = ?", (render_key,)).fetchone()
+    return VoicePreset.from_dict(json.loads(row[0])) if row else None
+
+
+def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
+    out: list[Lease] = []
+    with d.store.session() as s:
+        q = _queue(d, s)
+        for g in q.lease(Pool(req.pool), req.worker_id, req.limit):
+            section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
+            doc = _doc(s, d, section, work)
+            job = s.queue.job(g.job_id)
+            if doc is None:                                   # no text to work from: permanent failure
+                q.fail(g.lease_id, "permanent", "no source text for this section")
+                continue
+            if job.stage is Stage.TRANSLATE:
+                rules = s.rules.rules_for(Stage.TRANSLATE, work.id)
+                inp = translate_input(doc, rules, target_lang=work.target_lang)
+                config = d.translate_config
+            else:
+                preset = _preset(s, job.render_key)
+                if preset is None:
+                    q.fail(g.lease_id, "permanent", f"unknown voice preset {job.render_key}")
+                    continue
+                inp = render_input(doc, s.rules.rules_for(Stage.SPEECH_PREP, work.id), preset, job.render_key)
+                config = {"preset": preset.to_dict()}
+            out.append(Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id,
+                             section_id=section.id, expires_at=g.expires_at.replace(" ", "T") + "Z",
+                             input=inp, config=config, config_hash=content_hash(config)))
+    return out
+
+
+@router.post("/leases")
+async def lease(request: Request):
+    data = await _payload(request)
+    if isinstance(data, JSONResponse):
+        return data
+    d = deps(request)
+    req = LeaseRequest.model_validate(data)
+    wait = min(req.wait_s, d.long_poll_max_seconds)
+    loop = asyncio.get_running_loop()
+    leases = await loop.run_in_executor(None, _lease_once, d, req)
+    waited = 0.0
+    while not leases and waited < wait:
+        await asyncio.sleep(0.5)
+        waited += 0.5
+        leases = await loop.run_in_executor(None, _lease_once, d, req)
+    return LeaseBatch(leases=leases, next_poll_s=0 if leases else 5).model_dump(mode="json")
+
+
+@router.post("/heartbeat")
+async def heartbeat(request: Request):
+    data = await _payload(request)
+    if isinstance(data, JSONResponse):
+        return data
+    hb = Heartbeat.model_validate(data)
+    d = deps(request)
+    with d.store.session() as s:
+        ok = _queue(d, s).heartbeat(hb.lease_ids)
+    missing = sorted(set(hb.lease_ids) - set(ok))
+    return Ack(accepted=not missing, reason=f"not extended: {', '.join(missing)}" if missing else None).model_dump(mode="json")
+
+
+@router.post("/results")
+async def results(request: Request):
+    data = await _payload(request)
+    if isinstance(data, JSONResponse):
+        return data
+    msg = parse_stage_result(data)
+    d = deps(request)
+    now = d.now()
+    try:
+        with d.store.session() as s:
+            q = _queue(d, s)
+            if isinstance(msg, StageFailure):
+                _, state = q.fail(msg.lease_id, msg.kind, msg.message)
+                return Ack(accepted=True, reason=f"job {state.value}").model_dump(mode="json")
+            job = q.complete(msg.lease_id)
+            section = s.works.section(job.section_id)
+            work = s.works.get_work(section.work_id)
+            if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
+                doc = _doc(s, d, section, work)
+                record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                preset = d.render_preset()
+                s.works.ensure_preset(preset, now)
+                rec = s.works.stage_record(section.id, Stage.TRANSLATE)
+                s.queue.enqueue(section.id, Stage.RENDER, now, render_key=preset.hash, input_hash=rec.output_hash,
+                                config_hash=content_hash(preset.to_dict()))
+            elif isinstance(msg, RenderResult) and job.stage is Stage.RENDER:
+                record_render(s.works, job, msg, now)
+            else:
+                raise LeaseProblem(f"a {type(msg).__name__} doesn't answer a {job.stage.value} lease")
+    except LeaseProblem as e:
+        return Ack(accepted=False, reason=e.reason).model_dump(mode="json")
+    return Ack(accepted=True).model_dump(mode="json")

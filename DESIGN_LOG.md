@@ -224,3 +224,44 @@ one-scan-per-table and pinning join orders: the 6,500-chapter list takes 286 ms 
 `/api/me` 92 ms (old 22 ms). Fine for one household; if it matters, the repository can keep a
 derived status per section, updated on every write (open question for Port).
 
+### D5 (2026-12-11): the queue core and /internal/v1
+
+**What was built.** `readaloud/core/queue/`: pure rules (`rules.py`), a `QueueService`
+that applies them through a `JobStore` port (`core/ports/queue.py`), lease inputs
+(`inputs.py`) and result recording (`results.py`). The SQLite adapter implements the port on
+the `jobs` and `queue_order` tables. `/internal/v1` (`apps/server/routes/internal_v1.py`)
+serves `contracts/v1`: `POST leases` (long-polls up to 30 s when idle), `heartbeat`,
+`results`; an unknown contract version gets 409 with the supported list. No worker uses it
+yet; the current worker stays on the old `/internal` until step 11.
+
+**Rules as built** (proposal section 8):
+
+- Priority at lease time, so a reorder or pause applies to the very next lease:
+  `priority_hint` (higher first), then queue position, then section ordinal, then stage,
+  then oldest job. Paused works get no new leases; their leased jobs still finish.
+- **Upload boost:** an uploaded work's first section gets `priority_hint = 1` and jumps the
+  queue; its later sections don't start translating until section 1 has audio.
+- **Leases:** translate and render 10 min, acquire 5 min (config `queue.lease_seconds`),
+  extended by heartbeats. Expired leases are returned on every lease call (no sweeper): back
+  to pending with one more attempt, failed after 3. A result for an expired or re-leased
+  lease is refused (`Ack accepted=false`, reason `lease expired` / `superseded`).
+- **Failures:** `permanent` fails at once; `retryable` and `oom` count as an attempt.
+- Lease inputs: translate leases carry the source blocks with the translate-stage rules
+  applied (`pre_rules_applied`); for migrated chapters the blocks are built from the old
+  `.zh.txt` on the fly (decision 5: section JSON is written the first time a stage stores
+  output). Render leases carry sentences (speech-prep rules applied) and the voice preset.
+- A translate result becomes the section JSON's aligned translation layer and a translate
+  stage record, and queues a render job; a render result becomes a render row
+  (`alignment = full` when timings were sent).
+
+**Verified** with a fake clock on two backends, an in-memory store and SQLite (same
+scenarios, `tests/unit/core/test_queue_service.py`): order, expiry and the 3-attempt limit,
+heartbeats, late results, reorder, pause, the upload boost, failures, separate pools. End to
+end through the app on the migrated fixture (`tests/compat/test_internal_v1.py`): translate
+lease → result → render lease → result, a late result after expiry, an OOM report, the 409,
+and an idle long-poll.
+
+**Deferred:** proposal rule 4 ("render jobs before translate jobs of later sections") is
+met for now by the two pools running side by side; if the translate pool races ahead in
+practice, a per-work lead limit can be added to `rules.eligible`.
+

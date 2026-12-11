@@ -3,7 +3,7 @@ any of it. Built by ``compat_app.build_deps`` from config; tests pass their own.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
 from ...adapters.identity.tailscale import TailscaleIdentity
@@ -25,6 +25,10 @@ class ServerDeps:
     identity: TailscaleIdentity = TailscaleIdentity()
     clock: Clock = SystemClock()
     legacy_source_lang: str = "zh"                    # the old API only adds Chinese web novels
+    lease_seconds: dict[str, int] = field(default_factory=lambda: {"acquire": 300, "translate": 600, "render": 600})
+    max_attempts: int = 3
+    long_poll_max_seconds: int = 30
+    translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
 
     def now(self) -> str:
         return format_ts(self.clock.now())

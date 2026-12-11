@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from ....base.models import SectionDoc
 from . import codec
+from .legacy import legacy_doc
 
 LEGACY = "legacy/"
 
@@ -77,6 +78,19 @@ class DataDirStore:
     def read_doc(self, work_id: str, section_id: str) -> SectionDoc | None:
         text = self.read_text(self.doc_key(work_id, section_id))
         return codec.from_dict(json.loads(text)) if text is not None else None
+
+    def load_doc(self, work_id: str, section_id: str, ordinal: int, *, source_key: str | None,
+                 translation_key: str | None, source_lang: str, target_lang: str) -> SectionDoc | None:
+        """The section document if one was written, else one built from the old app's text
+        files (decision 5: written lazily, the next time a stage stores output)."""
+        doc = self.read_doc(work_id, section_id)
+        if doc is not None:
+            return doc
+        zh = self.read_text(source_key) if source_key else None
+        if zh is None:
+            return None
+        en = self.read_text(translation_key) if translation_key else None
+        return legacy_doc(work_id, section_id, ordinal, zh, en, source_lang=source_lang, target_lang=target_lang)
 
     def write_doc(self, doc: SectionDoc) -> str:
         self.write_bytes(self.doc_key(doc.work_id, doc.section_id), codec.dumps(doc).encode("utf-8"))

@@ -8,7 +8,8 @@ import sqlite3
 
 from ....base.ids import stable_id
 from ....base.models import Job, QueueEntry
-from ....base.vocab import STAGE_POOL, JobState, Pool, Stage
+from ....base.vocab import STAGE_POOL, JobState, Pool, Stage, WorkKind
+from ....core.ports.queue import Candidate
 
 
 def _entry(r: sqlite3.Row) -> QueueEntry:
@@ -134,3 +135,46 @@ class SqliteQueueRepository:
         """Server restart: every leased job goes back to pending."""
         return self.con.execute("UPDATE jobs SET state = 'pending', lease_id = NULL, leased_by = NULL, "
                                 "lease_expires_at = NULL, updated_at = ? WHERE state = 'leased'", (now,)).rowcount
+
+    # ---------------- JobStore (the queue service's port) ----------------
+    def lease_candidates(self, pool: Pool) -> list[Candidate]:
+        """Pending jobs of a pool whose work is in the queue, with what the rules need."""
+        out = []
+        for r in self.con.execute(
+                "SELECT j.id, j.section_id, s.work_id, j.stage, j.attempts, j.created_at, j.priority_hint, "
+                "q.position, q.paused, w.kind, s.ordinal, "
+                "EXISTS (SELECT 1 FROM sections f JOIN renders r ON r.section_id = f.id "
+                "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
+                "FROM jobs j JOIN sections s ON s.id = j.section_id JOIN works w ON w.id = s.work_id "
+                "JOIN queue_order q ON q.work_id = s.work_id "
+                "WHERE j.pool = ? AND j.state = 'pending' AND s.removed_at IS NULL AND w.removed_at IS NULL",
+                (Pool(pool).value,)):
+            out.append(Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"],
+                                 stage=Stage(r["stage"]), attempts=r["attempts"], created_at=r["created_at"],
+                                 priority_hint=r["priority_hint"], position=r["position"], paused=bool(r["paused"]),
+                                 work_kind=WorkKind(r["kind"]), ordinal=r["ordinal"],
+                                 first_section_done=bool(r["first_done"])))
+        return out
+
+    def expired_leases(self, now: str) -> list[Job]:
+        return [job_from_row(r) for r in self.con.execute(
+            "SELECT * FROM jobs WHERE state = 'leased' AND lease_expires_at <= ?", (now,))]
+
+    def mark_leased(self, job_id: str, lease_id: str, worker_id: str, expires_at: str, now: str) -> None:
+        self.con.execute("UPDATE jobs SET state = 'leased', lease_id = ?, leased_by = ?, lease_expires_at = ?, "
+                         "updated_at = ? WHERE id = ? AND state = 'pending'", (lease_id, worker_id, expires_at, now, job_id))
+
+    def extend_lease(self, lease_id: str, expires_at: str, now: str) -> None:
+        self.con.execute("UPDATE jobs SET lease_expires_at = ?, updated_at = ? WHERE lease_id = ? AND state = 'leased'",
+                         (expires_at, now, lease_id))
+
+    def job_by_lease(self, lease_id: str) -> Job | None:
+        r = self.con.execute("SELECT * FROM jobs WHERE lease_id = ?", (lease_id,)).fetchone()
+        return job_from_row(r) if r else None
+
+    def set_state(self, job_id: str, state: JobState, attempts: int, now: str, *, error: str | None = None) -> None:
+        keep_lease = JobState(state) is JobState.LEASED
+        self.con.execute(
+            "UPDATE jobs SET state = ?, attempts = ?, last_error = COALESCE(?, last_error), updated_at = ?"
+            + ("" if keep_lease else ", lease_expires_at = NULL, leased_by = NULL") + " WHERE id = ?",
+            (JobState(state).value, attempts, error, now, job_id))

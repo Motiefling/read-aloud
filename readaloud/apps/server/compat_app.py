@@ -25,6 +25,7 @@ from ...base.config import Settings
 from ...base.config.loader import PROJECT_ROOT
 from ...base.models import VoicePreset
 from .deps import ServerDeps
+from .routes import internal_v1
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(queue.router, prefix="/api/queue", tags=["queue"])
     app.include_router(me.router, prefix="/api/me", tags=["me"])
     app.include_router(notes.router, prefix="/api", tags=["notes"])
+    app.include_router(internal_v1.router, prefix="/internal/v1", tags=["internal v1"])
     app.include_router(internal.router, prefix="/internal", tags=["internal"])
     app.include_router(websocket_router, tags=["websocket"])
 
@@ -103,5 +105,10 @@ def build_deps(settings: Settings) -> ServerDeps:
         t = old_settings.tts
         return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
 
+    profile = settings.active_model()
+    translate_config = {"translate_stage": settings.translate_stage.model_dump(),
+                        "model": profile.model_dump() if profile else None}
     return ServerDeps(store=SqliteStore(settings.database_path()), files=DataDirStore(settings.data_dir()),
-                      render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates)
+                      render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
+                      lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
+                      long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)
