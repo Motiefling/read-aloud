@@ -49,7 +49,8 @@ OVERRIDES = Path(__file__).parent / "snapshots"
 # Keep '' and 'local' as their own users: the API can't act as '' and calls without a header
 # are 'local', so keeping them reproduces what the old app showed. (Decision 7's merge of both
 # into the main listener is what production gets; tests/unit/persistence covers it.)
-IMPORT_OPTIONS = {"voice": "af_bella", "speed": 1.0, "tts_engine": "kokoro", "merge_into_owner": []}
+IMPORT_OPTIONS = {"voice": "af_bella", "speed": 1.0, "tts_engine": "kokoro", "merge_into_owner": [],
+                  "skip_orphan_recovery": True}   # round trips re-import rows tests deleted on purpose
 
 
 def assert_compat_snapshot(name: str, doc: dict) -> None:
@@ -202,7 +203,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixture
 
     _old_schema_db(e.db_path)
     fixture_data.seed(e.db_path, e.data_dir)
-    migrate(e.db_path, now="2026-12-10 22:00:00", options=IMPORT_OPTIONS)
+    migrate(e.db_path, now="2026-12-10 22:00:00",   # the first import lists the files, as the real one will
+            options={**IMPORT_OPTIONS, "skip_orphan_recovery": False, "orphan_source_dir": str(e.data_dir / "novels")})
 
     def wake():
         e.queue_wakeups += 1

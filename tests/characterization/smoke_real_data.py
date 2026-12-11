@@ -4,7 +4,7 @@ Not a pytest test and not snapshotted (real data changes). Run:
 
     python -m tests.characterization.smoke_real_data [--out report.md]
 
-Copies dev-data/ to a temp dir, points the app at the copy, starts it with
+Copies dev-data/ (without work/) to a temp dir, optionally with another database (``--db``), points the app at the copy, starts it with
 TestClient, calls every GET route for each local novel as three identities, and
 reports errors plus data that looks inconsistent. `/internal/work/next` is skipped
 because it writes (it leases work), and the voice preview because it needs Kokoro.
@@ -38,9 +38,11 @@ def _main_listener(db: Path) -> str:
     return row[0] if row else "nobody@example.com"
 
 
-def _prepare() -> Path:
+def _prepare(db: Path | None = None) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="smoke-dev-"))
-    shutil.copytree(DEV, tmp / "data")
+    shutil.copytree(DEV, tmp / "data", ignore=shutil.ignore_patterns("work"))
+    if db is not None:   # e.g. a copy repaired by scripts/recover_orphan_chapters.py
+        shutil.copy(db, tmp / "data" / "audiobooks.db")
     cfg = tmp / "config.yaml"
     cfg.write_text(
         "server:\n"
@@ -56,10 +58,11 @@ def _prepare() -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--db", type=Path, help="use this database (copied) instead of dev-data/audiobooks.db")
     args = ap.parse_args()
     if "app.config" in sys.modules:
         raise SystemExit("app was imported before the temp config was set")
-    tmp = _prepare()
+    tmp = _prepare(args.db)
 
     from fastapi.testclient import TestClient
 

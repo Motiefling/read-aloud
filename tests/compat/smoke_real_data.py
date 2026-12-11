@@ -97,7 +97,7 @@ def main() -> None:
     app.queue_signal.notify_queue_changed = lambda: None
     t0 = time.perf_counter()
     migrate(new_db, now=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
-            options={"voice": old_settings.tts.voice, "speed": old_settings.tts.speed, "tts_engine": "kokoro"})
+            options={"legacy_novels": str(data / "novels"), "voice": old_settings.tts.voice, "speed": old_settings.tts.speed, "tts_engine": "kokoro"})
     migrate_s = time.perf_counter() - t0
 
     db_conf = DatabaseSettings()

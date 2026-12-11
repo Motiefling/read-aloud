@@ -9,7 +9,7 @@ from pathlib import Path
 from readaloud.adapters.persistence.sqlite.connection import split_statements
 from readaloud.adapters.persistence.sqlite.legacy_view import OLD_SCHEMA
 
-OPTIONS = {"voice": "af_bella", "speed": 1.0, "tts_engine": "kokoro"}
+OPTIONS = {"voice": "af_bella", "speed": 1.0, "tts_engine": "kokoro", "skip_orphan_recovery": True}
 
 
 def old_db(path: Path) -> sqlite3.Connection:

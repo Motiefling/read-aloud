@@ -23,6 +23,10 @@ renumbered.
 - **D4:** resolved (decision A, [D6](#d6-2026-12-10-decisions-for-phase-2a-a-f)): status
   stays computed, now in SQL. List 75 ms, queue 106 ms (old 41 / 55), PERF_LOG P8.
 
+- **D7:** recovered chapters have no title and no source URL, so the old "check for updates"
+  can't run on a novel whose last chapter was recovered. Fine until the new acquire stage
+  (which can list the TOC) replaces it?
+
 ## Timeline
 
 ### D1 (2026-12-10): restructure into ports and adapters
@@ -293,3 +297,56 @@ for phase 2a (steps 9–13 on `restructure/phase-2a`). Built as noted under each
   narration. Triggers: a manual toggle (API endpoint plus a command on Port's PC) and an
   automatic one when other programs' VRAM passes a threshold, resuming after it stays below
   for a set time. Narration on CPU while paused is a setting, off by default.
+
+### D7 (2026-12-10): bug 17, chapters lost after a restart, and their recovery
+
+**Question.** "Strongest Abandoned Young Master" (e03116b8) has rows for chapters 1–1,143,
+but `.zh.txt` files for 1–2,392. Alan says the rows vanished when he restarted the home
+server while the novel was being processed. Why, and can the new design lose rows that way?
+
+**Cause (bug 17), from the old code and the dev DB's job history.**
+1. A restart runs `_mark_stale_jobs_interrupted`: the running "processing" job becomes
+   `interrupted`, but the novel goes from `active` back to `queued`, so the worker carries on.
+2. The worker's next lease (`GET /internal/work/next`) finds no *running* job and creates a
+   new one. The novel now has a stale interrupted job next to a live one.
+3. The PWA shows the interrupted job with **Resume** and **Dismiss**. Dismiss calls
+   `DELETE /api/jobs/{id}` with no confirmation, the same route as Cancel. That removes the
+   novel from the queue and runs `DELETE FROM chapters WHERE status NOT IN ('audio_ready',
+   'translated')` (phase 0 bug 1).
+
+The job history fits: eight "Superseded by retry" jobs on Dec 6 (each a restart then a
+Resume), then at 23:45:08 a Resume and at 23:45:12 a "Cancelled by user" on the second
+interrupted job: two clicks four seconds apart. On Dec 7, chapters 944–1,143 were scraped
+again as new rows ("Scraped 200 chapters"); 1,144–2,392 stayed lost. Two other novels lost
+one chapter each through the same delete (ba2fd56a ch. 5, after "Removed from queue";
+e71cf45b ch. 487).
+
+**Reproduced** in `tests/characterization/test_restart_dismiss.py`: restart → worker lease
+→ Dismiss on the old app deletes the fixture novel's 13 scraped and 4 error chapters.
+
+**Why the new design can't.** The same steps on the new app keep all 45 chapters
+(`tests/compat/test_restart_dismiss.py`): cancel/dismiss only cancel jobs (fix (a));
+startup only releases leases; a chapter delete is a soft delete.
+`tests/unit/persistence/test_no_destructive_sql.py` pins that section rows are hard-deleted
+in exactly one place, `remove_work` (the explicit "delete novel" route), and that
+`remove_work` / `remove_section` are called only from the two delete routes.
+
+**Recovery in the migration** (`0004_recover_orphan_sources`, `legacy_import/recover.py`).
+For every live work, a non-empty `chapter_NNNN.zh.txt` whose number has no section becomes
+a section with acquire + normalize done (old status `scraped`), no title, no source URL,
+and a pending translate job if the work is queued; the work's ordinals are renumbered by
+chapter number. A user deleting a chapter in the old app also deleted its text files, so
+a file without a row was never deliberately deleted. Folders of merged-away copies and
+deleted novels are counted, not recovered. The migration refuses to run without the novels
+folder unless told to skip, so it can't be recorded as done without having looked.
+On a fresh dev copy, listing `novels - Dev Copy` (read only): **1,251 chapters recovered**,
+1,249 of them e03116b8's 1,144–2,392, plus ba2fd56a ch. 5 and e71cf45b ch. 487; 7 empty
+files skipped; e03116b8 now lists 2,384 chapters (935 narrated, 1,449 scraped).
+
+**Repair script for the current app** (`scripts/recover_orphan_chapters.py`, stdlib
+only): dry run by default, `--apply` to insert `scraped` rows, refuses without an existing
+backup copy. On a fresh dev copy it found the same 1,251, a second run found 0, and the old
+app's real-data smoke test ran on the repaired copy with no errors. Instructions for Alan:
+`docs/restructure/recovery_instructions.md`, including "avoid Dismiss/Cancel until cutover".
+Open item D7: recovered chapters have no source URL, so "check for updates" fails on that
+novel in the old app ("scrape more chapters" still works).

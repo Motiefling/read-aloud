@@ -36,7 +36,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--target", type=int, help="stop after this migration number")
     ap.add_argument("--now", help="timestamp to record (default: current UTC time)")
     ap.add_argument("--legacy-novels", type=Path,
-                    help="folder of <novel_id>/ dirs the import checks MP3s against, by listing only")
+                    help="folder of <novel_id>/ dirs: the import checks MP3s against it and 0004 recovers "
+                         "chapter files without rows from it (listing only; nothing is written there)")
+    ap.add_argument("--skip-orphan-recovery", action="store_true",
+                    help="apply 0004 without recovering chapter files (it is then never run again)")
     ap.add_argument("--config", type=Path, help="config file (default: READ_ALOUD_CONFIG or config.yaml)")
     ap.add_argument("--voice", default=None, help="voice of migrated renders (default: tts.voice from config)")
     ap.add_argument("--keep-local-user", action="store_true",
@@ -51,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     options = {"voice": args.voice or tts.voice, "speed": tts.speed, "tts_engine": tts.engine}
     if args.legacy_novels:
         options["legacy_novels"] = args.legacy_novels
+    if args.skip_orphan_recovery:
+        options["skip_orphan_recovery"] = True
     if args.keep_local_user:
         options["merge_into_owner"] = [""]
     try:
