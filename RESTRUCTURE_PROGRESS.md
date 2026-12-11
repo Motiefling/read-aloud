@@ -6,11 +6,11 @@ GPU: CALVIN holds ~15-20 GB at start (2026-12-10 22:00); GPU steps wait until it
 
 ## Phase 2a status
 
-Done: (none yet)
+Done:
+- Decision A (4c8a94d): queue 563 -> 106 ms, 6,500-chapter list 290 -> 75 ms (old app 55 / 41). PERF_LOG, D6.
+- Decision D (c08c398): /api refuses calls without a Tailscale login unless server.require_login is false.
 
 Next:
-1. Decision A (status speed)
-2. Decision D (no login refused in prod config)
 3. Chapter recovery (cause, new-design test, migration recovery, repair script)
 4. Step 9 acquire pool; step 10 site adapters
 5. Step 12 validate
@@ -19,6 +19,7 @@ Next:
 8. Report
 
 Notes / minor decisions:
+- D: only /api is refused without a login; the PWA's static files and /internal (the worker is a machine, may not carry a user header) are exempt.
 
 ---
 
