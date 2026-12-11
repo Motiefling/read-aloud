@@ -1,3 +1,27 @@
+# Restructure phase 2a (steps 9-13 + decisions A-F + chapter recovery): progress
+
+Branch: `restructure/phase-2a` (from `restructure/phase-1`). Nothing pushed, nothing merged.
+Wake-ups: session cron job `5d68b0a1` (hourly at :17) re-prompts from the "Next" list; delete when done.
+GPU: CALVIN holds ~15-20 GB at start (2026-12-10 22:00); GPU steps wait until it is closed.
+
+## Phase 2a status
+
+Done: (none yet)
+
+Next:
+1. Decision A (status speed)
+2. Decision D (no login refused in prod config)
+3. Chapter recovery (cause, new-design test, migration recovery, repair script)
+4. Step 9 acquire pool; step 10 site adapters
+5. Step 12 validate
+6. Worker code for step 11 + vLLM lifecycle (E) + gaming mode logic (F) [code + fake-clock tests, no GPU]
+7. GPU (only when CALVIN closed): step 11 regress, step 13 render, gaming-mode real test, dress rehearsal
+8. Report
+
+Notes / minor decisions:
+
+---
+
 # Restructure phase 1 (steps 1-8): progress
 
 Branch: `restructure/phase-1` (from `restructure/phase-0`). Nothing pushed, nothing merged.
