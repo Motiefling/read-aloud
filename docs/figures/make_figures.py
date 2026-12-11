@@ -306,7 +306,41 @@ def fig_new_path() -> None:
     _save(fig, "new_path_vs_baseline.png")
 
 
+# --------------- phase 2a: dress rehearsal ---------------
+
+def fig_dress_rehearsal() -> None:
+    d = _load(RESULTS / "phase2a" / "dress_rehearsal.json")
+    if d is None:
+        print("skip fig_dress_rehearsal: no phase2a/dress_rehearsal.json (python -m bench.rehearsal.dress)")
+        return
+    pts = [(e["t"], e["status"]) for e in d["timeline"] if e.get("status")]
+    t = [p[0] for p in pts]
+    translated = [sum(c.get("translated", 0) + c.get("audio_ready", 0) for c in st.values()) for _, st in pts]
+    audio = [sum(c.get("audio_ready", 0) for c in st.values()) for _, st in pts]
+    acquired = [sum(sum(c.values()) for c in st.values()) for _, st in pts]
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    for ys, color in ((acquired, REF), (translated, SERIES[0]), (audio, SERIES[1])):
+        ax.step(t, ys, where="post", color=color, linewidth=2)
+    ax.text(16, 20.7, "acquired (stored)", fontsize=8.5, color=TEXT)
+    ax.text(106, 18.8, "translated + validated", fontsize=8.5, color=TEXT)
+    ax.text(t[-1] + 4, audio[-1] - 0.3, "audio ready", va="center", fontsize=8.5, color=TEXT)
+    from matplotlib.ticker import MaxNLocator
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    vllm = next((e["t"] for e in d["timeline"] if e.get("status") and
+                 sum(c.get("translated", 0) for c in e["status"].values())), None)
+    ax.axvline(67, color=GRID, linewidth=1.2, zorder=1)
+    ax.text(69, 2, "vLLM ready (64.6 s start)", fontsize=8, color=TEXT_2)
+    ax.text(d["first_audio_s"] + 3, 0.6, f"first audio {d['first_audio_s']:.0f} s", fontsize=8, color=TEXT_2)
+    ax.set_xlim(0, t[-1] + 90)
+    ax.set_ylim(0, 22)
+    ax.set_xlabel("seconds since the worker started")
+    ax.set_ylabel("chapters (of 20)")
+    ax.set_title(f"Dress rehearsal: 20 chapters end to end in {d['done_s']:.0f} s; rendering is the slow stage",
+                 loc="left", color=TEXT)
+    _save(fig, "dress_rehearsal.png")
+
+
 if __name__ == "__main__":
     for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency,
-               fig_status_speed, fig_new_path):
+               fig_status_speed, fig_new_path, fig_dress_rehearsal):
         fn()

@@ -387,3 +387,37 @@ plain torch, not one of Port's apps). Threshold 6,000 MB, resume after 45 s belo
 Kokoro's memory (not measured as ours on load) both count as "others". Both are well below the
 threshold's GB scale, but a threshold close to a game's real use could pause late or early.
 The run also exposed two validate false positives, fixed before the rehearsal (DESIGN_LOG D8).
+
+### 2026-12-11: end-to-end dress rehearsal of the new pipeline (phase 2a)
+
+`python -m bench.rehearsal.dress`: the new server (with the acquire pool) and the new worker on a
+fresh copy of the dev data, localhost only, GPU otherwise idle. 20 untranslated chapters:
+- 15 of e03116b8 (chapters 1144–1158), whose rows the old app lost (bug 17; DESIGN_LOG D7),
+  re-attached by migration 0004;
+- 5 new chapters of 766e02c8 (6–10), fetched live from funs.me by the acquire pool.
+
+![Dress rehearsal timeline](docs/figures/dress_rehearsal.png)
+*Grey: chapters stored; blue: translated and through the validate gate; orange: audio ready.
+Look at how evenly the orange steps climb: one chapter at a time.*
+
+| Stage | Time |
+|---|---|
+| Acquire 5 chapters (6 requests, 1.5 s apart) | done at 14 s |
+| vLLM start | 64.6 s |
+| Translate + validate all 20 | done at 104 s (37 s after vLLM was ready) |
+| First audio | 121 s |
+| All 20 with audio | **394 s** (rendering 11–17 s per chapter, one at a time) |
+
+- One section bounced once at the validate gate (a near-duplicate sentence across two
+  paragraphs) and passed on its retry; nothing ended in "error".
+- **The old PWA, served by the new server**, was opened in headless Chromium: it lists both
+  novels, and chapter 6 of 766e02c8 (new) loads as `audio/mpeg` (5.1 MB, 588 s) and plays
+  (2.5 s in the test window).
+- The page also logged "Unexpected token 'function'" from `pwa/sortable.min.js` (the
+  drag-to-reorder library). That file is unchanged from `main` and fails `node --check` on its
+  own, so the error predates phase 2a; queue drag-to-reorder may already be broken in production.
+- Everything stopped afterwards; VRAM back to 2.4 GB.
+
+**What it says:** with batched translation, rendering is the bottleneck: 20 chapters translate
+in about 40 s but take about 4.5 minutes to narrate, one at a time. That's P3 (batch Kokoro,
+or run two render pools).
