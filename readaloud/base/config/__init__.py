@@ -15,7 +15,7 @@ from .server import DatabaseSettings, ServerSettings
 from .translation import ModelProfile, Sampling, TokenBlock, TranslateStageSettings, TranslationSettings
 from .tts import TTSSettings
 from .validation import ValidationSettings
-from .worker import CelerySettings, InternalApiSettings
+from .worker import CelerySettings, GamingSettings, InternalApiSettings, VllmSettings, WorkerSettings
 
 
 class Settings(BaseModel):
@@ -30,6 +30,7 @@ class Settings(BaseModel):
     internal_api: InternalApiSettings = InternalApiSettings()
     queue: QueueSettings = QueueSettings()
     validation: ValidationSettings = ValidationSettings()
+    worker: WorkerSettings = WorkerSettings()
 
     def data_dir(self) -> Path:
         return resolve_path(self.server.data_dir)
@@ -50,4 +51,5 @@ __all__ = [
     "ServerSettings", "DatabaseSettings", "ScraperSettings", "SiteProfile", "TranslationSettings",
     "TranslateStageSettings", "ModelProfile", "Sampling", "TokenBlock", "TTSSettings",
     "InternalApiSettings", "CelerySettings", "QueueSettings", "ValidationSettings",
+    "WorkerSettings", "VllmSettings", "GamingSettings",
 ]

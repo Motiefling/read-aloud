@@ -73,14 +73,19 @@ def load_run(name: str) -> dict:
     d = REGRESS_DIR / name
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     raw = json.loads((d / "raw.json").read_text(encoding="utf-8"))
-    chapters = _from_translator(raw) if meta["kind"] == "translator" else _from_chunks(raw)
+    chapters = _from_translator(raw) if meta["kind"] in ("translator", "pipeline") else _from_chunks(raw)
     return {"name": name, "meta": meta, "chapters": chapters}
+
+
+_PIPELINE_ROLES = {"batch": "batch", "batch_resplit": "batch", "context_retry": "paragraph_retry"}
 
 
 def _role(call: dict, numbered_chapter: bool) -> str:
     """batch = numbered chunk; paragraph_retry = an unnumbered call in a chapter that is
     otherwise numbered (waterlock's single-paragraph retry); chunk = anything else
     (production's single pass passes no ``kind``, its chunks pass kind="chunk")."""
+    if call.get("role") in _PIPELINE_ROLES:      # the new translate stage labels its calls
+        return _PIPELINE_ROLES[call["role"]]
     if _NUMBERED.match(call["message"]):
         return "batch"
     if numbered_chapter:

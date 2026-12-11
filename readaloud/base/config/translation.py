@@ -22,7 +22,8 @@ class TranslationSettings(BaseModel):
 
 class Sampling(BaseModel):
     temperature: float = 0.3
-    top_p: float = 1.0
+    top_p: float = 0.9
+    top_k: int | None = 20
     repetition_penalty: float = 1.15   # decision 10: 1.15, not 1.05
     max_new_tokens: int = 4096
 

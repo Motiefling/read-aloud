@@ -90,6 +90,8 @@ translation_models:
     chunk_chars: 800
     sampling:
       temperature: 0.3
+      top_p: 0.9
+      top_k: 20
       repetition_penalty: 1.15
       max_new_tokens: 4096
     token_block:

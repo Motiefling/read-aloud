@@ -6,6 +6,8 @@ Two kinds:
   chunking, prompts, retries and sampling), via ``translator_run.py``. ``source``
   is ``"current"`` (this checkout's ``app/``) or a git commit, checked out into a
   temporary worktree and run unchanged.
+* ``pipeline``: the new translate stage (``readaloud.core.stages.translate``) on the vLLM
+  adapter, via ``pipeline_run.py``.
 * ``chunks``: send production's chapter chunks (``bench/chapters/prepared.json``)
   straight to an engine with one of the run-2 benchmark configs. No retries.
 """
@@ -24,6 +26,12 @@ CONFIGS: dict[str, dict] = {
         "describe": "Alan's translator fix (origin/waterlock 97769de), HF Transformers bf16: "
                     "numbered 800-char chunks, missing/short paragraphs re-translated alone, "
                     "repetition penalty 1.05, no n-gram ban.",
+    },
+    "new_path": {
+        "kind": "pipeline",
+        "describe": "The new translate stage (phase 2a): vLLM AWQ, penalty 1.15, CJK token block, "
+                    "Alan's numbered 800-char chunks, misnumbered batches re-sent smaller, failing "
+                    "blocks re-sent with neighbours at 0.3 then 0.9; each seed's 10 chapters at once.",
     },
     "vllm_awq_pen_block": {
         "kind": "chunks", "run2_config": "vllm_awq_pen_block",

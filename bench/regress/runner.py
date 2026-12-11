@@ -118,6 +118,14 @@ def run(config_id: str, seeds: list[int], name: str | None = None) -> Path:
     t0 = time.perf_counter()
     if cfg["kind"] == "translator":
         meta["outcome"] = _run_translator(cfg, out_dir, seeds, name)
+    elif cfg["kind"] == "pipeline":
+        from bench.regress.pipeline_run import run as run_pipeline
+        try:
+            res = run_pipeline(CHAPTERS, out_dir / "raw.json", seeds, name, out_dir / "vllm.log")
+            meta["outcome"] = {"attempts": 1, "status": "ok", "load_s": res.get("load_s"),
+                               "seed_wall_s": res["seed_wall_s"], "engine_version": res.get("engine_version")}
+        except Exception as e:
+            meta["outcome"] = {"attempts": 1, "status": f"failed: {e!r}"[:300]}
     else:
         meta["outcome"] = _run_chunks(cfg, out_dir, seeds, name)
     meta["wall_s"] = round(time.perf_counter() - t0, 1)
