@@ -1,0 +1,113 @@
+"""What every site adapter shares: config selectors (from the site's profile), the fetcher,
+and the ``Source`` methods built on each site's parse hooks.
+
+A site module subclasses ``SiteSource`` and fills in only what is particular to it:
+``chapter_pattern`` (which URLs are chapters), ``next_link`` (how "next chapter" looks),
+``title_fallback`` / ``clean_content`` if the selectors aren't enough, and ``toc_urls`` /
+``first_chapter_url`` for its book pages. No ``if domain == ...`` anywhere.
+"""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import urljoin, urlparse
+
+from bs4 import BeautifulSoup
+
+from ...base.config import ScraperSettings, SiteProfile
+from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError
+from .fetch import BrowserFetcher, HttpFetcher
+
+
+class SiteSource:
+    id = ""                      # the site's domain, also its config key
+    declared = SourceCapabilities()
+    chapter_pattern = re.compile(r"$^")
+
+    def __init__(self, profile: SiteProfile, scraper: ScraperSettings, fetcher=None) -> None:
+        self.profile, self.scraper = profile, scraper
+        self.capabilities = SourceCapabilities(needs_browser=profile.use_browser or self.declared.needs_browser,
+                                               has_toc=self.declared.has_toc,
+                                               paginated_chapters=self.declared.paginated_chapters,
+                                               has_cover=self.declared.has_cover)
+        self.fetcher = fetcher or (BrowserFetcher(scraper.user_agent, profile.browser_wait_time)
+                                   if self.capabilities.needs_browser else HttpFetcher(scraper.user_agent, profile.encoding))
+
+    # ---------------- identity ----------------
+    def matches(self, url: str) -> bool:
+        host = urlparse(url).netloc.lower().removeprefix("www.")
+        return host == self.id or host in self.profile.aliases
+
+    def is_chapter_url(self, url: str) -> bool:
+        return bool(self.chapter_pattern.search(url))
+
+    # ---------------- parsing (pure; tested on recorded pages) ----------------
+    def soup(self, html: str) -> BeautifulSoup:
+        return BeautifulSoup(html, "lxml")
+
+    def parse_chapter(self, html: str, url: str) -> ChapterPage:
+        soup = self.soup(html)
+        title = self.parse_title(soup)
+        next_url = self.parse_next(soup, url)
+        return ChapterPage(url=url, title=title, text=self.parse_content(soup, url), next_url=next_url)
+
+    def parse_title(self, soup: BeautifulSoup) -> str:
+        if self.profile.title_selector:
+            el = soup.select_one(self.profile.title_selector)
+            if el:
+                return el.get_text(strip=True)
+        return self.title_fallback(soup) or "Untitled"
+
+    def title_fallback(self, soup: BeautifulSoup) -> str | None:
+        return None
+
+    def parse_content(self, soup: BeautifulSoup, url: str) -> str:
+        if not self.profile.content_selector:
+            raise SourceError(f"no content_selector configured for {self.id}")
+        el = soup.select_one(self.profile.content_selector)
+        if el is None:
+            raise SourceError(f"content element {self.profile.content_selector!r} not found at {url}")
+        self.clean_content(el)
+        return el.get_text(separator="\n", strip=True)
+
+    def clean_content(self, element) -> None:
+        pass
+
+    def parse_next(self, soup: BeautifulSoup, url: str) -> str | None:
+        if self.profile.next_page_selector:
+            el = soup.select_one(self.profile.next_page_selector)
+            return urljoin(url, el["href"]) if el is not None and el.get("href") else None
+        return self.next_link(soup, url)
+
+    def next_link(self, soup: BeautifulSoup, url: str) -> str | None:
+        return None
+
+    @staticmethod
+    def link_with_text(soup: BeautifulSoup, text: str):
+        for a in soup.find_all("a", href=True):
+            if text in a.get_text():
+                return a
+        return None
+
+    def toc_urls(self, soup: BeautifulSoup, url: str) -> list[str]:
+        return []
+
+    # ---------------- Source ----------------
+    async def first_chapter_url(self, url: str) -> str:
+        if self.is_chapter_url(url):
+            return url
+        if not self.capabilities.has_toc:
+            raise SourceError(f"{self.id}: {url} isn't a chapter URL and the site has no table of contents")
+        urls = self.toc_urls(self.soup(await self.fetcher.get(url)), url)
+        if not urls:
+            raise SourceError(f"no chapters found on {url}")
+        return urls[0]
+
+    async def fetch_chapter(self, url: str) -> ChapterPage:
+        return self.parse_chapter(await self.fetcher.get(url), url)
+
+    async def next_chapter_url(self, url: str) -> str | None:
+        return self.parse_next(self.soup(await self.fetcher.get(url)), url)
+
+    async def close(self) -> None:
+        await self.fetcher.close()

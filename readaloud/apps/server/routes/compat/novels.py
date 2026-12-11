@@ -30,13 +30,21 @@ def _job(job_id: str, novel_id: str, job_type: str, status: str, step: str, now:
 
 @router.post("", response_model=dict)
 async def request_novel(request: NovelRequest, http: Request):
-    """Add a novel by URL and start scraping it. A URL whose work already exists (same
-    canonical identity) reuses that work instead of creating a duplicate."""
+    """Add a novel by URL and start scraping it. Decision B: a URL whose work already exists
+    (same canonical identity) reuses that work. If the caller already has it, only chapters
+    past the last known one are fetched (never re-scraped); a second user just gets a library
+    entry, with no scraping and no GPU work."""
     d = deps(http)
     now = d.now()
     job_id = new_id()
+    uid = user_id(http)
     with d.store.session() as s:
         existing = s.works.find_by_source(source_of(request.url), canonical_url(request.url))
+        if existing is not None and d.acquire_source is not None and s.library.entry(uid, existing.id) is None                 and s.works.last_section(existing.id) is not None:
+            s.library.ensure_user(uid, now)
+            s.library.ensure_entry(uid, existing.id, now)
+            s.compat.add_job(_job(job_id, existing.id, "scrape", "completed", "Already in the library: added to yours", now))
+            return {"novel_id": existing.id, "job_id": job_id}
         novel_id = existing.id if existing else new_id()
         if existing is None:
             s.works.save_work(Work(id=novel_id, title=request.title or "Untitled Novel",
@@ -48,9 +56,16 @@ async def request_novel(request: NovelRequest, http: Request):
         set_activity(s, novel_id, "scraping", unpause=True, now=now)
         s.works.touch_work(novel_id, now)
         s.compat.add_job(_job(job_id, novel_id, "scrape", "queued", "Queued — scraping chapters", now))
+        if d.acquire_source is not None:
+            s.library.ensure_user(uid, now)
+            s.library.ensure_entry(uid, novel_id, now)
+            s.acquire.request(novel_id, remaining=request.max_chapters, start_url=request.start_chapter_url or request.url,
+                              requested_by=uid, now=now, compat_job_id=job_id)
     start_url = request.start_chapter_url or request.url
     log.info("Launching scrape task for novel %s (%s)", novel_id, start_url)
-    if d.scrape_and_store is not None:
+    if d.acquire_source is not None:
+        d.acquire_wake()
+    elif d.scrape_and_store is not None:
         fire_background(d.scrape_and_store(novel_id, job_id, start_url, request.max_chapters))
     return {"novel_id": novel_id, "job_id": job_id}
 
@@ -138,8 +153,13 @@ async def add_chapters(novel_id: str, request: AddChaptersRequest, http: Request
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)
         s.works.touch_work(novel_id, now)
+        if d.acquire_source is not None:     # continue past the last chapter (or from start_url)
+            s.acquire.request(novel_id, remaining=request.max_chapters, start_url=request.start_url,
+                              requested_by=user_id(http), now=now, compat_job_id=job_id)
     log.info("Launching additional chapter scrape for novel %s", novel_id)
-    if d.scrape_additional_chapters is not None:
+    if d.acquire_source is not None:
+        d.acquire_wake()
+    elif d.scrape_additional_chapters is not None:
         fire_background(d.scrape_additional_chapters(novel_id, job_id, request.max_chapters, request.start_url))
     return {"job_id": job_id}
 

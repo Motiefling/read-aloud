@@ -12,8 +12,13 @@ Translation checks, per source block:
 - ``repeated``: one sentence three or more times inside the block;
 - ``near_duplicate``: a long sentence shared with the neighbouring block (text a retry added twice).
 
-Speech checks (what goes to TTS): ``cjk``, ``tone_pinyin`` (any tone-marked word that isn't an
-English loanword), ``empty``. Nothing reaches TTS without passing these (CLAUDE.md invariant).
+Blocks with no Chinese characters (separators, "……") have nothing to translate and skip the
+translation checks; the speech checks still see them.
+
+Speech checks (what goes to TTS): ``cjk`` and ``tone_pinyin`` (any tone-marked word that isn't an
+English loanword). An empty speech block is allowed: a speech rule may remove boilerplate on
+purpose ("To be continued"); dropped content is caught by ``missing`` on the translation.
+Nothing reaches TTS without passing these (CLAUDE.md invariant).
 """
 
 from __future__ import annotations
@@ -117,6 +122,7 @@ def validate_translation(source: Sequence[tuple[str, str]], out: Mapping[str, st
                          cfg: ValidationConfig = ValidationConfig()) -> Report:
     """``source``: (block id, text) in reading order; ``out``: block id -> translation."""
     rep = Report()
+    source = [(bid, text) for bid, text in source if P.ideograph_count(text)]
     for bid, text in source:
         for check, detail in check_block(text, out.get(bid), cfg):
             rep.findings.append(Finding(bid, check, detail))
@@ -135,7 +141,6 @@ def validate_speech(blocks: Iterable[tuple[str, str]]) -> Report:
     rep = Report()
     for bid, text in blocks:
         if not text.strip():
-            rep.findings.append(Finding(bid, "empty"))
             continue
         n = P.cjk_count(text)
         if n:

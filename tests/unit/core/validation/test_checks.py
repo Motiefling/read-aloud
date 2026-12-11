@@ -68,7 +68,7 @@ def test_every_block_must_be_covered():
 
 def test_speech_gate():
     rep = validate_speech([("a", "Lín Fēng smiled."), ("b", "He ordered a café au lait."), ("c", "说"), ("d", " ")])
-    assert {(f.block_id, f.check) for f in rep.findings} == {("a", "tone_pinyin"), ("c", "cjk"), ("d", "empty")}
+    assert {(f.block_id, f.check) for f in rep.findings} == {("a", "tone_pinyin"), ("c", "cjk")}   # empty is allowed
 
 
 def test_speech_prep_strips_tone_marks_and_splits_sentences():
@@ -85,3 +85,18 @@ def test_long_sentences_are_split_for_kokoro():
     _, sentences = prepare([("b", long)], [], max_sentence_chars=200)
     assert len(sentences) > 1 and all(len(s.text) <= 200 for s in sentences)
     assert " ".join(s.text for s in sentences).replace("  ", " ") == long
+
+
+def test_separator_lines_and_boilerplate_rules_dont_fail_the_gate():
+    """Found in the gaming-mode rehearsal: 22 of 60 chapters bounced to 'error' because a
+    full-width separator ("－－－－－－") counted as CJK and a speech rule that deletes
+    "(To be continued.)" left an empty block."""
+    src = [("b1", "－－－－－－"), ("b2", SRC), ("b3", "(未完待續。)")]
+    out = {"b1": "－－－－－－", "b2": GOOD, "b3": "(To be continued.)"}
+    assert validate_translation(src, out).ok
+    speech, _ = prepare([(b, out[b]) for b, _ in src], [("(To be continued.)", "")])
+    assert speech[0] == ("b1", "------")
+    assert validate_speech(speech).ok
+    # Chinese characters are never silently dropped by speech prep: they still fail the gate
+    leaked, _ = prepare([("b", "He said 你好「」.")], [])
+    assert [f.check for f in validate_speech(leaked).findings] == ["cjk"]

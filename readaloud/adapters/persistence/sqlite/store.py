@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from .acquire_repo import SqliteAcquireRepository
 from .compat_store import CompatStore
 from .connection import SqliteTuning, connect
 from .library_repo import SqliteLibraryRepository
@@ -23,6 +24,7 @@ class Session:
         self.rules = SqliteRuleRepository(con)
         self.queue = SqliteQueueRepository(con)
         self.compat = CompatStore(con)
+        self.acquire = SqliteAcquireRepository(con)
 
 
 class SqliteStore:

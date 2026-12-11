@@ -1,0 +1,20 @@
+"""ttkan.co: selectors do all the work (title, content, next link); the chapters page lists
+every chapter."""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import urljoin
+
+from ....core.ports.source import SourceCapabilities
+from ..base import SiteSource
+
+
+class Ttkan(SiteSource):
+    id = "ttkan.co"
+    declared = SourceCapabilities(has_toc=True, has_cover=True)
+    chapter_pattern = re.compile(r"/novel/pagea/.+_\d+\.html")
+
+    def toc_urls(self, soup, url):
+        return [urljoin(url, a["href"]) for a in soup.find_all("a", href=True)
+                if re.search(r"/novel/pagea/.+_\d+\.html$", a["href"])]

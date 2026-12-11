@@ -4,7 +4,8 @@ Reads ``bench/results/regress/<run>/raw.json`` and the chapter sources in ``benc
 (both gitignored: novel text), so it skips when they aren't on this machine. Expectations come
 from the baseline report (perf_regress_baseline.md, PERF_LOG 2026-12-10):
 - Alan's translator (hf_waterlock), 207a117b_0699 seed 3456: one paragraph looping "Liiii...";
-- waterlock: 66 paragraph pairs with implausible lengths (content under the wrong number);
+- waterlock: 66 paragraph pairs with implausible lengths (content under the wrong number), 3 of
+  them a separator line with no Chinese;
 - waterlock: near-duplicate sentences where a retried paragraph's text appears twice.
 """
 
@@ -52,7 +53,9 @@ def test_the_looping_paragraph_is_caught(reports):
 
 def test_misnumbered_content_is_caught(reports):
     total = sum(r.by_check().get("length_band", 0) for r in reports.values())
-    assert total >= 66          # the baseline's 66 implausible pairs, same rule
+    # the baseline's 66 implausible pairs, minus 3 that are one no-Chinese separator line (one per
+    # seed): nothing to translate, so the checks skip it
+    assert total >= 63
 
 
 def test_retry_duplicates_are_caught(reports):

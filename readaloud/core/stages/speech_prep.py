@@ -1,5 +1,8 @@
 """Speech prep: translation blocks -> what Kokoro reads.
 
+0. full-width forms to plain characters (NFKC: "－－－" -> "---"), then CJK punctuation and
+   symbols dropped (Kokoro can't read them; they carry no words). Chinese characters are
+   never dropped here: they fail the validate gate instead;
 1. the speech-prep replacement rules (whole word, case-insensitive; ``core.rules``);
 2. tone marks stripped from pinyin-looking words ("Lín Fēng" -> "Lin Feng"), so a romanized
    name the model kept never reaches TTS with tone marks (English loanwords like "café" stay);
@@ -25,6 +28,14 @@ class Sentence:
     block_id: str
     index: int          # position in the section
     text: str
+
+
+_CJK_PUNCT = re.compile(r"[　-〿＀-￯]")
+
+
+def plain_forms(text: str) -> str:
+    t = "".join(unicodedata.normalize("NFKC", c) if "＀" <= c <= "￯" else c for c in text)
+    return _CJK_PUNCT.sub("", t)
 
 
 def strip_tone_marks(text: str) -> str:
@@ -66,7 +77,7 @@ def prepare(blocks: list[tuple[str, str]], rules: list[tuple[str, str]], *,
     speech: list[tuple[str, str]] = []
     sentences: list[Sentence] = []
     for bid, text in blocks:
-        t = strip_tone_marks(apply_post_replacements(text, rules)).strip()
+        t = strip_tone_marks(apply_post_replacements(plain_forms(text), rules)).strip()
         speech.append((bid, t))
         for s in P.SENTENCE_SPLIT.split(t):
             for piece in _split_long(s.strip(), max_sentence_chars):

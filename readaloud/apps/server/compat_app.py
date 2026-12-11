@@ -59,7 +59,8 @@ def run_startup(d: ServerDeps) -> dict[str, int]:
     return {"interrupted": interrupted, "reset": touched, "released": released}
 
 
-def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | None = None) -> FastAPI:
+def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | None = None,
+               run_acquire_pool: bool = True) -> FastAPI:
     from app.api.settings import router as settings_router      # no DB access; moves in its own step
     from app.api.websocket import router as websocket_router
 
@@ -67,7 +68,18 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     async def lifespan(app: FastAPI):
         if run_startup_hook:
             run_startup(d)
+        task = None
+        if d.acquire_source is not None and run_acquire_pool:   # step 9: chapters are fetched in this process
+            import asyncio
+            from .acquire_pool import AcquirePool
+            pool = AcquirePool(d, d.acquire_source, delay_s=d.acquire_delay_s)
+            d.acquire_wake = pool.wakeup.set
+            task = asyncio.create_task(pool.run_forever())
         yield
+        if task is not None:
+            pool.stopping = True
+            pool.wakeup.set()
+            task.cancel()
 
     app = FastAPI(title="Light Novel Audiobook Server", description="Converts Chinese light novels into English audiobooks.",
                   version="0.2.0", lifespan=lifespan)
@@ -126,6 +138,11 @@ def build_deps(settings: Settings) -> ServerDeps:
         t = old_settings.tts
         return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
 
+    def acquire_source(url: str):
+        from ...adapters.sources.registry import source_for
+        from .legacy_source import LegacyScraperSource
+        return source_for(url, settings.scraper, fallback=LegacyScraperSource)
+
     profile = settings.active_model()
     translate_config = {"translate_stage": settings.translate_stage.model_dump(),
                         "model": profile.model_dump() if profile else None}
@@ -134,5 +151,6 @@ def build_deps(settings: Settings) -> ServerDeps:
                       render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
                       identity=TailscaleIdentity(require_login=settings.server.require_login),
                       validation=ValidationConfig(**settings.validation.model_dump()),
+                      acquire_source=acquire_source, acquire_delay_s=settings.scraper.request_delay_seconds,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)

@@ -31,6 +31,9 @@ class ServerDeps:
     long_poll_max_seconds: int = 30
     translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
     validation: ValidationConfig = field(default_factory=ValidationConfig)
+    acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
+    acquire_delay_s: float = 1.5
+    acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
 
     def now(self) -> str:

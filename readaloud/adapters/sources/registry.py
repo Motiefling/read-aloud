@@ -1,0 +1,39 @@
+"""Which adapter serves a URL. Sites come from config (``scraper.sites``); a configured site
+without its own module goes to ``fallback`` (the server passes the old-scraper wrapper,
+``apps/server/legacy_source.py``), else it is unsupported."""
+
+from __future__ import annotations
+
+from urllib.parse import urlparse
+
+from ...base.config import ScraperSettings
+from .base import SiteSource
+from .sites.dxmwx import Dxmwx
+from .sites.funs_me import FunsMe
+from .sites.ixdzs8 import Ixdzs8
+from .sites.piaotia import Piaotia
+from .sites.ttkan import Ttkan
+
+SITES: dict[str, type[SiteSource]] = {c.id: c for c in (FunsMe, Dxmwx, Ttkan, Piaotia, Ixdzs8)}
+
+
+class UnsupportedSite(Exception):
+    pass
+
+
+def site_key(url: str, scraper: ScraperSettings) -> str:
+    host = urlparse(url).netloc.lower().removeprefix("www.")
+    for key, prof in scraper.sites.items():
+        if host == key or host in prof.aliases:
+            return key
+    raise UnsupportedSite(f"no site profile for {host}")
+
+
+def source_for(url: str, scraper: ScraperSettings, fetcher=None, fallback=None):
+    key = site_key(url, scraper)
+    cls = SITES.get(key)
+    if cls is None:
+        if fallback is None:
+            raise UnsupportedSite(f"{key} has a profile but no adapter")
+        return fallback(key, scraper.sites[key])
+    return cls(scraper.sites[key], scraper, fetcher=fetcher)
