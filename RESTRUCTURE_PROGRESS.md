@@ -22,13 +22,21 @@ Done:
   for 28,662 source chars (~2,200 chars/s; production ~41). vLLM load 65 s. Report:
   bench/results/regress/compare_new_path.md. NOT YET LOGGED in PERF_LOG (needs figure).
 
+- Steps 11+13 worker (a92c841): long-poll worker, Kokoro render + alignment, gaming control endpoints/CLI.
+  Step 13 GPU check: 151 sentences, 828 s audio in 15.7 s (53x real time), alignment monotone and
+  covering (bench/results/phase2a/render_check.json).
+- Gaming mode real test (GPU, ~00:16-00:23): paused 5.3 s after a 7 GB CUDA load, vLLM asleep +
+  Kokoro unloaded 43 s later (in-flight work finished), no progress while paused, resumed 48 s after
+  the load stopped (45 s hold), vLLM awake in 1.1 s, work continued. Timeline:
+  bench/results/phase2a/gaming_test_timeline.json. It exposed 2 validate false positives (fixed, 5e0c581).
+- Steps 9+10 (5e0c581, 27bea37): site adapters, acquire pool; 4 sites match the old scraper on recorded
+  pages; dxmwx 520 (site down) -> old scraper kept for it; live acquire of 766e02c8 ch 6-10 identical.
+
 Next:
-3. Worker app (http source, translate pool, engine manager, control endpoint); PERF_LOG entry + figure for the regress
-4. Step 13 render pool + alignment (Kokoro); GPU check
-5. Gaming mode (F): logic + fake-clock tests, then the real CUDA-load test
-6. Step 9 acquire pool; step 10 site adapters (live scraping <= 5 chapters, one novel)
-7. Dress rehearsal (20 chapters end to end, old PWA plays them)
-8. Relaunch CALVIN; report; delete cron
+1. Dress rehearsal: 15 recovered chapters of e03116b8 + 5 acquired live for 766e02c8 (bench/rehearsal/dress.py),
+   then the old PWA served by the new server lists and plays them (Playwright check)
+2. Logs: PERF_LOG (new-path regress + figure, render, gaming), DESIGN_LOG D8 (phase 2a build), README layout
+3. Relaunch CALVIN; report at top of this file + chat; delete cron 5d68b0a1
 
 Notes / minor decisions:
 - D: only /api is refused without a login; the PWA's static files and /internal (the worker is a
