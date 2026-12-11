@@ -74,3 +74,30 @@ tts:
 internal_api:
   base_url: http://localhost:8800
   request_timeout_seconds: 30.0
+
+# --- New core (readaloud/), read only by the restructured code ---
+# Everything model-specific lives in a profile; translate_stage names the active one.
+translation_models:
+  qwen2.5-7b-awq:
+    engine: vllm
+    model_id: Qwen/Qwen2.5-7B-Instruct-AWQ
+    quantization: awq
+    prompt_template: numbered_v1
+    chunk_chars: 800
+    sampling:
+      temperature: 0.3
+      repetition_penalty: 1.15
+      max_new_tokens: 4096
+    token_block:
+      cjk: true
+translate_stage:
+  model_profile: qwen2.5-7b-awq
+  numbered_chunks: true
+  min_words_per_cjk: 0.3
+  min_cjk_for_length_check: 40
+  retry_temperatures: [0.3, 0.9]
+queue:
+  lease_seconds: {acquire: 300, translate: 600, render: 600}
+  heartbeat_seconds: 30
+  max_attempts: 3
+  long_poll_max_seconds: 30
