@@ -4,16 +4,87 @@ Branch: `restructure/phase-1` (from `restructure/phase-0`). Nothing pushed, noth
 Handoff: build steps 1-8 of `docs/restructure/PHASE1_PROPOSAL.md` section 10, then stop.
 Wake-ups: session cron job (hourly at :13) re-prompts from the "Next" list; delete when done.
 
-## Next
-1. Step 1: `readaloud/base` (models, ids, clock, config split) + unit tests.
-2. Step 2: `readaloud/contracts/v1` + round-trip tests.
-3. Step 3: migration framework + `0001_initial.sql`.
-4. Step 4: import migration + dry-run report (`docs/restructure/migration_dry_run.md`).
-5. Step 5: SQLite repository adapter.
-6. Step 7: storage adapter (before step 6: the compat layer needs it).
-7. Step 6: compatibility layer, router by router, against the phase 0 snapshots.
-8. Step 8: queue core + `/internal/v1`.
-9. Report (top of this file and in chat), logs, README layout.
+## Report (steps 1-8 finished; stopped before step 9)
+
+**All eight steps are done and verified.** Nothing touched production: work ran on copies of
+`dev-data/`; `N:\Read-Aloud
+ovels - Dev Copy` was only listed (MP3 check) and read
+(nothing written). Nothing pushed, nothing merged; `main` untouched. The hourly wake-up was
+deleted at the end.
+
+| Step | Verified by | Result |
+|---|---|---|
+| 1 `readaloud/base` | unit tests; old vs new config read the same YAML identically | pass |
+| 2 `contracts/v1` | round-trip tests for every message, version rejection | pass |
+| 3 migrations + `0001_initial.sql` | dev-DB copy: schema_version rows, new tables empty, old tables intact as `legacy_*` | pass |
+| 4 import + dry-run report | 11 automated invariants on the real data, run twice on fresh copies | 11/11, runs identical |
+| 5 SQLite repository | 12 unit tests on a migrated fixture + read-only smoke on migrated real data | pass |
+| 6 compatibility layer | the 58 phase 0 tests run unchanged against the new app | 41 identical, 17 differ on purpose |
+| 7 storage adapter | every section of the 3 dev novels read through it | 10,264 files byte-identical |
+| 8 queue + `/internal/v1` | fake-clock scenarios on an in-memory store and SQLite; end-to-end through the app | pass |
+
+Tests: `tests/unit` + `tests/compat` + `tests/characterization`: 224 pass. The old app's own
+tests: 48 pass, 1 fails as before phase 0 (`test_tts.py::test_generates_and_converts`).
+
+**Migration dry run** ([docs/restructure/migration_dry_run.md](docs/restructure/migration_dry_run.md)):
+
+| | Before | After |
+|---|---:|---:|
+| Novels → works | 125 | 122 |
+| Chapter rows → sections | 135,701 | 129,619 |
+| Listened marks | 14,708 | 14,681 |
+| Playback rows → progress | 118 | 116 |
+| audio_ready chapters → renders | 55,667 | 55,467 |
+
+- **Merges (all three pairs, decision 3):** 1978.html and 2462.html map chapter for chapter by
+  URL. 1333.html's copies share no chapter URLs, so they map by number, and the loser fills
+  one chapter the winner lacked (counters 299→300, 237→238). Two paused queue entries of the
+  losers are dropped; 25 listened marks and 2 progress rows existed in both copies (combined;
+  latest progress wins); 200 loser MP3s duplicate the winners' audio (left on disk, unused).
+- **Orphans:** 3,203 chapter rows of 3 novels that no longer exist (not in the proposal's
+  survey); 2 listened marks pointing at missing chapters. Both dropped and listed.
+- **Invariants:** 11/11 pass, including "every section, read back in the old shape, equals its
+  chapter row in all 13 columns" and "all 55,467 renders point at an MP3 that exists".
+- **Two runs on fresh copies:** identical reports and identical databases (per-table SHA-256).
+- **Novel status is derived now:** 42 novels read `pending` instead of the stored `completed`
+  (41, all queued or paused) or `failed` (1, queued).
+
+**Compatibility layer:** all eight routers (novels, chapters, jobs, queue, me, notes,
+replacements, internal) pass; 41 of 58 snapshots match phase 0 byte for byte. The 17 that
+differ do so only in the fields of one fix, listed in `tests/compat/README.md`; they live in
+`tests/compat/snapshots/`, and the phase 0 goldens are untouched:
+- **(a) cancel / remove-from-queue keep chapters:** `test_cancel_job`, `test_remove_from_queue`
+  (the 17 scraped and error chapters stay).
+- **(b) a queued novel is never `completed`:** `test_startup_rewrites_state` plus 8 others
+  where a re-queued or paused novel now reads `pending`.
+- **(c) partial reorder keeps positions unique:** `test_reorder_queue`.
+- **Bug 12 (your decision):** `test_listened`, `test_migrate_local_state`, `test_save_playback`,
+  `test_create_notes`, `test_create_rules`.
+- On real data (old app on the backup vs new app on its migrated copy, 54 read calls): 46
+  identical; the other 8 differ only by derived status, merged copies and orphans.
+
+**Changes from the proposal** (all marked in it, DESIGN_LOG D2-D5): a `0000_legacy_rename`
+migration (three table names collide); soft delete for works and sections; `sections.number`;
+`stage_records.output_key`; `jobs.render_key` defaults to `''`; transitional `compat_*`
+tables for old-API-only state; a translated chapter waits on a render job (not speech_prep);
+re-adding an existing URL reuses the work instead of duplicating it; proposal rule 4 ("render
+before later translations") is left to the two pools running side by side for now.
+
+**Open questions for Port:**
+1. **Speed of derived status (P8 / D4).** The 6,500-chapter list takes 290 ms (old 40 ms) and
+   `/api/queue` 563 ms (old 62 ms; polled every 10 s while the queue view is open). Keep
+   deriving, or store a derived status per section, updated on every write?
+2. **Re-adding a URL that already exists** now reuses that work and re-scrapes it, instead of
+   creating a second copy. OK?
+3. **Leftovers on the shared drive** to clean up at cutover (I touched nothing): 1,256 orphan
+   `.zh.txt` files of e03116b8 (rows deleted by bug 1), and the 200 unused loser MP3s.
+4. **Anonymous callers after cutover:** decision 7 folds `''` and `local` into Alan, but a call
+   with no Tailscale header still identifies as `local` and would see an empty library.
+   0 such rows today; fine as is?
+
+**Commits on `restructure/phase-1`:** `c122493` progress file · `c8aa019` step 1 ·
+`e118e7b` step 2 · `aa3f877` step 3 · `040b82f` step 4 · `e4bdedb` step 5 · `2a018d0` step 7 ·
+`0db2cec` step 6 · `4efc176` step 8 · final commit with the logs, figure and this report.
 
 ## Done
 (nothing yet)

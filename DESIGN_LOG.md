@@ -20,8 +20,8 @@ renumbered.
 
 - **D1:** resolved: Port approved the phase 1 proposal (answers in D2).
 - **D3:** the import has only run on copies. Running it for real is part of cutover (step 14).
-- **D4:** old-API status is derived on every read: the 6,500-chapter list is 286 ms (old
-  37 ms), the queue 564 ms (old 58 ms). Keep, or store a derived status per section?
+- **D4:** old-API status is derived on every read: the 6,500-chapter list is 290 ms (old
+  40 ms), the queue 563 ms (old 62 ms) (PERF_LOG P8). Keep, or store a derived status per section?
 
 ## Timeline
 
@@ -219,9 +219,10 @@ listened marks, and the merged 1333 work's recomputed counters.
 
 **Problem: deriving status is slower.** The old app read a stored `status` column; the new
 one derives it from jobs, renders and stage records. After moving large lookups to
-one-scan-per-table and pinning join orders: the 6,500-chapter list takes 286 ms (old 37 ms),
-`/api/queue` 564 ms (old 58 ms; the PWA polls it every 10 s while the queue view is open),
-`/api/me` 92 ms (old 22 ms). Fine for one household; if it matters, the repository can keep a
+one-scan-per-table and pinning join orders: the 6,500-chapter list takes 290 ms (old 40 ms),
+`/api/queue` 563 ms (old 62 ms; the PWA polls it every 10 s while the queue view is open),
+`/api/me` 103 ms (old 32 ms); medians of 7 calls, figure and method in [PERF_LOG
+2026-12-11](PERF_LOG.md#2026-12-11-api-latency-of-the-compatibility-layer-p8). Fine for one household; if it matters, the repository can keep a
 derived status per section, updated on every write (open question for Port).
 
 ### D5 (2026-12-11): the queue core and /internal/v1

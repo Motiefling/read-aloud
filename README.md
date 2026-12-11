@@ -139,8 +139,30 @@ Then open `http://localhost:8801` (change the port with `--port`). The upstream 
 
 ## Project Structure
 
+The code is being restructured into ports and adapters
+([docs/restructure/PHASE1_PROPOSAL.md](docs/restructure/PHASE1_PROPOSAL.md)). The new code
+lives in `readaloud/` beside the old `app/`, which is still what runs in production until
+cutover. Imports in `readaloud/` only point down the layers (enforced by
+`tests/unit/test_layers.py`).
+
 ```
-app/
+readaloud/                 # new core (phase 1), not deployed yet
+  base/                    # layer 1: models, ids, clock, vocab, config/ (one file per area)
+  contracts/v1/            # layer 1: versioned worker <-> server messages
+  core/                    # layer 2: rules written against ports
+    ports/                 # interfaces: works, library, rules, queue (JobStore), storage
+    queue/                 # lease rules, queue service, lease inputs, result recording
+    legacy/status.py       # old-API status strings, derived from the new state
+    rules/replacements.py  # find/replace rules and their staleness hash
+    sources/identity.py    # canonical source URLs (dedup)
+  adapters/                # layer 3: one folder per technology
+    persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import, legacy view
+    storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
+    identity/tailscale.py  # user id from the Tailscale header
+  apps/                    # layer 4: entry points
+    server/                # FastAPI on the new core: compat routes (today's /api, /internal), /internal/v1
+    cli/                   # migrate, migration_report, db_digest, verify_legacy_text
+app/                       # the current app (production)
   main.py              # FastAPI entry point
   config.py            # Pydantic settings loaded from config.yaml
   models.py            # Request/response schemas
@@ -173,5 +195,11 @@ start.py               # One-command launcher (Redis + Celery + FastAPI)
 ```bash
 pytest tests/
 ```
+
+- `tests/characterization/`: golden snapshots of every current API route (phase 0).
+- `tests/compat/`: the same tests run against the new app on a migrated copy of the fixture;
+  intended differences are listed in `tests/compat/README.md`.
+- `tests/unit/`: the new code, by layer (base, contracts, core, persistence, storage).
+- `python -m bench.regress`: the translation regression set (see `bench/regress/`).
 
 The translator has a comprehensive test suite (`tests/test_translator.py`). Scraper and TTS tests exist but are minimal.

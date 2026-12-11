@@ -131,6 +131,24 @@ def main() -> None:
             results.append({"url": url, "as": w, "status": (ro.status_code, rn.status_code), "diff": diff,
                             "a": a, "b": b, "old_ms": round(to * 1000), "new_ms": round(tn * 1000)})
 
+        # latency: a few representative routes, 7 timed calls each on both apps (after warm-up)
+        biggest = max(novel_ids, key=lambda n: len(oc.get(f"/api/novels/{n}/chapters").json()))
+        timed = [("/api/novels", "main_listener"), ("/api/queue", "anonymous"), ("/api/me", "main_listener"),
+                 ("/api/jobs", "anonymous"), (f"/api/novels/{biggest}/chapters", "anonymous"),
+                 (f"/api/novels/{biggest}/chapters/1", "anonymous")]
+        latency = []
+        for url, w in timed:
+            runs = {"old": [], "new": []}
+            for _ in range(7):
+                for name, c in (("old", oc), ("new", nc)):
+                    t1 = time.perf_counter(); c.get(url, headers=who[w]); runs[name].append(round((time.perf_counter() - t1) * 1000, 1))
+            label = url.replace(biggest, "<6,500-chapter novel>")
+            latency.append({"route": label, **runs})
+        out_json = ROOT / "bench" / "results" / "phase1" / "compat_latency.json"
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        out_json.write_text(json.dumps({"novel_sections": len(nc.get(f"/api/novels/{biggest}/chapters").json()),
+                                        "routes": latency}, indent=1), encoding="utf-8")
+
     lines = ["# Compatibility layer on real data: old app vs new app", "",
              f"Novels compared: {', '.join(n[:8] for n in novel_ids)}. Import took {migrate_s:.0f} s.", ""]
     same = sum(1 for r in results if not r["diff"] and r["status"][0] == r["status"][1])

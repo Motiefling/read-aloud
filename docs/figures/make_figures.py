@@ -176,6 +176,40 @@ def fig_regress_leakage() -> None:
     _save(fig, "regress_leakage.png")
 
 
+# --------------- phase 1: compatibility layer latency ---------------
+
+def fig_compat_latency() -> None:
+    d = _load(RESULTS / "phase1" / "compat_latency.json")
+    if d is None:
+        print("skip fig_compat_latency: no phase1/compat_latency.json (run python -m tests.compat.smoke_real_data)")
+        return
+    import statistics
+    routes = d["routes"]
+    fig, ax = plt.subplots(figsize=(8, 3.9))
+    rng = random.Random(0)
+    for i, r in enumerate(routes):
+        for k, (name, color, off) in enumerate((("old", SERIES[0], -0.17), ("new", SERIES[1], 0.17))):
+            ys = [i + off + rng.uniform(-0.05, 0.05) for _ in r[name]]
+            ax.scatter(r[name], ys, s=22, color=color, edgecolor="white", linewidth=0.8, zorder=3,
+                       label=("old app (stored status)" if name == "old" else "new app (derived status)") if i == 0 else None)
+            med = statistics.median(r[name])
+            ax.text(max(r[name]) * 1.12, i + off, f"{med:,.0f} ms" if med >= 10 else f"{med:.1f} ms",
+                    va="center", fontsize=8, color=TEXT)
+    ax.set_xscale("log")
+    ax.set_xlim(1, 2000)
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+    ax.xaxis.set_major_locator(FixedLocator([1, 10, 100, 1000]))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_yticks(range(len(routes)), [r["route"] for r in routes])
+    ax.set_ylim(len(routes) - 0.5, -0.5)
+    ax.set_xlabel("response time, ms (log scale; 7 calls each, label = median)")
+    ax.set_title("Compat layer on real data: lists that derive status are 7–9× slower", loc="left", color=TEXT)
+    ax.legend(frameon=False, loc="lower right", fontsize=8)
+    ax.grid(axis="y", visible=False)
+    _save(fig, "compat_latency.png")
+
+
 if __name__ == "__main__":
-    for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage):
+    for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency):
         fn()
