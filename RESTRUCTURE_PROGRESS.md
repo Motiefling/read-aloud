@@ -1,47 +1,124 @@
-# Restructure phase 2a (steps 9-13 + decisions A-F + chapter recovery): progress
+# Restructure phase 2a (steps 9-13 + decisions A-F + chapter recovery): report
 
-Branch: `restructure/phase-2a` (from `restructure/phase-1`). Nothing pushed, nothing merged.
-Wake-ups: session cron job `5d68b0a1` (hourly at :17) re-prompts from the "Next" list; delete when done.
-GPU: CALVIN was stopped at Port's request at bedtime (2026-12-10 ~23:50; VRAM 20.1 -> 2.8 GB).
-**Relaunch CALVIN when the GPU work is done:** `Start-Process` on
-`CALVIN's launcher (CALVIN-remote.bat)`, then check port 8765 listens.
+Branch: `restructure/phase-2a` (from `restructure/phase-1`). Nothing pushed, nothing merged, `main`
+untouched. Production, the home server and `N:\Read-Aloud\novels` were not touched; `novels - Dev Copy`
+was only listed. All runs used copies under `dev-data/work/` (gitignored). The hourly wake-up was
+deleted at the end. CALVIN was stopped at Port's request for the night's GPU work and relaunched
+afterwards (port 8765 listening again, 01:2x).
 
-## Phase 2a status
+## Steps and how each was verified
 
-Done:
-- Decision A (4c8a94d): queue 563 -> 106 ms, 6,500-chapter list 290 -> 75 ms (old app 55 / 41). PERF_LOG, D6.
-- Decision D (c08c398): /api refuses calls without a Tailscale login unless server.require_login is false.
-- Chapter recovery (259958a): bug 17 cause + tests; migration 0004 recovers 1,251 chapters on the dev
-  copy; scripts/recover_orphan_chapters.py + docs/restructure/recovery_instructions.md. DESIGN_LOG D7.
+| Step | Verified by | Result |
+|---|---|---|
+| 9 acquire pool | live: 5 new chapters of 766e02c8 into a dev DB copy, each page also parsed by the old scraper | 6 requests, titles + text identical, no known chapter re-fetched |
+| 10 one adapter per site | recorded pages (gitignored) parsed by the new adapter and the old scraper's functions | funs.me, ttkan, piaotia, ixdzs8 identical; dxmwx answered HTTP 520 (site down): old scraper kept for it, port checked on synthetic pages |
+| 11 worker + translate pool | `bench.regress` on the new path, 10 chapters x 3 seeds; end-to-end test with fakes | at least as good as the best baseline on every metric (table below) |
+| 12 validate | unit tests with synthetic bad outputs + replay of the real regression failures | the Liiii loop, 63 misnumbered pairs, retry duplicates all caught |
+| 13 render + alignment | one real chapter through Kokoro | 828 s audio in 15.7 s; spans monotone, contiguous, end at the audio's end |
+| Gaming mode | fake-clock tests + a real 7 GB CUDA load | paused in 5 s, vLLM asleep, resumed after the hold, vLLM awake in 1.1 s |
+| Dress rehearsal | 20 chapters end to end, old PWA in headless Chromium | all 20 audio_ready in 394 s; PWA lists them and plays the MP3 |
 
-- Step 12 (fd49aac): core/validation + speech prep + server gate; tests replay the real failures.
-- Step 11 part (166d5d1): translate stage, vLLM adapter, lifecycle + gaming policy (fake-clock tests).
-- Step 11 regress (GPU, 2026-12-11 ~00:10): `bench.regress run --config new_path`, 3 seeds x 10 chapters:
-  errors 0, est. dropped 0, samples with CJK 0, loops 0, para mismatch 3 (all one no-Chinese separator
-  line passed through, x1.0 -> effectively 0), final short 0, ratio mean 3.43. Seeds took 14.8/12.3/12.6 s
-  for 28,662 source chars (~2,200 chars/s; production ~41). vLLM load 65 s. Report:
-  bench/results/regress/compare_new_path.md. NOT YET LOGGED in PERF_LOG (needs figure).
+Tests: `tests/unit` + `tests/compat` + `tests/characterization`: 283 pass (the site-fixture tests skip
+on a machine without the recorded pages). The old app's tests: 48 pass, 1 fails as before phase 0.
+No phase 0/1 snapshot was regenerated in this phase.
 
-- Steps 11+13 worker (a92c841): long-poll worker, Kokoro render + alignment, gaming control endpoints/CLI.
-  Step 13 GPU check: 151 sentences, 828 s audio in 15.7 s (53x real time), alignment monotone and
-  covering (bench/results/phase2a/render_check.json).
-- Gaming mode real test (GPU, ~00:16-00:23): paused 5.3 s after a 7 GB CUDA load, vLLM asleep +
-  Kokoro unloaded 43 s later (in-flight work finished), no progress while paused, resumed 48 s after
-  the load stopped (45 s hold), vLLM awake in 1.1 s, work continued. Timeline:
-  bench/results/phase2a/gaming_test_timeline.json. It exposed 2 validate false positives (fixed, 5e0c581).
-- Steps 9+10 (5e0c581, 27bea37): site adapters, acquire pool; 4 sites match the old scraper on recorded
-  pages; dxmwx 520 (site down) -> old scraper kept for it; live acquire of 766e02c8 ch 6-10 identical.
+## Status speed (decision A)
 
-Next:
-1. Dress rehearsal: 15 recovered chapters of e03116b8 + 5 acquired live for 766e02c8 (bench/rehearsal/dress.py),
-   then the old PWA served by the new server lists and plays them (Playwright check)
-2. Logs: PERF_LOG (new-path regress + figure, render, gaming), DESIGN_LOG D8 (phase 2a build), README layout
-3. Relaunch CALVIN; report at top of this file + chat; delete cron 5d68b0a1
+Status stays computed, now in one SQL `CASE` (tested equal to the Python rules for all 192 fact
+combinations), with three covering indexes (migration 0003) and page cache + mmap per connection.
 
-Notes / minor decisions:
-- D: only /api is refused without a login; the PWA's static files and /internal (the worker is a
-  machine, may not carry a user header) are exempt.
-- Bug numbering: phase 0's list ends at 16, so the restart/Dismiss loss is bug 17.
+| Route (real data) | Old app | Phase 1 | Now |
+|---|---:|---:|---:|
+| `/api/queue` | 55 ms | 563 ms | **106 ms** |
+| 6,500-chapter list | 41 ms | 290 ms | **75 ms** |
+| `/api/me` | 24 ms | 103 ms | 52 ms |
+
+About 2x the old app (was 7-9x). Not stored per chapter (see open question 1).
+
+## New translate path vs `perf_regress_baseline.md` (P7)
+
+| | Production | Alan's | vLLM + block | **New path** |
+|---|---:|---:|---:|---:|
+| Chapters failed | 3 | 1 | 0 | **0** |
+| Paragraphs dropped (est.) | 8 | 0 | 3 | **0** |
+| Too short at the end | 0 | 0 | 13 | **0** |
+| Samples with leftover Chinese | 7/30 | 20/30 | 0/30 | **0/30** |
+| Misnumbered pairs | n/a | 66 | 10 | **3** = one no-Chinese separator line, not misnumbering |
+| Character loops | 0 | 1 | 0 | **0** |
+
+Throughput: 28,662 Chinese characters (10 chapters) per seed in 12.3-14.8 s, about 2,170 chars/s,
+about 70x production's ~31 chars/s, retries included. Figure: `docs/figures/new_path_vs_baseline.png`.
+
+## Gaming mode
+
+Measured "others' VRAM" = device use - baseline (read at start, only ever lowered) - ours (the
+device-use change measured around each of the worker's own transitions); readings during our own
+transitions are ignored. Limits: things not measured as ours (a load's CUDA context, Kokoro) count as
+"others" (9.3 GB estimated for the 7 GB load), and a game already running at worker start sits in the
+baseline (`worker.gaming.baseline_vram_mb` overrides). Real test timeline:
+paused 5.3 s after the load started; in-flight work finished, vLLM slept (5.8 s) and Kokoro unloaded
+43 s later (31.7 -> 11.6 GB); nothing progressed during 60 s paused; resumed 48 s after the load
+stopped (45 s hold); vLLM woke in 1.1 s; work continued. Manual: `scripts\gaming.bat on|off|auto|status`
+(or `python -m readaloud.apps.cli.gaming ...`), via the server's `/internal/v1/control`; `/api/worker`
+for the redesigned PWA. CPU narration while paused: off by default.
+
+## Dress rehearsal
+
+15 recovered chapters of e03116b8 + 5 chapters of 766e02c8 acquired live. Acquire done at 14 s,
+vLLM up at 67 s, all 20 translated and validated at 104 s, first audio 121 s, all 20 at **394 s**.
+One section bounced once at the gate (near-duplicate) and passed on retry. The old PWA served by the
+new server lists both novels and a new chapter's MP3 plays. Rendering (one chapter at a time,
+11-17 s each) is now the slow stage. The page logged a JS error from `pwa/sortable.min.js`, which is
+unchanged from `main` and fails a syntax check on its own: a pre-existing PWA bug.
+
+## Chapter recovery (e03116b8)
+
+- **Cause (bug 17):** after a server restart, the running job is marked interrupted but the novel is
+  reset to queued, so processing goes on and the worker creates a new job. The PWA shows the stale
+  job with Resume / **Dismiss**; Dismiss calls the cancel route, which deletes every chapter that isn't
+  translated yet. The job history matches: Resume at 23:45:08 and "Cancelled by user" at 23:45:12 on
+  Dec 6. Reproduced in `tests/characterization/test_restart_dismiss.py`.
+- **New design:** the same steps keep all chapters (`tests/compat/test_restart_dismiss.py`);
+  `tests/unit/persistence/test_no_destructive_sql.py` pins that section rows are hard-deleted only by
+  the explicit "delete novel" route.
+- **Migration 0004** re-attaches source files without rows: **1,251 chapters** on the dev copy
+  (1,249 = e03116b8's 1,144-2,392; plus ba2fd56a ch. 5 and e71cf45b ch. 487, lost the same way).
+- **Repair script for Alan: ready.** `scripts/recover_orphan_chapters.py` (dry run by default,
+  `--apply`, refuses without an existing backup) found the same 1,251 on a dev copy; the old app's
+  real-data smoke test ran on the repaired copy with no errors. Instructions:
+  `docs/restructure/recovery_instructions.md` (includes "avoid Dismiss/Cancel until cutover").
+
+## Changes from the proposal
+
+- Acquire works from a per-work request table (migration 0005), not jobs in the acquire pool (a
+  chapter's URL is only known after fetching the previous one); restart-safe, never deletes.
+- The validate gate runs on the server when a translation arrives (before any render job exists),
+  not as a leased job.
+- SQLite sessions are `BEGIN IMMEDIATE` (concurrent worker results hit "database is locked").
+- The gaming toggle lives on the server in memory (a restart returns to auto); the worker polls it.
+- Decision D refuses only `/api`; the PWA's files and `/internal` (the worker) are exempt.
+- dxmwx.org keeps the old scraper until one of its real pages is recorded.
+
+## New open questions
+
+1. **Status speed:** ~2x the old app now (queue 106 vs 55 ms). Good enough, or store a status per
+   chapter (kept in sync on every write)? (P8)
+2. **Rendering is the bottleneck** (translation ~40 s for 20 chapters, narration ~4.5 min): batch
+   Kokoro or run two render pools? (P3)
+3. **Recovered chapters have no source URL**, so the old "check for updates" fails for e03116b8 and the
+   new acquire pool can't continue past chapter 2,392. Look the URL up from the TOC? (D9)
+4. **dxmwx.org** was down (520) tonight; re-record when it's back, then drop the old scraper for it.
+5. **`pwa/sortable.min.js` is broken** in the current PWA (pre-existing): fix now in production, or
+   leave for the redesign?
+6. The gaming setting resets to "auto" on a server restart (on purpose, so a forgotten "on" can't stop
+   the queue forever). OK?
+
+## Commits on `restructure/phase-2a`
+
+`78ce17e` checkpoint, `4c8a94d` decision A, `f24f72e` progress, `c08c398` decision D, `259958a` bug 17 +
+recovery, `dbe942d` progress, `fd49aac` step 12, `166d5d1` step 11 (stage, adapter, policy), `5e28440`
+progress, `a92c841` steps 11 + 13 (worker, render, gaming), `5e0c581` steps 9 + 10, `27bea37` 9 + 10
+verified, `6a01ecb` progress, `2401c69` logs, `a8e78c8` dress rehearsal, and the final report commit.
 
 ---
 

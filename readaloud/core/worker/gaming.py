@@ -20,7 +20,7 @@ subtracts what it knows it holds itself:
   transitions (vLLM start: +~19 GB, sleep: down to +~1.2 GB, Kokoro load: +~1 GB).
 
 Limits: a game already running when the worker starts is part of the baseline, so it never
-triggers the pause (set ``baseline_mb`` in config, or restart the worker without it). Background programs that grow or shrink while ours is loaded are counted as
+triggers the pause (set ``worker.gaming.baseline_vram_mb`` in config, or restart the worker without it). Background programs that grow or shrink while ours is loaded are counted as
 "others" (a browser opening a video adds a few hundred MB, which is why the threshold is
 GB-sized); readings during our own transitions are meaningless, so ``settle(until)``
 ignores them for a moment; and anything that frees memory on its own (a game minimised) can

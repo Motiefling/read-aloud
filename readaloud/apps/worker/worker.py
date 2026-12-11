@@ -156,10 +156,12 @@ class Worker:
                 log.exception("control tick failed")
             self.stop.wait(self.poll_s)
 
+    baseline_override_mb: float | None = None
+
     def run(self) -> list[threading.Thread]:
         device = self.read_vram()
         if device is not None and not self.engines.account.started:
-            self.engines.account.start(device)
+            self.engines.account.start(device, self.baseline_override_mb)
         loops = [self.control_loop] + [getattr(self, f"{p}_loop") for p in self.pools]
         threads = [threading.Thread(target=self._guard(f), name=f.__name__, daemon=True) for f in loops]
         for t in threads:

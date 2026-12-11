@@ -38,6 +38,7 @@ class GamingSettings(BaseModel):
     resume_after_below_s: int = 300          # ... and resume once they've stayed below it this long
     poll_s: int = 10
     cpu_narration_while_paused: bool = False
+    baseline_vram_mb: float | None = None    # desktop use with nothing of ours loaded; None = read at start
 
 
 class WorkerSettings(BaseModel):
