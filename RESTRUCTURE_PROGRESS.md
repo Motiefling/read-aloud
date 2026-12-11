@@ -2,24 +2,32 @@
 
 Branch: `restructure/phase-2a` (from `restructure/phase-1`). Nothing pushed, nothing merged.
 Wake-ups: session cron job `5d68b0a1` (hourly at :17) re-prompts from the "Next" list; delete when done.
-GPU: CALVIN holds ~15-20 GB at start (2026-12-10 22:00); GPU steps wait until it is closed.
+GPU: CALVIN was stopped at Port's request at bedtime (2026-12-10 ~23:50; VRAM 20.1 -> 2.8 GB).
+**Relaunch CALVIN when the GPU work is done:** `Start-Process` on
+`CALVIN's launcher (CALVIN-remote.bat)`, then check port 8765 listens.
 
 ## Phase 2a status
 
 Done:
 - Decision A (4c8a94d): queue 563 -> 106 ms, 6,500-chapter list 290 -> 75 ms (old app 55 / 41). PERF_LOG, D6.
 - Decision D (c08c398): /api refuses calls without a Tailscale login unless server.require_login is false.
+- Chapter recovery (259958a): bug 17 cause + tests; migration 0004 recovers 1,251 chapters on the dev
+  copy; scripts/recover_orphan_chapters.py + docs/restructure/recovery_instructions.md. DESIGN_LOG D7.
 
 Next:
-3. Chapter recovery (cause, new-design test, migration recovery, repair script)
-4. Step 9 acquire pool; step 10 site adapters
-5. Step 12 validate
-6. Worker code for step 11 + vLLM lifecycle (E) + gaming mode logic (F) [code + fake-clock tests, no GPU]
-7. GPU (only when CALVIN closed): step 11 regress, step 13 render, gaming-mode real test, dress rehearsal
-8. Report
+1. Step 12 validate (pure core + tests with the real failures)
+2. Step 11 worker: translate stage (numbered chunks), vLLM adapter, long-poll client, vLLM lifecycle (E)
+3. GPU: step 11 regress run on the new path
+4. Step 13 render pool + alignment (Kokoro); GPU check
+5. Gaming mode (F): logic + fake-clock tests, then the real CUDA-load test
+6. Step 9 acquire pool; step 10 site adapters (live scraping <= 5 chapters, one novel)
+7. Dress rehearsal (20 chapters end to end, old PWA plays them)
+8. Relaunch CALVIN; report; delete cron
 
 Notes / minor decisions:
-- D: only /api is refused without a login; the PWA's static files and /internal (the worker is a machine, may not carry a user header) are exempt.
+- D: only /api is refused without a login; the PWA's static files and /internal (the worker is a
+  machine, may not carry a user header) are exempt.
+- Bug numbering: phase 0's list ends at 16, so the restart/Dismiss loss is bug 17.
 
 ---
 
