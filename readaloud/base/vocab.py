@@ -60,6 +60,12 @@ class Alignment(str, Enum):
     NONE = "none"   # legacy MP3s and unaligned translations
 
 
+class Visibility(str, Enum):
+    """Who can see a work (the catalog model, DESIGN_LOG D12): everyone, or only whoever added it."""
+    CATALOG = "catalog"
+    PRIVATE = "private"
+
+
 class WorkKind(str, Enum):
     WEB_SERIAL = "web_serial"
     UPLOAD_EPUB = "upload_epub"

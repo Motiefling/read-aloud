@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..vocab import AcquireState, Alignment, Stage, StageState, WorkKind
+from ..vocab import AcquireState, Alignment, Stage, StageState, Visibility, WorkKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +22,8 @@ class Work:
     cover_key: str | None = None
     acquire_state: AcquireState = AcquireState.PENDING
     removed_at: str | None = None
+    visibility: Visibility = Visibility.CATALOG   # catalog: everyone can browse it; private: added_by only
+    added_by: str | None = None                   # user id of whoever added it
 
     @property
     def needs_translation(self) -> bool:

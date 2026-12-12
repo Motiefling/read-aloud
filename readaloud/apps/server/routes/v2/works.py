@@ -1,4 +1,6 @@
-"""/api/v2 works, sections and renders (read only). Content is shared by every user."""
+"""/api/v2 works, sections and renders (read only). Content is shared, within the catalog model
+(D12): a caller sees catalog works and their own private ones; anything else answers 404, as if
+it didn't exist (``core.catalog.can_see``)."""
 
 from __future__ import annotations
 
@@ -8,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
+from .....core.catalog import can_see
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
@@ -19,11 +22,16 @@ def deps(request: Request):
     return request.app.state.deps
 
 
-def work_summary(work, counts, queued: bool) -> dict:
+def user(http: Request) -> str:
+    return deps(http).identity.user_for(http.headers)
+
+
+def work_summary(work, counts, queued: bool, uid: str) -> dict:
     return {"id": work.id, "title": work.title, "original_title": work.original_title, "author": work.author,
             "kind": work.kind.value, "source_lang": work.source_lang, "target_lang": work.target_lang,
             "acquire_state": work.acquire_state.value, "sections": sum(counts.values()),
-            "status_counts": dict(counts), "in_queue": queued}
+            "status_counts": dict(counts), "in_queue": queued, "visibility": work.visibility.value,
+            "added_by_me": work.added_by == uid}
 
 
 def render_out(section_id: str, r) -> dict | None:
@@ -46,28 +54,31 @@ def section_out(sec, status: str, records: dict, render) -> dict:
             "status": status, "stages": stages, "render": render_out(sec.id, render)}
 
 
-def _work_or_404(s, work_id: str):
+def visible_work(s, work_id: str, uid: str):
     work = s.works.get_work(work_id)
-    if work is None:
+    if work is None or not can_see(work, uid):
         raise HTTPException(404, "work not found")
     return work
 
 
-@router.get("/works", response_model=list[WorkSummary], summary="All works (shared content)")
+@router.get("/works", response_model=list[WorkSummary], summary="Every work the caller can see",
+            description="Catalog works plus the caller's own private ones. For search and filters use /catalog.")
 def list_works(http: Request):
+    uid = user(http)
     with deps(http).store.session() as s:
-        works = s.works.list_works()
+        works = [w for w in s.works.list_works() if can_see(w, uid)]
         counts = s.works.status_counts([w.id for w in works])
         queued = {e.work_id for e in s.queue.entries()}
-        return [work_summary(w, counts.get(w.id, {}), w.id in queued) for w in works]
+        return [work_summary(w, counts.get(w.id, {}), w.id in queued, uid) for w in works]
 
 
 @router.get("/works/{work_id}", response_model=WorkDetail, summary="One work, with its sources and queue state")
 def get_work(work_id: str, http: Request):
+    uid = user(http)
     with deps(http).store.session() as s:
-        work = _work_or_404(s, work_id)
+        work = visible_work(s, work_id, uid)
         q = s.queue.entry(work_id)
-        out = work_summary(work, s.works.status_counts([work_id]).get(work_id, {}), q is not None)
+        out = work_summary(work, s.works.status_counts([work_id]).get(work_id, {}), q is not None, uid)
         out.update(sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)
@@ -78,7 +89,7 @@ def get_work(work_id: str, http: Request):
             summary="A work's sections in reading order, with stage states and the latest render")
 def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000)):
     with deps(http).store.session() as s:
-        _work_or_404(s, work_id)
+        visible_work(s, work_id, user(http))
         secs = [x for x in s.works.sections(work_id) if x.removed_at is None]
         page = secs[offset:offset + limit]
         statuses = s.works.statuses(work_id=work_id)
@@ -88,9 +99,10 @@ def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), lim
                 "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id)) for x in page]}
 
 
-def _section_or_404(s, section_id: str):
+def _section_or_404(s, section_id: str, uid: str):
     sec = s.works.section(section_id)
-    if sec is None or sec.removed_at is not None:
+    work = s.works.get_work(sec.work_id) if sec is not None else None
+    if sec is None or sec.removed_at is not None or work is None or not can_see(work, uid):
         raise HTTPException(404, "section not found")
     return sec
 
@@ -98,7 +110,7 @@ def _section_or_404(s, section_id: str):
 @router.get("/sections/{section_id}", response_model=SectionDetail, summary="One section, with its active jobs")
 def get_section(section_id: str, http: Request):
     with deps(http).store.session() as s:
-        sec = _section_or_404(s, section_id)
+        sec = _section_or_404(s, section_id, user(http))
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
         out = section_out(sec, s.works.statuses(section_id=section_id).get(section_id, "pending"), records,
                           s.works.latest_render(section_id))
@@ -110,7 +122,7 @@ def get_section(section_id: str, http: Request):
 @router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's latest render")
 def get_render(section_id: str, http: Request):
     with deps(http).store.session() as s:
-        _section_or_404(s, section_id)
+        _section_or_404(s, section_id, user(http))
         r = render_out(section_id, s.works.latest_render(section_id))
     if r is None:
         raise HTTPException(404, "no audio for this section yet")
@@ -120,7 +132,7 @@ def get_render(section_id: str, http: Request):
 def _render_file(http: Request, section_id: str, suffix: str | None):
     d = deps(http)
     with d.store.session() as s:
-        _section_or_404(s, section_id)
+        _section_or_404(s, section_id, user(http))
         r = s.works.latest_render(section_id)
     if r is None or not r.audio_key:
         raise HTTPException(404, "no audio for this section yet")

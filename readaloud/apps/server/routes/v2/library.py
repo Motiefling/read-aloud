@@ -6,14 +6,12 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from .....base.models import Progress
-from .schemas import LibraryEntryOut, ProgressIn, ProgressOut
-from .works import deps
+from .....core.catalog import can_see
+from .....core.sources.identity import canonical_url, source_of
+from .schemas import AddToLibraryIn, LibraryEntryOut, ProgressIn, ProgressOut
+from .works import deps, user
 
 router = APIRouter()
-
-
-def user(http: Request) -> str:
-    return deps(http).identity.user_for(http.headers)
 
 
 def progress_out(view) -> dict | None:
@@ -34,7 +32,7 @@ def entry_out(entry, work, progress, counts) -> dict:
 def list_library(http: Request):
     uid = user(http)
     with deps(http).store.session() as s:
-        entries = s.library.entries(uid)
+        entries = [e for e in s.library.entries(uid) if can_see(s.works.get_work(e.work_id), uid)]
         progress = {p.work_id: p for p in s.library.all_progress(uid)}
         counts = s.works.status_counts([e.work_id for e in entries])
         return [entry_out(e, s.works.get_work(e.work_id), progress.get(e.work_id), counts.get(e.work_id, {}))
@@ -54,11 +52,33 @@ def add_to_library(work_id: str, http: Request):
     d, uid = deps(http), user(http)
     with d.store.session() as s:
         work = s.works.get_work(work_id)
-        if work is None:
+        if work is None or not can_see(work, uid):
             raise HTTPException(404, "work not found")
-        entry = s.library.add_entry(uid, work_id, d.now())
-        entry = s.library.entry(uid, work_id) or entry
-        return entry_out(entry, work, s.library.progress(uid, work_id), s.works.status_counts([work_id]).get(work_id, {}))
+        return _add(s, d, uid, work)
+
+
+def _add(s, d, uid: str, work) -> dict:
+    """A library entry only: no fetching, no queueing, no GPU work."""
+    s.library.add_entry(uid, work.id, d.now())
+    entry = s.library.entry(uid, work.id)
+    return entry_out(entry, work, s.library.progress(uid, work.id), s.works.status_counts([work.id]).get(work.id, {}))
+
+
+@router.post("/library", response_model=LibraryEntryOut, summary="Add a catalog work to the library, by id or URL",
+             description="With `url`: a work already in the catalog under that source address (in any form the "
+                         "site uses) is just added to your library, with no fetching and no GPU work. A URL that "
+                         "isn't in the catalog yet answers 404: adding new works is not in /api/v2 yet.")
+def add_by_id_or_url(body: AddToLibraryIn, http: Request):
+    if bool(body.work_id) == bool(body.url):
+        raise HTTPException(400, "give exactly one of work_id and url")
+    d, uid = deps(http), user(http)
+    with d.store.session() as s:
+        work = (s.works.get_work(body.work_id) if body.work_id
+                else s.works.find_by_source(source_of(body.url), canonical_url(body.url)))
+        if work is None or not can_see(work, uid):
+            raise HTTPException(404, "not in the catalog" + ("" if body.work_id else
+                                ": adding new works is not in /api/v2 yet (the current app's Add novel does it)"))
+        return _add(s, d, uid, work)
 
 
 @router.delete("/library/{work_id}", status_code=204, summary="Remove a work from the library",
@@ -85,6 +105,9 @@ def save_progress(work_id: str, body: ProgressIn, http: Request):
     now = d.now()
     with d.store.session() as s:
         entry = _live_entry(s, uid, work_id)
+        work = s.works.get_work(work_id)
+        if work is None or not can_see(work, uid):
+            raise HTTPException(404, "work not found")
         sec = s.works.section(body.section_id)
         if sec is None or sec.work_id != work_id or sec.removed_at is not None:
             raise HTTPException(400, "section_id is not a section of this work")

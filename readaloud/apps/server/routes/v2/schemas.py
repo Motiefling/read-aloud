@@ -30,6 +30,29 @@ class WorkSummary(BaseModel):
     sections: int = Field(description="live sections (chapters)")
     status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}")
     in_queue: bool
+    visibility: str = Field(description="catalog: everyone can browse it; private: only whoever added it")
+    added_by_me: bool = Field(description="the caller added this work (and so may change its visibility)")
+
+
+class CatalogItem(WorkSummary):
+    in_library: bool = Field(description="on the caller's shelf")
+
+
+class CatalogPage(BaseModel):
+    total: int
+    offset: int
+    limit: int
+    works: list[CatalogItem]
+
+
+class AddToLibraryIn(BaseModel):
+    work_id: str | None = Field(None, description="a work from the catalog")
+    url: str | None = Field(None, description="or its source address: a work already in the catalog is just added "
+                                              "to your library (no fetching, no GPU work)")
+
+
+class VisibilityIn(BaseModel):
+    visibility: str = Field(pattern="^(catalog|private)$")
 
 
 class WorkDetail(WorkSummary):

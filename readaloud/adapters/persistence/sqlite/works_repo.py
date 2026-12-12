@@ -31,7 +31,7 @@ class SqliteWorkRepository:
 
     def save_work(self, w: Work) -> None:
         d = asdict(w)
-        d["kind"], d["acquire_state"] = w.kind.value, w.acquire_state.value
+        d["kind"], d["acquire_state"], d["visibility"] = w.kind.value, w.acquire_state.value, w.visibility.value
         cols = list(d)
         self.con.execute(
             f"INSERT INTO works ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
@@ -71,6 +71,46 @@ class SqliteWorkRepository:
     def add_source(self, s: WorkSource) -> None:
         self.con.execute("INSERT INTO work_sources (work_id, source, identity, added_url) VALUES (?, ?, ?, ?)",
                          (s.work_id, s.source, s.identity, s.added_url))
+
+    # ---------------- catalog (D12) ----------------
+    def catalog(self, user_id: str, *, text: str | None = None, kind: str | None = None, source: str | None = None,
+                source_lang: str | None = None, in_library: bool | None = None, offset: int = 0,
+                limit: int = 100) -> tuple[int, list[Work]]:
+        """Works ``user_id`` may see (catalog ones and their own private ones), filtered, by title.
+        Returns (total matching, the page)."""
+        where = [f"w.{_LIVE}", "(w.visibility = 'catalog' OR w.added_by = ?)"]
+        args: list = [user_id]
+        if text:
+            pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(w.title LIKE ? ESCAPE '\\' OR w.original_title LIKE ? ESCAPE '\\' "
+                         "OR w.author LIKE ? ESCAPE '\\')")
+            args += [pattern] * 3
+        if kind:
+            where.append("w.kind = ?")
+            args.append(kind)
+        if source_lang:
+            where.append("w.source_lang = ?")
+            args.append(source_lang)
+        if source:
+            where.append("EXISTS (SELECT 1 FROM work_sources ws WHERE ws.work_id = w.id AND ws.source = ?)")
+            args.append(source)
+        if in_library is not None:
+            where.append(("" if in_library else "NOT ") + "EXISTS (SELECT 1 FROM library_entries e WHERE "
+                         "e.work_id = w.id AND e.user_id = ? AND e.removed_at IS NULL)")
+            args.append(user_id)
+        sql = " FROM works w WHERE " + " AND ".join(where)
+        total = self.con.execute("SELECT COUNT(*)" + sql, args).fetchone()[0]
+        page = [rows.work(r) for r in self.con.execute(
+            "SELECT w.*" + sql + " ORDER BY w.title COLLATE NOCASE, w.id LIMIT ? OFFSET ?", args + [limit, offset])]
+        return total, page
+
+    def followers(self, work_id: str) -> list[str]:
+        """Users with the work on their shelf (library entry not removed)."""
+        return [r[0] for r in self.con.execute(
+            "SELECT user_id FROM library_entries WHERE work_id = ? AND removed_at IS NULL ORDER BY user_id", (work_id,))]
+
+    def set_visibility(self, work_id: str, visibility: str, now: str) -> None:
+        self.con.execute("UPDATE works SET visibility = ?, updated_at = ? WHERE id = ?", (visibility, now, work_id))
 
     def find_by_source(self, source: str, identity: str) -> Work | None:
         r = self.con.execute("SELECT w.* FROM works w JOIN work_sources s ON s.work_id = w.id "

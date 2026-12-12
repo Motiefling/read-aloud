@@ -12,6 +12,7 @@ from .....adapters.persistence.sqlite.compat_store import CompatWorkState
 from .....base.ids import new_id
 from .....base.models import Work, WorkSource
 from .....base.vocab import AcquireState, WorkKind
+from .....core.catalog import default_visibility
 from .....core.sources.identity import canonical_url, source_of
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
 from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
@@ -47,9 +48,11 @@ async def request_novel(request: NovelRequest, http: Request):
             return {"novel_id": existing.id, "job_id": job_id}
         novel_id = existing.id if existing else new_id()
         if existing is None:
+            s.library.ensure_user(uid, now)                    # added_by references users
             s.works.save_work(Work(id=novel_id, title=request.title or "Untitled Novel",
                                    source_lang=d.legacy_source_lang, kind=WorkKind.WEB_SERIAL,
-                                   acquire_state=AcquireState.PENDING, created_at=now, updated_at=now))
+                                   acquire_state=AcquireState.PENDING, created_at=now, updated_at=now,
+                                   visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid))
             s.works.add_source(WorkSource(novel_id, source_of(request.url), canonical_url(request.url), request.url))
             s.compat.save_state(CompatWorkState(novel_id))
         ensure_queued(s, d, novel_id, now)

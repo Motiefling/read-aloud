@@ -7,14 +7,16 @@ import sqlite3
 
 from ....base.models import (LibraryEntry, Note, Progress, Render, ReplacementRule, Section, StageRecord,
                              Work, WorkSource)
-from ....base.vocab import AcquireState, Alignment, Stage, StageState, WorkKind
+from ....base.vocab import AcquireState, Alignment, Stage, StageState, Visibility, WorkKind
 
 
 def work(r: sqlite3.Row) -> Work:
     return Work(id=r["id"], title=r["title"], original_title=r["original_title"], author=r["author"],
                 source_lang=r["source_lang"], target_lang=r["target_lang"], kind=WorkKind(r["kind"]),
                 cover_key=r["cover_key"], acquire_state=AcquireState(r["acquire_state"]),
-                created_at=r["created_at"], updated_at=r["updated_at"], removed_at=r["removed_at"])
+                created_at=r["created_at"], updated_at=r["updated_at"], removed_at=r["removed_at"],
+                **({"visibility": Visibility(r["visibility"]), "added_by": r["added_by"]}
+                   if "visibility" in r.keys() else {}))   # before migration 0008: defaults
 
 
 def work_source(r: sqlite3.Row) -> WorkSource:
