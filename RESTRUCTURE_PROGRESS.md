@@ -1,3 +1,177 @@
+# Restructure phase 2b, part 1 (finishing work, catalog, cutover checklist): report
+
+Branch: `restructure/phase-2b` (from `restructure/phase-2a`), 14 commits. **Not pushed**: the
+pre-push scan found personal details in older unpushed commits (section "Push" below). Nothing
+merged, `main` untouched, production, the home server and `N:\Read-Aloud\novels` untouched;
+`novels - Dev Copy` not used. All runs on copies under `dev-data/work/`. GPU work was done with
+nothing else on the GPU; VRAM back to the desktop's ~2.9 GB afterwards.
+
+## Narration loops (step 1)
+
+Same 20 dev chapters (15,167 s of audio) each run; render-only worker; 16 runs, 0 failures.
+PERF_LOG 2026-12-12 has the figure.
+
+| Setup | Runs | Chapters/min | vs 1 loop | Extra VRAM | GPU busy |
+|---|---:|---:|---:|---:|---:|
+| 1 loop | 4 | 3.6–3.9 | 1× | 2.4–2.7 GB | 27–29% |
+| 2 threads | 4 | 4.3–4.6 | 1.2× | 3.1–3.3 GB | 31% |
+| 3 threads | 4 | 4.5–5.0 | 1.3× | 3.8–4.0 GB | 32–34% |
+| 2 processes | 2 | 6.7 | 1.8× | 4.5 GB | 60% |
+| 3 processes | 2 | 5.2–5.3 | 1.4× | 6.1 GB | 52% |
+
+- **Default `worker.render_loops: 2`** (threads, each with its own Kokoro): +20% for +0.8 GB.
+  A third thread adds ~10% for another 0.8 GB.
+- Threads scale poorly because they take turns on Python's interpreter lock; **two worker
+  processes give 1.8×** (open question 1).
+- **`tts.cpu_threads: 1`** (new, default 1): PyTorch's 8 default CPU threads only spin-wait on
+  CUDA (80 sentences: 8.6 s on 7.6 busy cores vs 9.1 s on 0.8 cores). Same speed, ~7 cores freed.
+- Gaming mode stops every loop and unloads every engine (test with 3 loops).
+
+## URL backfill (step 2)
+
+- funs.me's book page lists only 30 chapters; its "full list" page needs the same session and the
+  book page as `Referer` (without it: HTTP 500). The adapter now fetches it that way.
+- Migration **0006** (runs at cutover; needs the chapter-list lookup the migrate CLI provides) and
+  `python -m readaloud.apps.cli.backfill_urls` (dry run by default) fill missing URLs by chapter
+  number, lined up on the known chapters, with a title check where there's a title.
+- **Fresh dev copy: 1,251 of 1,251 filled, 0 unmatched** (1,249 of Strongest Abandoned Young
+  Master, 1 each of two other novels). No unmatched list to report.
+- **Chapter 2,393 doesn't exist:** the site lists 2,392 chapters plus a prologue, and chapter 2,392 is
+  titled "（大結局）", the finale; its page has no "next" link. "Check for updates" through the
+  acquire pool now finishes cleanly with no new chapter (before: it failed). Live requests: the
+  chapter lists (book page + full list per novel) and 1 chapter page.
+
+## Drag-to-reorder (step 3)
+
+`pwa/sortable.min.js` was **corrupt**: two edits against the official SortableJS 1.15.6 build, a
+stray `}` (the syntax error) and a `?` turned into `&&`. Version and path were right. Replaced
+with the official build (byte-identical). Headless Chromium against the new server, dragging
+the last queued work to the top and reloading:
+
+| File | CDN | Result |
+|---|---|---|
+| old | blocked | page error, `Sortable` undefined, drag fails |
+| old | reachable | works via the page's CDN fallback |
+| fixed | blocked | no error; reordered, and the order is saved across a reload |
+
+So in production, drag worked only on devices that could load the CDN copy.
+
+## `/api/v2` (step 4, and the catalog addendum 6b)
+
+**Exists:**
+- the catalog: browse with filters (text, kind, site, language, on or off my shelf, paging), and
+  share or unshare a work;
+- works; sections (paged, with stage states, computed status and the latest render); a section's
+  active jobs; renders (MP3 and alignment file); the queue;
+- the user's library: list it, add by id or by URL, remove (hidden, not deleted), get and save
+  progress;
+- OpenAPI docs at `/docs` and `docs/api/v2.md`;
+- 16 contract tests, comparing v2 with the compat routes on the same data.
+
+**Every v2 route hides other users' private works** (they answer 404). Adding a URL that's
+already in the catalog only creates a library entry: no fetching, no jobs, no queueing (tested).
+
+**Marked unfinished** (`GET /api/v2` lists them):
+- adding new works and fetching more chapters
+- queue changes
+- retry, re-translate and re-narrate
+- listened marks, tags, notes, rules and settings
+- voice presets
+- section text for read-along
+- live events
+- status in the new vocabulary
+
+**Schema changes (for Port's review):**
+- **0007** adds `library_entries.removed_at`, so removing from a library hides the entry and
+  re-adding brings back its progress and marks.
+- **0008** adds `works.visibility` and `works.added_by`. Migrated works become `catalog`, added
+  by the main listener, found from the import's record of the most active user, so no login
+  appears in the code.
+
+DESIGN_LOG D12 refines decision 2; the CLAUDE.md rows are updated. The current PWA is unchanged.
+
+## Production config safety (step 5)
+
+- The new server **refuses to start (exit code 78)** if the database file doesn't exist (it opens
+  it read-only to check, so it never creates one), isn't a database, has pending migrations, or
+  (in production) `database_path` or `data_dir` is relative.
+- The unit file has `RestartPreventExitStatus=78`, so a refusal doesn't restart-loop.
+- New databases only via `migrate --create`.
+- Tested, including the real `python -m readaloud.apps.server` on a missing path: exits 78,
+  prints why, and no file appears.
+- `config.yaml.example` shows the layout with generic paths: database on local disk
+  (`/opt/read-aloud/data/audiobooks.db`, absolute), `data_dir: /data`, bind `127.0.0.1`.
+
+## Cutover checklist (step 6)
+
+`docs/restructure/CUTOVER.md`:
+- the steps, each with a check;
+- the new unit file in full, plus a diff against today's;
+- the worker's config change;
+- rollback (about 10 minutes, to tag **`1.0.0`**; the handoff said `1.0`, and the real tag is
+  `1.0.0`);
+- cleanup after the window.
+
+Filled-in values from `deploy.bat` are in the gitignored `CUTOVER.local.md`.
+
+**Open questions for Alan** (end of the checklist):
+1. Is the `tailscale serve` target `localhost:8800`?
+2. Does serve forward `/internal/*`? Once 8800 is localhost-only, the worker must reach the
+   server through it.
+3. Is `/data` mounted before the service starts?
+4. Is there free space for the backups?
+5. Is the `sqlite3` command installed?
+6. Which settings in the real `config.server.yaml` differ from the example?
+7. Do other jobs touch the database?
+8. Is the venv's Python 3.10 or newer?
+
+## Push (step 7): blocked
+
+`git log -p origin/main..HEAD` (49 commits) has **18 hits in 7 older commits**:
+- the PC's hostname: the old CLAUDE.md, two test files and a bench config;
+- home paths with the username: the old CLAUDE.md, `bench/engines.py`, `bench/run_bench2.py`,
+  and the CALVIN launcher path in an earlier progress report.
+
+All were fixed in later commits, so the current tree is clean; the history isn't.
+
+**Proposed fix, tested on a scratch clone:** rewrite only the unpushed commits with
+`git filter-repo --replace-text`. Result: all 49 commits kept, `main` untouched, the final tree
+byte-identical, 0 hits.
+
+The cost: every restructure commit hash changes, so hashes quoted in the docs go stale. The
+exact commands, the replacement list and the per-commit findings are in the gitignored
+`docs/restructure/history_rewrite.local.md`. The alternative is to push one squashed commit
+per phase. **Port decides.**
+
+## Tests
+
+347 pass (`tests/`, without the old `tests/test_tts.py`). That file still has its one failure
+from before phase 0 (18 pass, 1 fail). The phase 2a gaming-mode end-to-end test is
+timing-sensitive: it failed once under full-suite load, passed alone twice, and passed in the
+next full run. No phase 0/1 snapshot was regenerated.
+
+## Open questions for Port
+
+1. **Narration as processes (D14):** two worker processes narrate 1.8× as fast as one; two
+   threads, 1.2×. Should the worker start its render loops as subprocesses, or should we run a
+   second, render-only worker?
+2. **Push:** rewrite the unpushed history as proposed, or push squashed commits?
+3. **Schema:** are 0007 (`library_entries.removed_at`) and 0008 (`works.visibility`,
+   `added_by`) as you want them?
+4. **D11:** should the old PWA bring back a removed library entry when its work is listened to?
+   Today it doesn't.
+5. **D13:** `/internal` through `tailscale serve` is reachable from the whole tailnet, as port 8800
+   is today. Add a worker token?
+
+## Commits (restructure/phase-2b)
+
+`05d238d` phase-2a leftovers · `3d51604` checkpoint · `dfbe58b` render loops · `3701ee3` URL
+backfill · `f2fa9c6` /api/v2 · `a33cb6a` config safety · `7b90ac5` CUTOVER.md · `775bc35` catalog
+· `25a911e` logs · `03a2db7` checkpoint · `f11c16b` drag-to-reorder · `75c60ed` cpu_threads +
+figure · `af4d82c` logs · and this report.
+
+---
+
 # Restructure phase 2a (steps 9-13 + decisions A-F + chapter recovery): report
 
 Branch: `restructure/phase-2a` (from `restructure/phase-1`). Nothing pushed, nothing merged, `main`
