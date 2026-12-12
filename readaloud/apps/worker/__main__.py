@@ -40,8 +40,10 @@ def build(settings, pools: tuple[str, ...]) -> Worker:
     if settings.translate_stage.convert_traditional:
         from opencc import OpenCC
         normalize = OpenCC("t2s").convert
+    tts = [KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate)
+           for _ in range(max(1, w.render_loops))]
     worker = Worker(source=HttpWorkSource(settings.internal_api.base_url, w.worker_id), engines=engines, engine=engine,
-                  tts=KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate),
+                  tts=tts[0], extra_tts=tuple(tts[1:]),
                   cpu_tts=KokoroEngine(lang_code=t.lang_code, device="cpu") if w.gaming.cpu_narration_while_paused else None,
                   data_dir=settings.data_dir(), vcfg=ValidationConfig(**settings.validation.model_dump()),
                   normalize=normalize, read_vram=device_used_mb, lease_limit=w.translate_lease_limit,

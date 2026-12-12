@@ -82,16 +82,58 @@ def _server(tmp_path):
     return deps, data
 
 
-def _worker(client, data, vram, engine=None):
+def _worker(client, data, vram, engine=None, render_loops=1, tts_cls=None):
     gaming = GamingMode(threshold_mb=6000, resume_after_s=1)
     server = FakeServer(vram)
     engines = EngineManager(server, EngineLifecycle(sleep_after_s=3600, stop_after_s=7200), VramAccount(), gaming,
                             read_vram=lambda: vram["used"])
     engines._measured.__func__  # noqa: B018 (real method; after_wait_s sleeps are short below)
     w = Worker(source=HttpWorkSource("", "test-worker", client=client), engines=engines, engine=engine or FakeEngine(),
-               tts=FakeTTS(), data_dir=data, vcfg=ValidationConfig(), normalize=None, read_vram=lambda: vram["used"],
+               tts=(tts_cls or FakeTTS)(), extra_tts=tuple((tts_cls or FakeTTS)() for _ in range(render_loops - 1)),
+               data_dir=data, vcfg=ValidationConfig(), normalize=None, read_vram=lambda: vram["used"],
                lease_limit=8, long_poll_s=1, heartbeat_s=30, poll_s=0.2)
     return w, server
+
+
+class SlowTTS(FakeTTS):
+    """Records which engine instance is synthesizing, and when, to see loops overlap and stop."""
+    log: list = []
+
+    def __init__(self):
+        self.loaded = True
+
+    def synthesize(self, text, preset):
+        self.loaded = True
+        SlowTTS.log.append((time.monotonic(), id(self)))
+        time.sleep(0.02)
+        return super().synthesize(text, preset)
+
+
+def test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop(tmp_path, monkeypatch):
+    monkeypatch.setattr("readaloud.apps.worker.engine_manager.time.sleep", lambda s: None)
+    SlowTTS.log = []
+    deps, data = _server(tmp_path)
+    vram = {"used": 2800}
+    with TestClient(create_app(deps, run_startup_hook=False, pwa_dir=tmp_path / "none")) as client:
+        w, server = _worker(client, data, vram, render_loops=3, tts_cls=SlowTTS)
+        assert len(w.render_engines) == 3
+        w.run()
+        try:
+            names = {t.name for t in w.threads}
+            assert {"render_loop_0", "render_loop_1", "render_loop_2"} <= names
+            assert _wait(lambda: len({e for _, e in SlowTTS.log}) >= 2, 60)   # several engines got work
+            vram["used"] += 9000                                              # a game starts
+            assert _wait(lambda: w.gaming.paused, 10)
+            assert _wait(lambda: not w._busy("render"), 30)                   # leased renders finish
+            assert _wait(lambda: not any(e.loaded for e in w.render_engines), 40), ([e.loaded for e in w.render_engines], w.active, w.status_log[-3:])   # every engine unloaded
+            n = len(SlowTTS.log)
+            time.sleep(2.5)                                                   # > long poll: no loop leases
+            assert len(SlowTTS.log) == n
+            assert not w._busy("render")
+            vram["used"] -= 9000
+            assert _wait(lambda: not w.gaming.paused, 15)
+        finally:
+            w.shutdown()
 
 
 def _wait(pred, timeout=90):

@@ -44,6 +44,7 @@ class GamingSettings(BaseModel):
 class WorkerSettings(BaseModel):
     worker_id: str = "worker"
     translate_lease_limit: int = 8           # sections per translate lease batch (run concurrently)
+    render_loops: int = 2                    # narration loops, each with its own TTS engine (PERF_LOG P3)
     long_poll_s: int = 30
     heartbeat_s: int = 30
     control_port: int = 8790                 # localhost control API (gaming-mode toggle)

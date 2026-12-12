@@ -2,7 +2,8 @@
 
 - **translate**: long-polls for translate leases (up to ``translate_lease_limit`` sections),
   makes sure vLLM is awake, translates them concurrently, sends results.
-- **render**: long-polls for one render lease at a time, renders it with Kokoro, sends the result.
+- **render** (``render_loops`` of them, each with its own TTS engine instance so they really run
+  side by side): long-polls for one render lease at a time, renders it, sends the result.
 - **control** (every ``gaming.poll_s``): reads device VRAM, feeds gaming mode, reports to the
   server and picks up the manual gaming setting, heartbeats active leases, lets the engine
   lifecycle sleep or stop vLLM, unloads Kokoro while paused.
@@ -13,6 +14,7 @@ unloads (decision F). Narration on CPU while paused is ``gaming.cpu_narration_wh
 
 from __future__ import annotations
 
+import functools
 import logging
 import threading
 import time
@@ -37,8 +39,10 @@ class Worker:
                  vcfg: ValidationConfig, normalize: Callable[[str], str] | None, read_vram: Callable[[], float | None],
                  lease_limit: int = 8, long_poll_s: int = 30, heartbeat_s: int = 30, poll_s: float = 10,
                  sentence_gap_s: float = 0.15, block_gap_s: float = 0.7, cpu_tts: TTSEngine | None = None,
-                 pools: tuple[str, ...] = ("translate", "render")) -> None:
+                 pools: tuple[str, ...] = ("translate", "render"), extra_tts: tuple[TTSEngine, ...] = ()) -> None:
+        """``extra_tts``: one more TTS engine per additional render loop (``tts`` drives the first)."""
         self.source, self.engines, self.engine, self.tts = source, engines, engine, tts
+        self.render_engines: tuple[TTSEngine, ...] = (tts, *extra_tts)
         self.data_dir, self.vcfg, self.normalize, self.read_vram = data_dir, vcfg, normalize, read_vram
         self.lease_limit, self.long_poll_s, self.heartbeat_s, self.poll_s = lease_limit, long_poll_s, heartbeat_s, poll_s
         self.sentence_gap_s, self.block_gap_s, self.cpu_tts, self.pools = sentence_gap_s, block_gap_s, cpu_tts, pools
@@ -95,11 +99,14 @@ class Worker:
             for l, r in zip(leases, results):
                 self._submit(l, r, "translated")
 
-    def render_loop(self):
-        caps = WorkerCapabilities(tts_engine=self.tts.id)
+    def render_loop(self, index: int = 0):
+        gpu_tts = self.render_engines[index]
+        caps = WorkerCapabilities(tts_engine=gpu_tts.id)
         while not self.stop.is_set():
             paused = self.gaming.paused
-            engine = self.cpu_tts if (paused and self.cpu_tts) else (None if paused else self.tts)
+            # while paused only the first loop narrates on CPU (if enabled); the others idle
+            cpu = self.cpu_tts if index == 0 else None
+            engine = cpu if (paused and cpu) else (None if paused else gpu_tts)
             if engine is None:
                 time.sleep(1)
                 continue
@@ -108,6 +115,9 @@ class Worker:
                 self._track([l], "render")
                 self._submit(l, render_job(l, engine, self.data_dir, sentence_gap_s=self.sentence_gap_s,
                                            block_gap_s=self.block_gap_s), "rendered")
+
+    def _tts_loaded(self) -> bool:
+        return any(getattr(e, "loaded", False) for e in self.render_engines)
 
     def control_tick(self):
         now = time.monotonic()
@@ -120,7 +130,7 @@ class Worker:
                 worker_id=self.source.worker_id, paused=self.gaming.paused, reason=self.gaming.reason,
                 others_vram_mb=acct.others(device) if device is not None else None, device_vram_mb=device,
                 own_vram_mb=round(acct.own_mb), engine_state=self.engines.lc.state.value,
-                tts_loaded=getattr(self.tts, "loaded", False), active_leases=len(self.active)))
+                tts_loaded=self._tts_loaded(), active_leases=len(self.active)))
             self.gaming.set_manual(GAMING[state.gaming])
         except Exception as e:
             log.warning("control report failed: %s", e)
@@ -133,19 +143,21 @@ class Worker:
                 log.warning("heartbeat failed: %s", e)
             self.last_beat = now
         self.engines.tick(busy=self._busy("translate"))
-        if self.gaming.paused and getattr(self.tts, "loaded", False) and not self._busy("render"):
+        if self.gaming.paused and self._tts_loaded() and not self._busy("render"):
             before = self.read_vram()
-            self.tts.unload()
+            for e in self.render_engines:
+                if getattr(e, "loaded", False):
+                    e.unload()
             time.sleep(2)
             after = self.read_vram()
             if before is not None and after is not None:
                 acct.measure_transition(before, after)
-        if self.engines.lc.state is EngineState.STOPPED and not getattr(self.tts, "loaded", False) \
+        if self.engines.lc.state is EngineState.STOPPED and not self._tts_loaded() \
                 and device is not None and not self.active:
             acct.nothing_loaded(device)
         self.status_log.append({"t": round(now, 1), "device": device, "others": acct.others(device) if device else None,
                                 "own": round(acct.own_mb), "paused": self.gaming.paused, "reason": self.gaming.reason,
-                                "engine": self.engines.lc.state.value, "tts_loaded": getattr(self.tts, "loaded", False),
+                                "engine": self.engines.lc.state.value, "tts_loaded": self._tts_loaded(),
                                 "active": len(self.active)})
 
     def control_loop(self):
@@ -162,20 +174,26 @@ class Worker:
         device = self.read_vram()
         if device is not None and not self.engines.account.started:
             self.engines.account.start(device, self.baseline_override_mb)
-        loops = [self.control_loop] + [getattr(self, f"{p}_loop") for p in self.pools]
-        threads = [threading.Thread(target=self._guard(f), name=f.__name__, daemon=True) for f in loops]
+        loops = [(self.control_loop, "control_loop")]
+        for p in self.pools:
+            if p == "render":
+                loops += [(functools.partial(self.render_loop, i), f"render_loop_{i}")
+                          for i in range(len(self.render_engines))]
+            else:
+                loops.append((getattr(self, f"{p}_loop"), f"{p}_loop"))
+        threads = [threading.Thread(target=self._guard(f, name), name=name, daemon=True) for f, name in loops]
         for t in threads:
             t.start()
         self.threads = threads
         return threads
 
-    def _guard(self, fn):
+    def _guard(self, fn, name):
         def run():
             while not self.stop.is_set():
                 try:
                     fn()
                 except Exception:
-                    log.exception("%s crashed; restarting in 10 s", fn.__name__)
+                    log.exception("%s crashed; restarting in 10 s", name)
                     self.stop.wait(10)
         return run
 
@@ -186,7 +204,8 @@ class Worker:
         for t in getattr(self, "threads", []):
             t.join(max(0.0, deadline - time.monotonic()))
         self.engines.shutdown()
-        try:
-            self.tts.unload()
-        except Exception:
-            pass
+        for e in self.render_engines:
+            try:
+                e.unload()
+            except Exception:
+                pass
