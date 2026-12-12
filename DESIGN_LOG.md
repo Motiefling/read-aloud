@@ -7,12 +7,14 @@ renumbered.
 
 ## Current state
 
-- **Architecture:** restructure into ports and adapters in progress. Phase 0 (safety net)
-  is on `restructure/phase-0`; phase 1 steps 1-8 are being built on `restructure/phase-1`
+- **Architecture:** restructure into ports and adapters, built and waiting for cutover.
+  Branches stack `restructure/phase-0` → `phase-1` → `phase-2a` → `phase-2b`
   ([D1](#d1-2026-12-10-restructure-into-ports-and-adapters),
   [D2](#d2-2026-12-10-phase-1-approved-decisions-and-schema-changes),
-  [D3](#d3-2026-12-10-importing-the-old-data)). New code lives in `readaloud/`; `app/` is
-  unchanged and still what runs in production.
+  [D3](#d3-2026-12-10-importing-the-old-data), [D8](#d8-2026-12-11-phase-2a-the-new-worker-and-the-stages-around-it-steps-913),
+  [D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)). New code lives in
+  `readaloud/`; `app/` is unchanged and still what runs in production. The cutover checklist is
+  `docs/restructure/CUTOVER.md`; the migration dry run on a fresh production backup comes first.
 - **API behavior today** is pinned by golden snapshots in `tests/characterization/`
   (58 tests, every route).
 
@@ -23,15 +25,24 @@ renumbered.
 - **D4:** resolved (decision A, [D6](#d6-2026-12-10-decisions-for-phase-2a-a-f)): status
   stays computed, now in SQL. List 75 ms, queue 106 ms (old 41 / 55), PERF_LOG P8.
 
-- **D7:** recovered chapters have no title and no source URL, so the old "check for updates"
-  can't run on a novel whose last chapter was recovered. Fine until the new acquire stage
-  (which can list the TOC) replaces it?
+- **D7:** resolved ([D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)):
+  migration 0006 fills in the source URLs from the site's chapter list (1,251 of 1,251 on a dev
+  copy). Titles are still empty for recovered chapters; the list has them, if wanted.
 
 - **D8:** gaming mode's "others' VRAM" counts everything that isn't measured as ours (a load's
   CUDA context, Kokoro until its load is measured). Good enough with a GB-sized threshold; a
   per-process reading would need NVML on Linux or a Windows performance counter.
-- **D9:** the acquire pool can't continue a novel whose last chapter has no source URL (the
-  1,251 recovered chapters). Re-list the TOC to find the URL after the last known chapter?
+- **D9:** resolved ([D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)): with the URLs filled in, the acquire pool continues; for
+  e03116b8 it finds no chapter after 2,392 (the site's finale).
+- **D11:** library entries: the compat routes create one implicitly (listening, progress) and
+  ignore `removed_at`; only /api/v2 hides removed entries. Should listening to a removed work in
+  the old PWA bring it back? Today it doesn't.
+- **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
+  the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
+  (private works) exist, which comes with the redesign.
+- **D13:** with the server bound to localhost, the worker reaches `/internal/v1` through
+  `tailscale serve`, so every tailnet device can reach `/internal` (as port 8800 allows today).
+  A worker token on `/internal` would close that; not built (CUTOVER.md open question 2).
 
 ## Timeline
 
@@ -420,3 +431,133 @@ novel in the old app ("scrape more chapters" still works).
   Chinese characters), and an empty speech block is allowed. Tests cover both.
 - `GamingMode.settle` sets the ignore-window instead of extending it: after vLLM started,
   readings were being ignored for the whole 15-minute start timeout.
+
+### D10 (2026-12-12): phase 2b part 1, finishing before the cutover
+
+Branch `restructure/phase-2b` (from `phase-2a`). Nothing in production changed.
+
+**Narration loops.** `worker.render_loops` sets how many render loops the worker runs. Each loop
+has its own TTS engine instance, because `KokoroEngine` holds a lock per instance, so loops sharing
+one engine would take turns. Gaming mode stops every loop from leasing and unloads every engine;
+`test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop` checks this with 3 loops.
+Measurements and the default are in PERF_LOG (2026-12-12, P3).
+
+**Chapter addresses for recovered chapters (D7, D9 resolved).** The 1,251 sections that
+migration 0004 recovered had no `source_ref`, so neither "check for updates" nor the acquire
+pool could continue past them.
+- *Port:* `Source.table_of_contents(url) -> list[TocEntry(url, title)]`, for sources with
+  `has_toc`. The base adapter fetches the book page and follows `full_toc_url` when the page
+  shows only part of the list.
+- *funs.me:* the book page lists only the first 30 chapters. Its "顯示完整章節列表" button goes
+  to `/book/showall.html`, which marks the session "show all" and redirects back to the
+  referring book page, now listing every chapter (sometimes on the alias host `fun8.us`). Sent
+  without a Referer it answers 500. So the fetchers gained an optional `referer`, and the
+  adapter asks for the full list in the same session, with the book page as referrer.
+- *Matching rule* (`core/sources/url_backfill.py`, pure): a missing section takes the list
+  entry at its number plus the offset of the nearest known section. Addresses compare by path,
+  so an alias host still matches. It stays unmatched, with a reason, when there's nothing to
+  line up with, when the known neighbours below and above disagree on the offset, when the
+  position is outside the list or already taken, or when a stored title contradicts the entry's.
+  Titles agree on a prefix, since the old scraper cut long titles short, and "Untitled" counts
+  as no title.
+- *Where it runs:* migration 0006 at cutover (it needs a `toc_lookup` option, which the migrate
+  CLI provides; without one it refuses rather than being recorded as applied, unless
+  `skip_url_backfill` is set). It also runs from `python -m readaloud.apps.cli.backfill_urls`
+  (a dry run by default) at any time. The SQL is in `adapters/persistence/sqlite/url_backfill.py`;
+  the lookup that fetches through the source adapter is in `apps/cli/toc_lookup.py`, with an
+  optional cache so a dry run and the real run see the same lists.
+- *Result on a dev copy:* all 1,251 filled, 0 unmatched. Each of the three works has one
+  consistent offset. Book 1286 (Strongest Abandoned Young Master): 2,393 list entries, 1,135
+  known chapters line up at offset 0, and 1,249 filled. Books 1024 and 2139 have offset −1 (no
+  prologue entry), 1 chapter each. There is **no chapter 2,393**: list entry 2,392 is the last,
+  titled "第二二六六章 你在哪裡（大結局）" (the finale), and its page has no "next" link. A
+  "check for updates" through the acquire pool now finishes `done` with no new chapter; before,
+  it failed with "the last chapter has no source URL".
+- *Live requests:* the chapter lists, then 1 chapter page for the "next" link
+  (`bench/results/phase2b/url_backfill.json`). Lists are cached in `dev-data/work/url_backfill/`.
+
+**Drag-to-reorder.** `pwa/sortable.min.js` (SortableJS 1.15.6) differed from the official build in
+two places. An extra `}` in the drag-over handler (byte 25,322) made it a syntax error, so
+`Sortable` was never defined. A `?` had become `&&` in the shift-select code (byte 42,358). The
+version and path were right; the file itself was corrupt, apparently hand-edited or badly
+copied. It is replaced with the official build, which is now byte-identical (SHA-256 checked).
+The app shell is fetched network-first, so devices get the fixed file without a cache bump.
+(The page's CDN fallback only loads after the queue may already have tried to use Sortable.)
+
+**/api/v2 skeleton** (`apps/server/routes/v2/`, `docs/api/v2.md`): read endpoints for works,
+sections (paged, with stage records, computed status and the latest render), a section's active
+jobs, renders (MP3 and alignment file) and the queue, plus the signed-in user's library: list,
+add, remove, and progress get and put. `GET /api/v2` returns the list of what isn't built yet.
+Removing a library entry hides it: migration 0007 adds `library_entries.removed_at`, and adding
+the work again brings back its progress, marks and tags. This is a **schema change**, a nullable
+column, made because the handoff asked for remove and nothing may be hard-deleted: for Port's
+review. Status values are still the compat API's; the new vocabulary is listed as unfinished.
+Contract tests compare v2 with the compat routes on the same fixture.
+
+**Production config safety.** The live database is on the server's local disk on purpose
+(SQLite over the network share risks corruption), and only `data_dir` is on the shared drive.
+`apps/server/startup_checks.py` makes the new server refuse to start, exit code 78, when:
+- the database file doesn't exist. The check opens it read-only, so it never creates one.
+- it exists but has pending migrations, or isn't a database at all.
+- in production (`require_login` on), `database_path` or `data_dir` is relative.
+
+New databases are made on purpose with `migrate --create`. The unit file in `CUTOVER.md` has
+`RestartPreventExitStatus=78`, so a refused start doesn't loop. `config.yaml.example` shows the
+production layout with generic paths: the database on local disk, `data_dir: /data`, and a bind
+to `127.0.0.1`.
+
+**Cutover plan:** `docs/restructure/CUTOVER.md` has the checklist with a check per step, the new
+unit file in full plus its diff, rollback (about 10 minutes, back to tag `1.0.0`), the cleanup
+after the window, and the open questions for Alan. Machine-specific values go in the gitignored
+`CUTOVER.local.md`. Binding to localhost changes one more thing: the worker can no longer reach
+`/internal` at `http://<server>:8800` and has to go through `tailscale serve` (open question 2
+there, and D13 here).
+
+**Also:** the PC's hostname, used as a worker id in tests and a bench config, was replaced with
+generic ids. The bench scripts now migrate their copies with `skip_url_backfill`.
+
+### D12 (2026-12-12): the catalog model, a refinement of decision 2 (content vs library)
+
+**Decided by Port and Alan:** a model like a household media server. Everyone can browse the
+whole **catalog** of works; each user keeps their own **shelf** (library entries). Decision 2
+already split shared content from per-user library entries. This adds who may *see* a work.
+
+**The rules** (`core/catalog.py`, pure):
+- A work's `visibility` is `catalog` (everyone sees it) or `private` (only `added_by` sees it).
+- **Defaults** (`default_visibility(kind)`): works from web sources go to the catalog; uploads
+  (future: EPUB, PDF, MOBI) are private to whoever added them.
+- `can_see(work, user)`: catalog works, plus the user's own private ones. Every feature uses it;
+  another user's private work answers 404 everywhere, as if it didn't exist.
+- **Sharing** (`visibility_change_refused`): only `added_by` changes a work's visibility. Private
+  → catalog is always allowed. Catalog → private is refused while other users have the work on
+  their shelf, because it would vanish from their libraries.
+
+**Data:** migration 0008 adds `works.visibility` (NOT NULL, default `catalog`, CHECK) and
+`works.added_by` (references `users`), with an index. Migrated works are all `catalog` (all are
+web serials), added by the main listener (Alan). The migration finds him without naming him in
+code: the import already records the user with the most activity as the owner of the old shared
+tags (`compat_settings.tags_owner`); option `works_added_by` overrides it. The report says which
+source was used, not the login.
+
+**API** (`/api/v2`, `docs/api/v2.md`):
+- `GET /catalog`: what the caller can see, by title, with filters (text in title, original
+  title or author; kind; site; source language; on or off my shelf) and paging.
+- `POST /library` with `work_id` or `url`: a URL already in the catalog, in any spelling,
+  matched by canonical identity, only creates a library entry. No acquire request, no jobs, no
+  queueing, no GPU work; a test checks the job, acquire and queue counts don't move. A URL not in
+  the catalog answers 404 (adding new works isn't in v2 yet).
+- `PUT /works/{id}/visibility`: share or unshare.
+- Every existing v2 route filters by `can_see`: works, sections, renders, audio, the library and
+  the queue.
+- `added_by` is shown to the caller only as `added_by_me`, never as another user's login.
+
+**Compat routes and the current PWA:** unchanged in behavior. A work added through the old "Add
+novel" now records `added_by` = the caller and the default visibility (`catalog`). The compat
+routes don't filter by visibility; that's safe while every work is a web serial (all `catalog`),
+and private works only arrive with uploads, which come with the redesign. (Open item D11 is the
+compat routes ignoring a removed library entry; same reasoning.) The catalog screen comes with
+the frontend redesign.
+
+Tests: `tests/compat/test_catalog.py` covers the rules, 0008 on the fixture, private works
+invisible on every v2 route, the filters, add-by-URL without fetching, sharing, and the compat
+add route.

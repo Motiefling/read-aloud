@@ -63,7 +63,7 @@ seems to need reversing one, stop and ask Port first, and check `PERF_LOG.md` /
 | Validation thresholds (length band, loop and near-duplicate checks; separator lines and "(To be continued.)" exempt) | Tuned against real failures from regression runs | Add a test case for whatever prompted the change |
 | vLLM with **AWQ 4-bit** Qwen 2.5 7B | Fastest tested config (~2,700 tok/s batched), ~5.4 GB of weights, no quality loss found | Model, quantization and sampling live in config; compare with `bench.regress` before switching |
 | **Status is calculated, never stored** | The old app's stored counters drifted out of sync. One SQL query computes it, and a test keeps it in line with the Python rules | Optimize the query; don't add stored counters |
-| **Content is separate from libraries** | Works are stored once (deduped by canonical source URL); each user's library entries hold their tags, progress, settings and notes. Two users adding one novel never pay for the GPU work twice | Don't attach user data to works directly |
+| **Content is separate from libraries** (the catalog model) | Works are stored once (deduped by canonical source URL); each user's library entries hold their tags, progress, settings and notes. Two users adding one novel never pay for the GPU work twice. Everyone browses the works visible to them (catalog works plus their own private ones); library entries are each user's personal shelf (DESIGN_LOG D12) | Don't attach user data to works directly. Respect `visibility` (`core/catalog.py`): never show another user's private works |
 | **Replacement rules are shared**, recording `created_by` | A rule changes the translation everyone hears; per-user rules would mean per-user translations | Discuss before adding per-user rules |
 | **Every stage output records an input hash and a config hash** | So a change (new glossary, new voice) marks exactly what's stale; a voice change re-runs only narration | New stage settings must feed into the config hash |
 | **No Celery, no Redis** | Celery only launched one loop, and Redis was only its broker and a wake-up signal. The worker long-polls the server | Don't add a message broker without discussion |
@@ -134,6 +134,10 @@ Imports only point **down** these layers, never up or sideways:
   audio. Keep block ids stable from source through translation to audio.
 - **Glossary:** pinned translations for recurring terms, fed by logging where the token
   block overrode the model's first choice.
+- **Catalog model:** everyone can browse all works visible to them (catalog works plus their own
+  private ones); each user's library entries are their personal shelf. Works from web sources
+  default to `catalog`; uploads default to `private`, with a toggle to share. Features must
+  respect `visibility` and never show another user's private works.
 - **Frontend redesign** against a documented `/api/v2`. The current PWA keeps working
   through a compatibility layer until then.
 

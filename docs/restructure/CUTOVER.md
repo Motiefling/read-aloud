@@ -186,15 +186,18 @@ PC. Times are rough estimates.
            --legacy-novels /data/novels --config /opt/read-aloud/config.server.yaml \
            --toc-cache /root/toc-cache-<date> --report /root/migration-<date>-dry.json --dry-run
 
-   Check: exit code 0; `applied` lists `0000` through `0007`; the counts and the invariants in the
+   Check: exit code 0; `applied` lists `0000` through `0008`; the counts and the invariants in the
    report match the part 2 dry run (same works, sections, listened marks, progress rows, renders;
-   `recovered.total_recovered` 1,251; `url_backfill.total_filled` 1,251, `total_unmatched` 0).
+   `recovered.total_recovered` 1,251; `url_backfill.total_filled` 1,251, `total_unmatched` 0;
+   `visibility.added_by` names the import's main listener, not "nobody").
    Any invariant failing, or a count that differs and can't be explained by listening done since
    the part 2 backup: **stop and roll back** (nothing has changed yet, so just start the old
    service again: section 8, steps 4-6).
 2. **The real run:** the same command without `--dry-run`, with `--report /root/migration-<date>.json`.
    Check: exit code 0; the report matches the dry run's;
-   `sqlite3 /opt/read-aloud/data/audiobooks.db "SELECT MAX(version) FROM schema_version"` prints `7`.
+   `sqlite3 /opt/read-aloud/data/audiobooks.db "SELECT MAX(version) FROM schema_version"` prints `8`, and
+   `sqlite3 /opt/read-aloud/data/audiobooks.db "SELECT visibility, COUNT(*) FROM works GROUP BY 1"` shows only
+   `catalog`.
 
 ## 5. Start and smoke-test (15 min)
 

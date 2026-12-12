@@ -146,7 +146,7 @@ cutover. Imports in `readaloud/` only point down the layers (enforced by
 `tests/unit/test_layers.py`).
 
 ```
-readaloud/                 # new core (phases 1-2a), not deployed yet
+readaloud/                 # new core (phases 1-2b), not deployed yet
   base/                    # layer 1: models, ids, clock, vocab, config/ (one file per area)
   contracts/v1/            # layer 1: versioned worker <-> server messages (leases, results, control)
   core/                    # layer 2: rules written against ports
@@ -159,9 +159,11 @@ readaloud/                 # new core (phases 1-2a), not deployed yet
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
     rules/replacements.py  # find/replace rules and their staleness hash
-    sources/identity.py    # canonical source URLs (dedup)
+    sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
+                           #   chapter URLs from a site's chapter list)
   adapters/                # layer 3: one folder per technology
-    persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import + recovery, legacy view
+    persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import + recovery, legacy view,
+                           #   url_backfill.py
     storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
     sources/               # fetchers, base class, sites/ (one module per site), registry
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
@@ -170,14 +172,19 @@ readaloud/                 # new core (phases 1-2a), not deployed yet
     gpu/nvidia_smi.py      # device VRAM readings
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
-    server/                # FastAPI: compat routes (today's /api, /internal), /internal/v1, worker
-                           #   control, acquire pool; python -m readaloud.apps.server
-    worker/                # long-poll worker: translate + render pools, engine manager, control loop;
+    server/                # FastAPI: compat routes (today's /api, /internal), /api/v2 (routes/v2/,
+                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, startup
+                           #   checks; python -m readaloud.apps.server
+    worker/                # long-poll worker: translate pool, render loops (worker.render_loops),
+                           #   engine manager, control loop;
                            #   python -m readaloud.apps.worker
-    cli/                   # migrate, migration_report, db_digest, verify_legacy_text, gaming
+    cli/                   # migrate (--create), backfill_urls, migration_report, db_digest,
+                           #   verify_legacy_text, gaming
 scripts/                   # recover_orphan_chapters.py (current app), gaming.bat, older one-offs
-bench/                     # regress/ (regression runner), rehearsal/ (dress rehearsal, gaming test),
-                           #   sources/ (fixture recorder, acquire check)
+bench/                     # regress/ (regression runner), rehearsal/ (dress rehearsal, gaming test,
+                           #   render loops, Kokoro threads, PWA reorder check), sources/ (fixture
+                           #   recorder, acquire check, URL backfill check)
+docs/                      # api/v2.md, restructure/ (proposal, CUTOVER.md, recovery), figures/
 app/                       # the current app (production)
   main.py              # FastAPI entry point
   config.py            # Pydantic settings loaded from config.yaml
