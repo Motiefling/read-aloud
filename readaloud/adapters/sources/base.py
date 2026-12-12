@@ -9,13 +9,14 @@ A site module subclasses ``SiteSource`` and fills in only what is particular to 
 
 from __future__ import annotations
 
+import asyncio
 import re
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
 from ...base.config import ScraperSettings, SiteProfile
-from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError
+from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, TocEntry
 from .fetch import BrowserFetcher, HttpFetcher
 
 
@@ -92,6 +93,14 @@ class SiteSource:
     def toc_urls(self, soup: BeautifulSoup, url: str) -> list[str]:
         return []
 
+    def toc_entries(self, soup: BeautifulSoup, url: str) -> list[TocEntry]:
+        """The list with titles; sites whose links carry no title keep the default."""
+        return [TocEntry(u, "") for u in self.toc_urls(soup, url)]
+
+    def full_toc_url(self, soup: BeautifulSoup, url: str) -> str | None:
+        """When the book page shows only part of the list: where the complete list is."""
+        return None
+
     # ---------------- Source ----------------
     async def first_chapter_url(self, url: str) -> str:
         if self.is_chapter_url(url):
@@ -108,6 +117,19 @@ class SiteSource:
 
     async def next_chapter_url(self, url: str) -> str | None:
         return self.parse_next(self.soup(await self.fetcher.get(url)), url)
+
+    async def table_of_contents(self, url: str) -> list[TocEntry]:
+        if not self.capabilities.has_toc:
+            raise SourceError(f"{self.id} has no table of contents")
+        soup = self.soup(await self.fetcher.get(url))
+        full = self.full_toc_url(soup, url)
+        if full:
+            await asyncio.sleep(self.scraper.request_delay_seconds)
+            soup = self.soup(await self.fetcher.get(full, referer=url))    # funs.me returns to the referrer
+        entries = self.toc_entries(soup, url)       # links resolve against the work's own book URL
+        if not entries:
+            raise SourceError(f"no chapters found on {full or url}")
+        return entries
 
     async def close(self) -> None:
         await self.fetcher.close()

@@ -5,7 +5,7 @@ Lives in the app layer because it imports the old package; it goes away with ``a
 from __future__ import annotations
 
 from ...base.config import SiteProfile
-from ...core.ports.source import ChapterPage, SourceCapabilities
+from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError
 
 
 class LegacyScraperSource:
@@ -35,6 +35,9 @@ class LegacyScraperSource:
         async with _create_fetcher(profile, settings.scraper) as fetch:
             r = await scrape_chapter(fetch, url, domain, profile)
         return ChapterPage(url=url, title=r["title"], text=r["chinese_text"], next_url=r["next_url"])
+
+    async def table_of_contents(self, url: str):
+        raise SourceError(f"{self.id}: the old scraper has no chapter list (no has_toc)")
 
     async def next_chapter_url(self, url: str) -> str | None:
         from app.config import settings

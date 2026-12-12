@@ -15,8 +15,8 @@ class HttpFetcher:
         self.encoding = encoding
         self.client = httpx.AsyncClient(headers={"User-Agent": user_agent}, follow_redirects=True, timeout=timeout_s)
 
-    async def get(self, url: str) -> str:
-        r = await self.client.get(url)
+    async def get(self, url: str, referer: str | None = None) -> str:
+        r = await self.client.get(url, headers={"Referer": referer} if referer else None)
         r.raise_for_status()
         if self.encoding:
             return r.content.decode(self.encoding, errors="replace")
@@ -40,9 +40,9 @@ class BrowserFetcher:
             self._page = await ctx.new_page()
         return self._page
 
-    async def get(self, url: str) -> str:
+    async def get(self, url: str, referer: str | None = None) -> str:
         page = await self._ensure()
-        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await page.goto(url, wait_until="domcontentloaded", timeout=30000, referer=referer)
         await page.wait_for_timeout(self.wait_ms)
         for attempt in range(4):            # a bot check may still be redirecting: let it land
             try:
@@ -74,8 +74,8 @@ class Recording:
         self.inner, self.folder = inner, folder
         folder.mkdir(parents=True, exist_ok=True)
 
-    async def get(self, url: str) -> str:
-        html = await self.inner.get(url)
+    async def get(self, url: str, **kw) -> str:
+        html = await self.inner.get(url, **kw)
         name = fixture_name(url)
         (self.folder / name).write_text(html, encoding="utf-8")
         with open(self.folder / "index.tsv", "a", encoding="utf-8") as f:

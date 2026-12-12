@@ -27,6 +27,13 @@ class ChapterPage:
     next_url: str | None
 
 
+@dataclass(frozen=True)
+class TocEntry:
+    """One line of a site's chapter list, in the site's order."""
+    url: str
+    title: str
+
+
 class SourceError(Exception):
     """The page was fetched but couldn't be parsed (layout changed, wrong page)."""
 
@@ -44,5 +51,8 @@ class Source(Protocol):
     async def next_chapter_url(self, url: str) -> str | None:
         """Only the "next chapter" link of a page (to continue past the last known chapter
         without re-fetching any chapter's content, decision B)."""
+        ...
+    async def table_of_contents(self, url: str) -> list[TocEntry]:
+        """Every chapter the book page lists (``has_toc`` only; raises ``SourceError`` otherwise)."""
         ...
     async def close(self) -> None: ...
