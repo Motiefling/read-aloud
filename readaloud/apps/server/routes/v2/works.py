@@ -1,0 +1,143 @@
+"""/api/v2 works, sections and renders (read only). Content is shared by every user."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from .....base.vocab import Stage
+from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
+                      WorkSummary)
+
+router = APIRouter()
+STAGES = (Stage.ACQUIRE, Stage.NORMALIZE, Stage.TRANSLATE, Stage.SPEECH_PREP, Stage.VALIDATE)
+
+
+def deps(request: Request):
+    return request.app.state.deps
+
+
+def work_summary(work, counts, queued: bool) -> dict:
+    return {"id": work.id, "title": work.title, "original_title": work.original_title, "author": work.author,
+            "kind": work.kind.value, "source_lang": work.source_lang, "target_lang": work.target_lang,
+            "acquire_state": work.acquire_state.value, "sections": sum(counts.values()),
+            "status_counts": dict(counts), "in_queue": queued}
+
+
+def render_out(section_id: str, r) -> dict | None:
+    if r is None:
+        return None
+    return {"preset_hash": r.preset_hash, "duration_s": r.duration_s, "bytes": r.bytes, "alignment": r.alignment.value,
+            "created_at": r.created_at,
+            "audio_url": f"/api/v2/sections/{section_id}/audio" if r.audio_key else None,
+            "alignment_url": f"/api/v2/sections/{section_id}/alignment" if r.alignment.value == "full" else None}
+
+
+def section_out(sec, status: str, records: dict, render) -> dict:
+    stages = {}
+    for st in STAGES:
+        rec = records.get((sec.id, st))
+        if rec is not None:
+            stages[st.value] = {"state": rec.state.value, "updated_at": rec.updated_at, "detail": rec.detail or {}}
+    return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, "label": sec.label,
+            "title": sec.title, "title_translated": sec.title_translated, "source_url": sec.source_ref,
+            "status": status, "stages": stages, "render": render_out(sec.id, render)}
+
+
+def _work_or_404(s, work_id: str):
+    work = s.works.get_work(work_id)
+    if work is None:
+        raise HTTPException(404, "work not found")
+    return work
+
+
+@router.get("/works", response_model=list[WorkSummary], summary="All works (shared content)")
+def list_works(http: Request):
+    with deps(http).store.session() as s:
+        works = s.works.list_works()
+        counts = s.works.status_counts([w.id for w in works])
+        queued = {e.work_id for e in s.queue.entries()}
+        return [work_summary(w, counts.get(w.id, {}), w.id in queued) for w in works]
+
+
+@router.get("/works/{work_id}", response_model=WorkDetail, summary="One work, with its sources and queue state")
+def get_work(work_id: str, http: Request):
+    with deps(http).store.session() as s:
+        work = _work_or_404(s, work_id)
+        q = s.queue.entry(work_id)
+        out = work_summary(work, s.works.status_counts([work_id]).get(work_id, {}), q is not None)
+        out.update(sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
+                   queue_position=q.position if q else None, queue_paused=q.paused if q else None,
+                   created_at=work.created_at, updated_at=work.updated_at)
+        return out
+
+
+@router.get("/works/{work_id}/sections", response_model=SectionPage,
+            summary="A work's sections in reading order, with stage states and the latest render")
+def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000)):
+    with deps(http).store.session() as s:
+        _work_or_404(s, work_id)
+        secs = [x for x in s.works.sections(work_id) if x.removed_at is None]
+        page = secs[offset:offset + limit]
+        statuses = s.works.statuses(work_id=work_id)
+        records = s.works.stage_records(work_id)
+        renders = s.works.latest_renders(work_id)
+        return {"work_id": work_id, "total": len(secs), "offset": offset, "limit": limit,
+                "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id)) for x in page]}
+
+
+def _section_or_404(s, section_id: str):
+    sec = s.works.section(section_id)
+    if sec is None or sec.removed_at is not None:
+        raise HTTPException(404, "section not found")
+    return sec
+
+
+@router.get("/sections/{section_id}", response_model=SectionDetail, summary="One section, with its active jobs")
+def get_section(section_id: str, http: Request):
+    with deps(http).store.session() as s:
+        sec = _section_or_404(s, section_id)
+        records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
+        out = section_out(sec, s.works.statuses(section_id=section_id).get(section_id, "pending"), records,
+                          s.works.latest_render(section_id))
+        out["active_jobs"] = [JobOut(stage=j.stage.value, state=j.state.value, attempts=j.attempts,
+                                     last_error=j.last_error) for j in s.queue.active_jobs(section_id)]
+        return out
+
+
+@router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's latest render")
+def get_render(section_id: str, http: Request):
+    with deps(http).store.session() as s:
+        _section_or_404(s, section_id)
+        r = render_out(section_id, s.works.latest_render(section_id))
+    if r is None:
+        raise HTTPException(404, "no audio for this section yet")
+    return r
+
+
+def _render_file(http: Request, section_id: str, suffix: str | None):
+    d = deps(http)
+    with d.store.session() as s:
+        _section_or_404(s, section_id)
+        r = s.works.latest_render(section_id)
+    if r is None or not r.audio_key:
+        raise HTTPException(404, "no audio for this section yet")
+    key = r.audio_key if suffix is None else r.audio_key.rsplit(".", 1)[0] + suffix
+    path = d.files.local_path(key)
+    if path is None or not path.exists():
+        raise HTTPException(404, "file not found in storage")
+    return path
+
+
+@router.get("/sections/{section_id}/audio", summary="The latest render's MP3",
+            responses={200: {"content": {"audio/mpeg": {}}}})
+def get_audio(section_id: str, http: Request):
+    return FileResponse(str(_render_file(http, section_id, None)), media_type="audio/mpeg")
+
+
+@router.get("/sections/{section_id}/alignment", summary="Sentence timings of the latest render (read-along)")
+def get_alignment(section_id: str, http: Request):
+    path = _render_file(http, section_id, ".align.json")
+    return JSONResponse(json.loads(path.read_text(encoding="utf-8")))

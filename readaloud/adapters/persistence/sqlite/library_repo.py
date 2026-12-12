@@ -43,6 +43,26 @@ class SqliteLibraryRepository:
                          "VALUES (?, ?, ?, NULL, ?)", (entry.id, user_id, work_id, now))
         return entry
 
+    def entries(self, user_id: str) -> list[LibraryEntry]:
+        """The user's library (entries not removed), oldest first."""
+        tags = self.tags_by_work(user_id)
+        return [rows.entry(r, tuple(tags.get(r["work_id"], ()))) for r in self.con.execute(
+            "SELECT e.* FROM library_entries e JOIN works w ON w.id = e.work_id WHERE e.user_id = ? "
+            "AND e.removed_at IS NULL AND w.removed_at IS NULL ORDER BY e.added_at, e.work_id", (user_id,))]
+
+    def add_entry(self, user_id: str, work_id: str, now: str) -> LibraryEntry:
+        """Put a work in the library; a removed entry comes back with its progress and marks."""
+        entry = self.ensure_entry(user_id, work_id, now)
+        if entry.removed_at is not None:
+            self.con.execute("UPDATE library_entries SET removed_at = NULL WHERE id = ?", (entry.id,))
+            entry = replace(entry, removed_at=None)
+        return entry
+
+    def remove_entry(self, user_id: str, work_id: str, now: str) -> bool:
+        """Hide the entry (soft delete). False if there was none to remove."""
+        return self.con.execute("UPDATE library_entries SET removed_at = ? WHERE user_id = ? AND work_id = ? "
+                                "AND removed_at IS NULL", (now, user_id, work_id)).rowcount > 0
+
     def tags_by_work(self, user_id: str) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {}
         for r in self.con.execute("SELECT e.work_id, t.tag FROM entry_tags t JOIN library_entries e ON e.id = t.entry_id "

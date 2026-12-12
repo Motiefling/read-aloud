@@ -48,7 +48,8 @@ def rule(r: sqlite3.Row) -> ReplacementRule:
 
 def entry(r: sqlite3.Row, tags: tuple[str, ...] = ()) -> LibraryEntry:
     return LibraryEntry(id=r["id"], user_id=r["user_id"], work_id=r["work_id"], preset_hash=r["preset_hash"],
-                        added_at=r["added_at"], tags=tags)
+                        added_at=r["added_at"], tags=tags,
+                        removed_at=r["removed_at"] if "removed_at" in r.keys() else None)
 
 
 def progress(r: sqlite3.Row) -> Progress:

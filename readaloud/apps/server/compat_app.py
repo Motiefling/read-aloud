@@ -30,7 +30,7 @@ from ...base.models import VoicePreset
 from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
 from .deps import ServerDeps
-from .routes import internal_v1, worker_control
+from .routes import internal_v1, v2, worker_control
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
 
 log = logging.getLogger(__name__)
@@ -115,6 +115,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(worker_control.internal_router, prefix="/internal/v1/control", tags=["internal v1"])
     app.include_router(internal_v1.router, prefix="/internal/v1", tags=["internal v1"])
     app.include_router(worker_control.api_router, prefix="/api/worker", tags=["worker"])
+    app.include_router(v2.router, prefix="/api/v2", tags=["v2"])
     app.include_router(internal.router, prefix="/internal", tags=["internal"])
     app.include_router(websocket_router, tags=["websocket"])
 

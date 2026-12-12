@@ -1,0 +1,132 @@
+"""Response and request models of /api/v2 (they are what the OpenAPI docs show).
+
+Field names are the new vocabulary: a *work* (a novel, later a book file) has *sections*
+(chapters); each section goes through *stages* and gets *renders* (audio for one voice preset).
+A user's *library* holds *entries* (one per work they follow) with their progress.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+STATUSES = ("pending | scraped | translated | audio_ready | error (the compat API's computed chapter status, "
+            "core/legacy/status.py; see docs/api/v2.md)")
+
+
+class SourceOut(BaseModel):
+    source: str = Field(description="the site, e.g. funs.me")
+    url: str = Field(description="the work's canonical address on that site")
+
+
+class WorkSummary(BaseModel):
+    id: str
+    title: str
+    original_title: str | None = None
+    author: str | None = None
+    kind: str = Field(description="web_serial (more kinds with file uploads)")
+    source_lang: str
+    target_lang: str
+    acquire_state: str = Field(description="pending | running | done | failed: fetching chapters from the source")
+    sections: int = Field(description="live sections (chapters)")
+    status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}")
+    in_queue: bool
+
+
+class WorkDetail(WorkSummary):
+    sources: list[SourceOut]
+    queue_position: int | None = None
+    queue_paused: bool | None = None
+    created_at: str
+    updated_at: str
+
+
+class StageOut(BaseModel):
+    state: str = Field(description="done | failed | skipped")
+    updated_at: str
+    detail: dict = Field(default_factory=dict)
+
+
+class RenderOut(BaseModel):
+    preset_hash: str = Field(description="which voice preset the audio was made with")
+    duration_s: float | None = None
+    bytes: int | None = None
+    alignment: str = Field(description="full: a sentence timing file exists; none: legacy audio without one")
+    created_at: str
+    audio_url: str | None = None
+    alignment_url: str | None = None
+
+
+class SectionOut(BaseModel):
+    id: str
+    work_id: str
+    ordinal: int = Field(description="reading order, 1..n")
+    number: int | None = Field(None, description="the source's chapter number (may have gaps)")
+    label: str | None = None
+    title: str | None = None
+    title_translated: str | None = None
+    source_url: str | None = None
+    status: str = Field(description=f"computed from the stages, never stored: {STATUSES}")
+    stages: dict[str, StageOut] = Field(description="acquire, normalize, translate, speech_prep, validate")
+    render: RenderOut | None = Field(None, description="the latest render, if any")
+
+
+class JobOut(BaseModel):
+    stage: str
+    state: str = Field(description="pending | leased")
+    attempts: int
+    last_error: str | None = None
+
+
+class SectionDetail(SectionOut):
+    active_jobs: list[JobOut]
+
+
+class SectionPage(BaseModel):
+    work_id: str
+    total: int
+    offset: int
+    limit: int
+    sections: list[SectionOut]
+
+
+class ProgressOut(BaseModel):
+    section_id: str
+    number: int | None = None
+    position_s: float
+    speed: float
+    block_id: str | None = None
+    updated_at: str
+
+
+class ProgressIn(BaseModel):
+    section_id: str
+    position_s: float = Field(ge=0)
+    speed: float | None = Field(None, gt=0, le=5, description="playback speed for this work; omitted keeps the current one")
+    block_id: str | None = Field(None, description="the paragraph being heard (read-along)")
+
+
+class LibraryEntryOut(BaseModel):
+    work_id: str
+    title: str
+    added_at: str
+    tags: list[str]
+    preset_hash: str | None = Field(None, description="the entry's own voice; null = the user's default")
+    progress: ProgressOut | None = None
+    sections: int
+    status_counts: dict[str, int]
+
+
+class QueueItemOut(BaseModel):
+    work_id: str
+    title: str
+    position: int
+    paused: bool
+    sections: int
+    status_counts: dict[str, int]
+
+
+class ApiIndex(BaseModel):
+    version: str
+    user: str
+    resources: dict[str, str]
+    unfinished: list[str]

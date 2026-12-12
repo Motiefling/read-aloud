@@ -21,6 +21,7 @@ class LibraryEntry:
     added_at: str
     preset_hash: str | None = None   # None = the user's default voice
     tags: tuple[str, ...] = ()
+    removed_at: str | None = None    # taken out of the library (hidden, kept)
 
 
 @dataclass(frozen=True, slots=True)
