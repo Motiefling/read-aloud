@@ -38,7 +38,7 @@ def main() -> int:
     db = WORK / "data" / "audiobooks.db"
     shutil.copy(PROJECT_ROOT / "dev-data" / "work" / "p2a_recover.db", db)
     from readaloud.adapters.persistence.sqlite.migrator import migrate
-    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True})   # pending ones only (0005)
+    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True, "skip_url_backfill": True})   # pending ones only (0005)
     pages_dir = WORK / "pages"
     fetched: list[str] = []
 

@@ -34,6 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", required=True, type=Path)
     ap.add_argument("--dry-run", action="store_true", help="apply, report, then roll back")
+    ap.add_argument("--create", action="store_true",
+                    help="create a new, empty database at --db (the server never creates one)")
     ap.add_argument("--target", type=int, help="stop after this migration number")
     ap.add_argument("--now", help="timestamp to record (default: current UTC time)")
     ap.add_argument("--legacy-novels", type=Path,
@@ -52,8 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     check_safe(args.db)
-    if not args.db.exists():
-        sys.exit(f"{args.db} does not exist")
+    if not args.db.exists() and not args.create:
+        sys.exit(f"{args.db} does not exist (pass --create to make a new, empty database)")
+    if args.db.exists() and args.create:
+        sys.exit(f"{args.db} already exists; --create only makes new databases")
     settings = load_settings(args.config)
     tts = settings.tts
     options = {"voice": args.voice or tts.voice, "speed": tts.speed, "tts_engine": tts.engine}

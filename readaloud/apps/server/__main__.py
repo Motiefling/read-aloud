@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 
@@ -23,8 +24,14 @@ def main(argv=None) -> int:
 
     from ...base.config import load_settings
     from .compat_app import build_deps, create_app
+    from .startup_checks import EXIT_CODE, StartupRefused
     settings = load_settings(a.config)
-    uvicorn.run(create_app(build_deps(settings)), host=a.host, port=a.port or settings.server.port, log_level="info")
+    try:
+        deps = build_deps(settings)
+    except StartupRefused as e:
+        print(e, file=sys.stderr, flush=True)
+        return EXIT_CODE
+    uvicorn.run(create_app(deps), host=a.host, port=a.port or settings.server.port, log_level="info")
     return 0
 
 

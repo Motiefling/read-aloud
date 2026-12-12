@@ -56,10 +56,18 @@ database:          # new server only (readaloud/); the old app ignores it
   cache_mb: 256    # SQLite page cache per connection
   mmap_mb: 1024    # memory-mapped reads; 0 if the database file is on a network drive
 server:
-  require_login: true   # new server only: refuse /api calls without a Tailscale login; false only in a dev config
-  data_dir: ./data
-  database_path: ./data/audiobooks.db
-  host: 0.0.0.0
+  # Production layout (the home server). Paths are generic examples; put the real ones in your
+  # own config.yaml / config.server.yaml (gitignored).
+  # - database_path: on the server's LOCAL disk. SQLite over a network share risks corruption.
+  # - data_dir: the shared drive. Chapter text and audio live here; the worker writes audio too.
+  # Both must be absolute in production (require_login on): the new server refuses relative paths
+  # there, and refuses to start if the database file is missing or not migrated (it never creates
+  # one; make a new one on purpose with python -m readaloud.apps.cli.migrate --db PATH --create).
+  # A dev config sets require_login: false and points both at a copy under dev-data/.
+  require_login: true   # new server only: refuse /api calls without a Tailscale login
+  data_dir: /data                                     # shared storage
+  database_path: /opt/read-aloud/data/audiobooks.db   # local disk
+  host: 127.0.0.1       # Tailscale serve proxies to localhost; never bind a public interface
   port: 8800
 translation:
   device: cuda

@@ -90,7 +90,7 @@ def main(argv=None) -> int:
     db = data / "audiobooks.db"
     shutil.copy(a.source_db, db)
     from readaloud.adapters.persistence.sqlite.migrator import migrate
-    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True})   # apply anything newer (0005)
+    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True, "skip_url_backfill": True})   # apply anything newer (0005)
     con = sqlite3.connect(db)
     with con:
         con.execute("UPDATE jobs SET state = 'cancelled' WHERE state IN ('pending', 'leased') AND section_id NOT IN "

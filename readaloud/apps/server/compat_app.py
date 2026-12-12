@@ -128,6 +128,8 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
 def build_deps(settings: Settings) -> ServerDeps:
     """Real dependencies. The voice for renders comes from the old app's live settings object,
     which the (old) voice-select route mutates."""
+    from .startup_checks import run_startup_checks
+    run_startup_checks(settings)          # refuses a missing, unmigrated or (in production) relative database
     from app.config import settings as old_settings
     from app.pipeline import scraper
     from app.queue_signal import notify_queue_changed

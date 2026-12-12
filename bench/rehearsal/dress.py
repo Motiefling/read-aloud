@@ -52,7 +52,7 @@ def setup() -> Path:
     db = data / "audiobooks.db"
     shutil.copy(ROOT / "dev-data" / "work" / "p2a_recover.db", db)
     from readaloud.adapters.persistence.sqlite.migrator import migrate
-    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True})
+    migrate(db, now="2026-12-11 00:00:00", options={"skip_orphan_recovery": True, "skip_url_backfill": True})
     con = sqlite3.connect(db)
     with con:
         lo, hi = TARGET[RECOVERED].start, TARGET[RECOVERED].stop - 1

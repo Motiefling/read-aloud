@@ -61,6 +61,8 @@ def setup(n: int) -> tuple[Path, Path, list[str]]:
         shutil.copytree(SRC / "data" / sub, data / sub)
     db = data / "audiobooks.db"
     shutil.copy(SRC / "data" / "audiobooks.db", db)
+    from readaloud.adapters.persistence.sqlite.migrator import migrate
+    migrate(db, now="2026-12-12 00:00:00", options={"skip_orphan_recovery": True, "skip_url_backfill": True})
     ids = render_sections(db)
     con = sqlite3.connect(db)
     with con:
