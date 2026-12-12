@@ -22,8 +22,11 @@ _PRONOUNCEABLE = re.compile(r"\w", re.UNICODE)
 class KokoroEngine:
     id = "kokoro"
 
-    def __init__(self, *, lang_code: str = "a", device: str = "cuda", sample_rate: int = 24000) -> None:
-        self.lang_code, self.device = lang_code, device
+    def __init__(self, *, lang_code: str = "a", device: str = "cuda", sample_rate: int = 24000,
+                 cpu_threads: int = 0) -> None:
+        """``cpu_threads``: PyTorch's CPU thread count, set when the model loads (process-wide;
+        0 leaves PyTorch's default). On CUDA, 1 is as fast and leaves the cores free."""
+        self.lang_code, self.device, self.cpu_threads = lang_code, device, cpu_threads
         self.capabilities = TTSCapabilities(languages=("en",), supports_voice_mix=True, sample_rate=sample_rate)
         self._pipeline = None
         self._voices: dict[str, object] = {}
@@ -38,6 +41,9 @@ class KokoroEngine:
             for name in ("phonemizer", "phonemizer.backend", "phonemizer.backend.espeak"):
                 logging.getLogger(name).setLevel(logging.CRITICAL)
             warnings.filterwarnings("ignore", message=r".*words count mismatch.*")
+            if self.cpu_threads > 0:
+                import torch
+                torch.set_num_threads(self.cpu_threads)
             from kokoro import KPipeline
             self._pipeline = KPipeline(lang_code=self.lang_code, device=self.device)
         return self._pipeline

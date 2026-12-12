@@ -40,7 +40,7 @@ def build(settings, pools: tuple[str, ...]) -> Worker:
     if settings.translate_stage.convert_traditional:
         from opencc import OpenCC
         normalize = OpenCC("t2s").convert
-    tts = [KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate)
+    tts = [KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate, cpu_threads=t.cpu_threads)
            for _ in range(max(1, w.render_loops))]
     worker = Worker(source=HttpWorkSource(settings.internal_api.base_url, w.worker_id), engines=engines, engine=engine,
                   tts=tts[0], extra_tts=tuple(tts[1:]),

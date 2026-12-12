@@ -51,8 +51,9 @@ def render_sections(db: Path) -> list[str]:
     return ids
 
 
-def setup(n: int) -> tuple[Path, Path, list[str]]:
-    d = WORK / f"n{n}"
+def setup(n: int, procs: int = 1, cpu_threads: int = 0) -> tuple[list[Path], Path, list[str]]:
+    """``procs`` > 1: that many worker processes with one loop each (one config per process)."""
+    d = WORK / ((f"n{n}" if procs == 1 else f"p{procs}") + f"_t{cpu_threads}")
     if d.exists():
         shutil.rmtree(d)
     data = d / "data"
@@ -77,9 +78,20 @@ def setup(n: int) -> tuple[Path, Path, list[str]]:
     text = CONFIG.format(data=data.as_posix(), db=db.as_posix(), port=PORT, hf=HF_CACHE_WSL,
                          blocked=(ROOT / "bench/results/blocked_tokens.json").as_posix(), logs=(d / "logs").as_posix(),
                          sleep_s=300, stop_s=1800, resume_s=60)
-    text = text.replace("  translate_lease_limit: 10\n", f"  translate_lease_limit: 10\n  render_loops: {n}\n")
-    cfg.write_text(text, encoding="utf-8")
-    return cfg, db, ids
+    # tts.cpu_threads: 0 = PyTorch's default (what the first runs used, before the setting existed)
+    text = text.replace("  pause_between_paragraphs_ms: 700\n",
+                        f"  pause_between_paragraphs_ms: 700\n  cpu_threads: {cpu_threads}\n")
+    if procs == 1:
+        text = text.replace("  translate_lease_limit: 10\n", f"  translate_lease_limit: 10\n  render_loops: {n}\n")
+        cfg.write_text(text, encoding="utf-8")
+        return [cfg], db, ids
+    cfgs = []
+    for i in range(procs):
+        c = d / f"config_{i}.yaml"
+        c.write_text(text.replace("  translate_lease_limit: 10\n", "  translate_lease_limit: 10\n  render_loops: 1\n")
+                     .replace("worker_id: rehearsal-worker", f"worker_id: rehearsal-worker-{i}"), encoding="utf-8")
+        cfgs.append(c)
+    return cfgs, db, ids
 
 
 def done_count(db: Path, ids: list[str]) -> tuple[int, int]:
@@ -104,8 +116,9 @@ def audio_seconds(db: Path, ids: list[str]) -> float:
     return round(total, 1)
 
 
-def run(n: int) -> dict:
-    cfg, db, ids = setup(n)
+def run(n: int, procs: int = 1, cpu_threads: int = 0) -> dict:
+    cfgs, db, ids = setup(n, procs, cpu_threads)
+    cfg = cfgs[0]
     logs = cfg.parent / "logs"
     env = {**os.environ, "READ_ALOUD_CONFIG": str(cfg), "PYTHONIOENCODING": "utf-8"}
     idle_mem, _ = smi()
@@ -121,7 +134,8 @@ def run(n: int) -> dict:
     srv = subprocess.Popen([sys.executable, "-m", "readaloud.apps.server", "--config", str(cfg), "--port", str(PORT)],
                            cwd=ROOT, env=env, stdout=open(logs / "server.log", "w"), stderr=subprocess.STDOUT)
     wrk = None
-    res: dict = {"loops": n, "chapters": len(ids), "idle_vram_mb": idle_mem}
+    res: dict = {"loops": n if procs == 1 else procs, "mode": "threads" if procs == 1 else "processes",
+                 "cpu_threads": cpu_threads, "chapters": len(ids), "idle_vram_mb": idle_mem}
     try:
         for _ in range(60):
             try:
@@ -131,8 +145,10 @@ def run(n: int) -> dict:
                 time.sleep(1)
         threading.Thread(target=sampler, daemon=True).start()
         t0 = time.time()
-        wrk = subprocess.Popen([sys.executable, "-m", "readaloud.apps.worker", "--config", str(cfg), "--pools", "render"],
-                               cwd=ROOT, env=env, stdout=open(logs / "worker.log", "w"), stderr=subprocess.STDOUT)
+        wrk = [subprocess.Popen([sys.executable, "-m", "readaloud.apps.worker", "--config", str(c), "--pools", "render"],
+                                cwd=ROOT, env={**env, "READ_ALOUD_CONFIG": str(c)},
+                                stdout=open(logs / f"worker_{i}.log", "w"), stderr=subprocess.STDOUT)
+               for i, c in enumerate(cfgs)]
         first = None
         progress = []
         while time.time() - t0 < 40 * 60:
@@ -141,7 +157,7 @@ def run(n: int) -> dict:
                 first = round(time.time() - t0, 1)
             if not progress or progress[-1][1] != done:
                 progress.append((round(time.time() - t0, 1), done))
-                print(f"loops={n} t={progress[-1][0]}s done={done} failed={failed}", flush=True)
+                print(f"loops={res['loops']} {res['mode']} t={progress[-1][0]}s done={done} failed={failed}", flush=True)
             if done + failed >= len(ids):
                 break
             time.sleep(2)
@@ -156,12 +172,13 @@ def run(n: int) -> dict:
         res["realtime_x"] = round(res["audio_s"] / total, 1) if res["audio_s"] else None
     finally:
         stop.set()
-        if wrk:
-            wrk.terminate()
+        for w in wrk or []:
+            w.terminate()
+        for w in wrk or []:
             try:
-                wrk.wait(120)
+                w.wait(120)
             except subprocess.TimeoutExpired:
-                wrk.kill()
+                w.kill()
         srv.terminate()
         srv.wait(60)
         time.sleep(5)
@@ -173,12 +190,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--loops", default="1,2,3")
     ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--procs", action="store_true", help="N worker processes with one loop each, not N threads")
+    ap.add_argument("--cpu-threads", type=int, default=0, help="tts.cpu_threads (0 = PyTorch default)")
     a = ap.parse_args(argv)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     results = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else []
     for rep in range(a.repeat):
         for n in (int(x) for x in a.loops.split(",")):
-            r = run(n)
+            r = run(1, n, a.cpu_threads) if a.procs else run(n, 1, a.cpu_threads)
             r["repeat"] = rep
             print(json.dumps({k: v for k, v in r.items() if k not in ("gpu_busy_samples", "progress")}), flush=True)
             results.append(r)

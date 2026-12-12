@@ -340,7 +340,55 @@ def fig_dress_rehearsal() -> None:
     _save(fig, "dress_rehearsal.png")
 
 
+# --------------- phase 2b: narration loops ---------------
+
+def fig_render_loops() -> None:
+    runs = _load(RESULTS / "phase2b" / "render_loops.json")
+    if runs is None:
+        print("skip fig_render_loops: no phase2b/render_loops.json (python -m bench.rehearsal.render_loops)")
+        return
+    import statistics
+
+    def key(r):   # first runs predate the mode and cpu_threads fields: threads, PyTorch's default
+        return (r.get("mode") or "threads", r["loops"], r.get("cpu_threads") or 0)
+
+    configs = sorted({key(r) for r in runs}, key=lambda k: (k[0] != "threads", k[2] == 0, k[1]))
+
+    def label(k):
+        mode, n, cpu = k
+        what = "1 loop" if n == 1 else f"{n} {'threads' if mode == 'threads' else 'processes'}"
+        return what + (", 1 CPU thread" if cpu == 1 else ", default CPU threads")
+
+    color = {k: SERIES[0] if k[0] == "threads" else SERIES[1] for k in configs}
+    panels = [("chapters_per_min", "Chapters narrated per minute", "{:.1f}"),
+              ("vram_over_idle_mb", "Extra VRAM, GB (peak over idle)", "{:.1f} GB"),
+              ("gpu_busy_mean_pct", "GPU busy, % (mean of 1 s samples)", "{:.0f}%")]
+    scale = {"vram_over_idle_mb": 1000}
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4.6), sharey=True, gridspec_kw={"wspace": 0.1})
+    rnd = random.Random(5)
+    for ax, (field, title, fmt) in zip(axes, panels):
+        top = max(r[field] for r in runs) / scale.get(field, 1)
+        for i, k in enumerate(configs):
+            vals = [r[field] / scale.get(field, 1) for r in runs if key(r) == k]
+            ys = [i + rnd.uniform(-0.12, 0.12) for _ in vals]
+            ax.scatter(vals, ys, s=34, color=color[k], edgecolor="white", linewidth=1, zorder=3)
+            text = fmt.format(statistics.mean(vals)) + (f"  n={len(vals)}" if field == "chapters_per_min" else "")
+            ax.text(max(vals) + top * 0.03, i, text, va="center", fontsize=8, color=TEXT)
+        ax.set_title(title, loc="left", fontsize=9.5, color=TEXT)
+        ax.grid(axis="y", visible=False)
+        ax.set_xlim(0, top * 1.35)
+    axes[0].set_yticks(range(len(configs)), [label(k) for k in configs], fontsize=8.5)
+    axes[0].invert_yaxis()
+    one = statistics.mean(r["chapters_per_min"] for r in runs if r["loops"] == 1)
+    best = max(configs, key=lambda k: statistics.mean(r["chapters_per_min"] for r in runs if key(r) == k))
+    gain = statistics.mean(r["chapters_per_min"] for r in runs if key(r) == best) / one
+    fig.suptitle(f"Narrating the same 20 chapters. Blue: loops as threads in one worker; orange: separate worker "
+                 f"processes.\nThreads gain little (one Python process); {label(best).split(',')[0]} reach "
+                 f"{gain:.1f}x one loop. Dots = runs.", x=0.01, y=1.06, ha="left", color=TEXT, fontsize=10.5)
+    _save(fig, "render_loops.png")
+
+
 if __name__ == "__main__":
     for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency,
-               fig_status_speed, fig_new_path, fig_dress_rehearsal):
+               fig_status_speed, fig_new_path, fig_dress_rehearsal, fig_render_loops):
         fn()
