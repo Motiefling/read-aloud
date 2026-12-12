@@ -66,7 +66,7 @@ def test_unmatched_reasons():
 def test_titles_agree_with_truncated_or_missing_titles():
     assert titles_agree("Untitled", "anything")
     assert titles_agree(None, "anything")
-    assert titles_agree("第四十五章 誰滾（第三更求推薦", "第四十五章 誰滾（第三更求推薦票）")   # old scraper cut it short
+    assert titles_agree("第九章 測試標題（第三更求推薦", "第九章 測試標題（第三更求推薦票）")   # old scraper cut it short
     assert not titles_agree("第一章 甲", "第二章 乙")
 
 

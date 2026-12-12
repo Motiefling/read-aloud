@@ -131,7 +131,7 @@ def test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop(tmp_pat
             assert len(SlowTTS.log) == n
             assert not w._busy("render")
             vram["used"] -= 9000
-            assert _wait(lambda: not w.gaming.paused, 15)
+            assert _wait(lambda: not w.gaming.paused, 40)   # settle window after vLLM sleeps + slow ticks
         finally:
             w.shutdown()
 

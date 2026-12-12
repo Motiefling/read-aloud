@@ -30,7 +30,8 @@ def _setup(tmp_path):
 
 def test_orphan_source_files_become_scraped_sections(tmp_path):
     db, data = _setup(tmp_path)
-    opts = {**OPTIONS, "skip_orphan_recovery": False, "orphan_source_dir": str(data / "novels")}
+    opts = {**OPTIONS, "skip_orphan_recovery": False, "orphan_source_dir": str(data / "novels"),
+            "skip_url_backfill": True}   # recovered chapters have no URL; 0006 has its own tests
     rep = migrate(db, now=NOW, options=opts)["recovered"]
     assert rep["total_recovered"] == 3
     assert rep["works"][LONG]["numbers"] == "46, 48, 50"
@@ -58,7 +59,8 @@ def test_runs_once_and_is_deterministic(tmp_path):
     db, data = _setup(tmp_path)
     copy = tmp_path / "copy.db"
     copy.write_bytes(db.read_bytes())
-    opts = {**OPTIONS, "skip_orphan_recovery": False, "orphan_source_dir": str(data / "novels")}
+    opts = {**OPTIONS, "skip_orphan_recovery": False, "orphan_source_dir": str(data / "novels"),
+            "skip_url_backfill": True}   # recovered chapters have no URL; 0006 has its own tests
     migrate(db, now=NOW, options=opts)
     migrate(copy, now=NOW, options=opts)
     q = "SELECT id, ordinal, number FROM sections ORDER BY id"

@@ -40,6 +40,10 @@ renumbered.
 - **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
   the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
   (private works) exist, which comes with the redesign.
+- **D14:** narration scales with processes, not threads (1.8× vs 1.2× for two). Options: the
+  worker starts its render loops as subprocesses (gaming mode then has to reach each one), or
+  run a second worker with `--pools render` and its own `worker_id` (works today, but each
+  process runs its own gaming-mode control loop and VRAM accounting). Or batch Kokoro per call.
 - **D13:** with the server bound to localhost, the worker reaches `/internal/v1` through
   `tailscale serve`, so every tailnet device can reach `/internal` (as port 8800 allows today).
   A worker token on `/internal` would close that; not built (CUTOVER.md open question 2).
@@ -440,7 +444,10 @@ Branch `restructure/phase-2b` (from `phase-2a`). Nothing in production changed.
 has its own TTS engine instance, because `KokoroEngine` holds a lock per instance, so loops sharing
 one engine would take turns. Gaming mode stops every loop from leasing and unloads every engine;
 `test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop` checks this with 3 loops.
-Measurements and the default are in PERF_LOG (2026-12-12, P3).
+Default 2: two threads give 1.2×, two separate worker processes 1.8×.
+`tts.cpu_threads` (default 1) stops PyTorch's idle CPU threads spinning on about 7 cores. Details
+in [PERF_LOG 2026-12-12](PERF_LOG.md#2026-12-12-narration-loops-threads-vs-processes-p3-phase-2b).
+Running the loops as subprocesses is a design question for Port (open item D14).
 
 **Chapter addresses for recovered chapters (D7, D9 resolved).** The 1,251 sections that
 migration 0004 recovered had no `source_ref`, so neither "check for updates" nor the acquire
@@ -482,7 +489,18 @@ two places. An extra `}` in the drag-over handler (byte 25,322) made it a syntax
 version and path were right; the file itself was corrupt, apparently hand-edited or badly
 copied. It is replaced with the official build, which is now byte-identical (SHA-256 checked).
 The app shell is fetched network-first, so devices get the fixed file without a cache bump.
-(The page's CDN fallback only loads after the queue may already have tried to use Sortable.)
+Why it seemed to work sometimes: after the error, the page loads SortableJS from the jsDelivr CDN
+as a fallback. `bench/rehearsal/pwa_reorder_check.py` drives the queue in headless Chromium
+against the new server, dragging the last work above the first, then reloading:
+
+| `sortable.min.js` | CDN | Page error | Drag reorders, saved after reload |
+|---|---|---|---|
+| before the fix | blocked | `Unexpected token 'function'` | **no** (`Sortable` undefined) |
+| before the fix | reachable | same | yes, via the CDN copy |
+| fixed | blocked | none | **yes** |
+
+So in production, drag worked only when a device could fetch the CDN copy. The fix makes the
+local file work on its own.
 
 **/api/v2 skeleton** (`apps/server/routes/v2/`, `docs/api/v2.md`): read endpoints for works,
 sections (paged, with stage records, computed status and the latest render), a section's active
