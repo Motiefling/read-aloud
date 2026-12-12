@@ -20,9 +20,17 @@ from pathlib import Path
 
 import httpx
 
-LLAMA_DIR = Path(os.environ.get("BENCH_LLAMA_DIR", str(Path.home() / "AppData" / "Local" / "read-aloud-bench" / "llama.cpp")))
-HF_CACHE_WIN = Path.home() / ".cache" / "huggingface" / "hub"
-HF_CACHE_WSL = "/mnt/c/Users/<user>/.cache/huggingface/hub"
+
+def windows_to_wsl(path) -> str:
+    """Turn a Windows path (C:\\x\\y) into its WSL form (/mnt/c/x/y) for commands run inside WSL."""
+    p = Path(path)
+    drive = p.drive.rstrip(":").lower()
+    return f"/mnt/{drive}{p.as_posix()[len(p.drive):]}" if drive else p.as_posix()
+
+
+LLAMA_DIR = Path(os.environ.get("BENCH_LLAMA_DIR", Path.home() / "AppData" / "Local" / "read-aloud-bench" / "llama.cpp"))
+HF_CACHE_WIN = Path(os.environ.get("BENCH_HF_CACHE", Path.home() / ".cache" / "huggingface" / "hub"))
+HF_CACHE_WSL = os.environ.get("BENCH_HF_CACHE_WSL") or windows_to_wsl(HF_CACHE_WIN)
 WSL_DISTRO = "Ubuntu"
 VLLM_VENV = "~/vllm-env"
 

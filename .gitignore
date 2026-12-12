@@ -15,6 +15,10 @@ venv/
 .vscode/
 .idea/
 .claude/
+# Personal Claude Code notes. CLAUDE.md (the shared project rules) is tracked on purpose;
+# personal preferences belong in your user-level ~/.claude/CLAUDE.md or a local file below.
+CLAUDE.local.md
+*.local.md
 *.swp
 *.swo
 

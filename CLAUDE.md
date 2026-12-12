@@ -1,212 +1,167 @@
 # read-aloud: notes for Claude Code
 
-read-aloud turns Chinese web novels into English audiobooks: it scrapes chapters from
-supported sites, translates them with a local LLM, narrates them with Kokoro TTS, and serves
-the results to a PWA. `README.md` has setup, configuration and the server/worker split.
-Benchmark reports (`perf_*.md`, local only) and the two logs (see "The two logs" below)
-hold the measurements and decisions. Read the relevant parts before starting non-trivial
-work.
+read-aloud turns web novels (currently Chinese web novels) into English audiobooks: it
+fetches chapters from supported sites, translates them with a local LLM, narrates them with
+Kokoro TTS, and serves the results to a PWA. Port designed the architecture and owns it;
+Alan administers the server and deployment and contributes features.
 
-## Status: restructure in progress
-The current code predates the architecture rules below. Port is restructuring it into
-ports and adapters, together with the performance work (vLLM, batched translation, TTS as
-its own stage). Until that lands:
-- Work on feature branches. **Never push to `main`** without Port's go-ahead; Alan also
-  contributes, and in-flight work on the old structure will conflict with the restructure.
-- New code follows the rules below even where the surrounding code doesn't.
-- Known violations (don't add new ones; if a change seems to need one, stop and ask):
-  - `app/pipeline/scraper.py`: ~20 `if domain == ...` branches across six functions.
-    Should become one adapter per site.
-  - Raw SQL in route handlers (`app/api/*`), `app/scrape_worker.py` and `app/main.py`.
-    Should live only in the persistence adapter.
-  - `app/pipeline/translator.py` is hard-wired to HF Transformers.
-  - `dispatcher_loop` in `app/pipeline/tasks.py` mixes orchestration, error recording,
-    title translation and rule caching, and reads global `settings` directly.
-  - `pwa/app.js` is one ~3,000-line file.
+Read the relevant parts of these before non-trivial work:
+- `README.md`: setup, configuration, the server/worker split
+- `DESIGN_LOG.md`: architecture and app decisions, numbered D1, D2, ...
+- `PERF_LOG.md`: benchmarks and translation-quality findings, numbered P1, P2, ...
+- `docs/restructure/PHASE1_PROPOSAL.md`: the target design (schema, ports, contracts, queue)
+- `RESTRUCTURE_PROGRESS.md`: where the restructure stands
+
+## Current state: restructure in progress
+The app is being rebuilt as ports and adapters in the `readaloud/` package. The old
+`app/` package still runs production until the cutover, then gets removed.
+- **Don't build features on `app/`.** New code goes in `readaloud/` and follows the rules
+  below. Fixes to `app/` before cutover only if something is broken in production.
+- Work on a feature branch. **Never push to `main`** and never merge someone else's
+  branch. Open a PR; Port reviews anything touching the core, ports, contracts, schema or
+  the decisions listed under "Intentional decisions".
+- New feature ideas go on the Trello board ("New Requests") until the cutover is done.
 
 ## Environment
-- **Worker:** Port's Windows PC, one RTX 5090 (32 GB VRAM), torch with CUDA
-  12.8. Uses the project venv (see README). vLLM runs in WSL2 Ubuntu.
-- **Server:** the home server rack (Alan administers it). Runs FastAPI, the PWA, Redis and
-  the scraper, and owns the SQLite database. Reached over Tailscale.
-- `server.data_dir` is a shared network drive (`N:` on the worker). Real config files
-  (`config.yaml`, `config.server.yaml`, `config.worker.yaml`) are gitignored because they
-  hold IPs and paths; `config.yaml.example` is the template. Select one with
-  `READ_ALOUD_CONFIG`.
-- The GPU is shared with Port's other work (CALVIN, games). Before any GPU
-  run, check `nvidia-smi` and ask before stopping anything you didn't start. Stop
-  whatever you started when you're done and confirm the VRAM is freed.
+- **Worker:** Port's Windows PC with an RTX 5090, running translation (vLLM in WSL2) and
+  narration (Kokoro). Don't assume a GPU is available on other machines. The GPU is shared
+  with Port's other work: check `nvidia-smi` before GPU runs, and never stop a process you
+  didn't start.
+- **Server:** the home server rack (Alan). FastAPI, the PWA, the scraper, and the only
+  process that writes the SQLite database. Reached over Tailscale.
+- **Data:** chapter text and audio live on a shared drive (`server.data_dir`). Real config
+  files are gitignored (they hold IPs and paths); `config.yaml.example` is the template.
+- **Development data:** never develop or test against production data or the production
+  `novels` folder. Use a copy (`dev-data/`, gitignored).
 - Files use CRLF line endings. Keep each file's existing line endings when editing.
 
 ## Invariants that must never break
 - **Only the server writes the database.** The worker reports everything through the
-  server's `/internal/*` endpoints and never opens SQLite directly.
+  server's `/internal/*` endpoints.
 - **Nothing reaches TTS without passing validation:** no CJK characters, no tone-marked
-  pinyin, and no dropped content (a chunk's output must cover its source paragraphs).
-  Kokoro can't read Chinese and silently produces nothing for it, and Alan hears dropped
-  paragraphs as skipped story.
+  pinyin, every source paragraph covered.
+- **Nothing is hard-deleted.** Chapters, novels and user data are soft-deleted (hidden)
+  so listened marks, notes and rules stay attached. The old app's "Dismiss" and "Cancel"
+  hard-deleted untranslated chapters and lost about 1,250 chapters of one novel.
 - **The server is only reachable through Tailscale.** User identity comes from the
-  `Tailscale-User-Login` header and is trusted as-is, and `/internal/*` has no auth.
-  Never bind new services or dev endpoints (e.g. vLLM's sleep/wake endpoints) to a
-  public interface; use localhost or the tailnet.
-- **No novel text or audio in git.** Source chapters are copyrighted; bench chapter copies,
-  outputs and review packs stay gitignored.
+  `Tailscale-User-Login` header; requests without it are refused in production. Never bind
+  new services or dev endpoints (e.g. vLLM's sleep/wake) to a public interface.
+- **No novel text or audio in git.** Source chapters are copyrighted; test pages, bench
+  chapters and outputs stay gitignored.
+
+## Intentional decisions: check before changing
+Each of these was chosen deliberately, usually after measuring the alternative. If a change
+seems to need reversing one, stop and ask Port first, and check `PERF_LOG.md` /
+`DESIGN_LOG.md` for the reasoning.
+
+| Decision | Why | Before changing |
+|---|---|---|
+| Translation repetition penalty **1.15** | In HF and vLLM the penalty also applies to the prompt, so it stops Qwen copying the Chinese source. At 1.0, outputs leaked 2,500+ Chinese characters; at 1.05, leftover Chinese appeared in 20 of 30 samples vs 7 at 1.15. | Run `python -m bench.regress` with the change and compare leakage and coverage against the current best |
+| **CJK token block** on (a vLLM logits processor) | Makes it impossible for the model to write Chinese characters or tone-marked pinyin. Leakage went to 0. | Its side effect is fluent but wrong guesses for terms the model doesn't know (e.g. 元婴 as "Core Formation" instead of "Nascent Soul"). Fix those with glossary rules, not by removing the block |
+| **Numbered 800-character chunks** with per-paragraph retries | Large single-pass chunks made Qwen silently drop paragraphs. The `[n]` numbers are the block ids that validation and read-along rely on | Keep the numbering; chunk size changes need a regression run |
+| **No `no_repeat_ngram_size`** | vLLM doesn't support it, and it blocks legitimately repeated phrases (names, titles); the repetition penalty covers looping | n/a |
+| Validation thresholds (length band, loop and near-duplicate checks; separator lines and "(To be continued.)" exempt) | Tuned against real failures from regression runs | Add a test case for whatever prompted the change |
+| vLLM with **AWQ 4-bit** Qwen 2.5 7B | Fastest tested config (~2,700 tok/s batched), ~5.4 GB of weights, no quality loss found | Model, quantization and sampling live in config; compare with `bench.regress` before switching |
+| **Status is calculated, never stored** | The old app's stored counters drifted out of sync. One SQL query computes it, and a test keeps it in line with the Python rules | Optimize the query; don't add stored counters |
+| **Content is separate from libraries** | Works are stored once (deduped by canonical source URL); each user's library entries hold their tags, progress, settings and notes. Two users adding one novel never pay for the GPU work twice | Don't attach user data to works directly |
+| **Replacement rules are shared**, recording `created_by` | A rule changes the translation everyone hears; per-user rules would mean per-user translations | Discuss before adding per-user rules |
+| **Every stage output records an input hash and a config hash** | So a change (new glossary, new voice) marks exactly what's stale; a voice change re-runs only narration | New stage settings must feed into the config hash |
+| **No Celery, no Redis** | Celery only launched one loop, and Redis was only its broker and a wake-up signal. The worker long-polls the server | Don't add a message broker without discussion |
+| **Leases with timeouts** on jobs | A crashed worker's jobs return to the queue instead of getting stuck | Keep jobs leasable and idempotent |
+| Old tables kept as `legacy_*` | Needed for rollback until the post-cutover window closes | Don't drop them until Port says so |
+| **Gaming mode** pauses translation and narration | The GPU is shared with games and other models; vLLM sleeps (frees ~18 GB) and wakes in ~1 s | n/a |
 
 ## Architecture rules
 The goal is loosely coupled components: each part can be changed on its own and reused
-elsewhere (e.g. the translator without the scraper, a new TTS engine without touching the
+elsewhere (the translator without the scraper, a new TTS engine without touching the
 pipeline).
 
-Imports only point **down** these layers, never up or sideways into a higher one:
-1. base: config, domain models, shared message types
-2. core: pipeline logic and domain rules (chapter lifecycle, queue order, validation,
-   glossary/replacement rules), written against ports only
-3. adapters: persistence (SQLite), translation engines, TTS engines, sources (site
-   scrapers), storage, queue
-4. apps: API server, worker, CLI tools, bench
+Imports only point **down** these layers, never up or sideways:
+1. `readaloud/base` and `readaloud/contracts`: config, domain models, the versioned
+   server-worker message types. Import nothing else from the project.
+2. `readaloud/core`: domain rules and pipeline logic (stages, queue, validation, rules),
+   written against the ports in `core/ports` only.
+3. `readaloud/adapters`: one module per technology (persistence, sources, translation,
+   tts, storage, identity, gpu, audio). Adapters never import each other.
+4. `readaloud/apps`: entry points (server, worker, cli) that wire adapters into the core.
+   `bench/` counts as an app.
 
-- One job per module; small files are fine. Put shared constants in a low-level module
-  rather than importing them from a higher package.
-- Settings flow through config. Don't hardcode model ids, URLs, selectors, paths or
+- **The core never names a technology.** It knows nothing about vLLM, Kokoro, SQLite,
+  FastAPI or any website; it talks to ports.
+- **All SQL lives in the persistence adapter.** No queries in routes or the core.
+- **Server-worker messages are defined once in `contracts/`** and versioned. No loose
+  dicts. Changing a message means a version bump; ask Port first.
+- **Settings flow through config.** Don't hardcode model ids, URLs, selectors, paths or
   thresholds.
-- Ask before adding dependencies or doing large refactors outside the agreed restructure.
+- **Features depend on declared capabilities, never on names.** A site declares e.g.
+  `needs_browser`; a translation engine declares e.g. `supports_token_block`. Without a
+  capability, the feature degrades clearly (disabled with a message), never silently and
+  never by crashing. No `if domain == ...` or `if model == ...` branches.
+- One job per module; a file growing past ~300 lines or doing several jobs should be split.
+  Group related files in folders. Names say what a thing does.
+- Ask before adding dependencies, changing the schema, or refactoring outside your feature.
 
-### Ports and adapters
-- **The core** knows nothing about HF, vLLM, Kokoro, SQLite, Redis, FastAPI or any
-  particular website. It works through **ports** (interfaces) and consumes and produces
-  **defined message types**.
-- **Adapters** plug real technology into those ports. Each is its own module, and adapters
-  never depend on each other:
+## Adding a feature
+1. **Find the seam first.** Most features are one of: a new adapter (a site, a file
+   format, an engine), a new stage setting, a new library-entry field, a new API route on
+   top of existing core functions. If a feature seems to need special cases threaded
+   through existing code, step back and look for the seam, or ask.
+2. **Say where things will go** (files, folders, which layer) before creating them.
+3. **Don't close doors.** The planned directions below should stay possible. If a change
+   would make one harder, flag it.
+4. **Don't over-build either.** Add a new port or abstraction only when there's a second
+   real implementation in sight. A feature that needs one adapter doesn't need a framework.
+5. **Data changes go through migrations:** a new numbered migration, tested on a copy of
+   dev data, never an `ALTER TABLE` at startup.
+6. **Test it.** Unit tests for the core logic; the characterization/compat snapshots stay
+   green unless a change deliberately alters behavior (then regenerate only the affected
+   snapshots and say why). Translation, chunking, prompt or sampling changes need a
+   `bench.regress` run compared against the current best.
+7. **Log it.** A dated entry in `DESIGN_LOG.md` (app and architecture) or `PERF_LOG.md`
+   (anything affecting speed or output quality), with what changed, why, and real numbers.
+   Keep the README's layout section current when files move.
 
-  | Port | Adapters (current or planned) |
-  |---|---|
-  | Source (where chapters come from) | one module per site (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com) |
-  | Translation engine | vLLM (production), HF Transformers (reference) |
-  | TTS engine | Kokoro |
-  | Repository (novels, chapters, users, notes) | SQLite |
-  | Text and audio storage | shared data dir |
-  | Work queue | server queue + `/internal` lease API |
-  | Clients | PWA |
-
-- The server and worker run on different machines, so their **messages over `/internal`
-  are defined once, in a shared module, and versioned**. Both sides import those types;
-  no loose dicts.
-- New sources, engines and outputs are added as **new adapters**, never threaded into the
-  core or into another adapter. Removing or swapping one must not break anything else.
-
-### Swappable engines and models
-- Everything model-specific lives in that model's config: id, quantization, prompt
-  template, sampling settings, token-block list, chunk size. Nothing outside it is tied to
-  a particular model.
-- Features depend on **declared capabilities**, never on names. A site declares e.g.
-  `needs_browser`, `has_toc`, `paginated_chapters`; a translation engine declares e.g.
-  `supports_batching`, `supports_token_block`; a TTS engine declares its languages and
-  voices. Without a capability the feature degrades gracefully: disabled with a clear
-  message, never crashing, never silently doing something else.
-
-### Organization (code and frontend)
-Port wants the project neatly organized, with every part easy to find, change and reuse.
-- Split by **concern**, not by device or variant: one frontend that adapts to screen size,
-  not a separate mobile version.
-- Group related files in a folder once there are a few of them; don't let one folder or
-  one file become a junk drawer. A file that keeps growing past ~300 lines or doing
-  several jobs is a sign to split it.
-- New features go in new modules that plug into existing seams rather than threading
-  special cases through existing code.
-- Names say what a thing does. Keep the README's layout section current when files move.
-- Before adding or moving files, say where things will go and why, briefly.
+## Planned directions (don't build unprompted, don't block)
+- **Accounts:** Tailscale identity now; real accounts possible later as a second identity
+  adapter. Libraries are already per user.
+- **More sources:** AO3, uploaded EPUB/MOBI/PDF. Every source normalizes into the same
+  document model (work, sections, numbered blocks); translation is skipped when the source
+  is already in the target language. Port's PDF Reader project is the reference for file
+  extraction.
+- **Voice presets:** a versioned format (voice mix weights plus a post-processing chain)
+  shared with Port's CALVIN project. The TTS port takes a preset, not a voice name.
+- **Read-along highlighting:** every render writes a sentence-level timing file next to its
+  audio. Keep block ids stable from source through translation to audio.
+- **Glossary:** pinned translations for recurring terms, fed by logging where the token
+  block overrode the model's first choice.
+- **Frontend redesign** against a documented `/api/v2`. The current PWA keeps working
+  through a compatibility layer until then.
 
 ## Testing
-- Unit tests: `python -m pytest tests/` (coverage is thin; add tests with new code).
-- **Translation regression set:** `bench/` holds a fixed set of 10 chapters chosen to
-  include known failure cases (pinyin, Chinese leakage, long chunked chapters). Re-run it
-  before and after any change to translation, chunking, prompts or sampling, and compare
-  leakage, length ratio and paragraph coverage against the previous run.
-- Run the relevant tests before calling work done, and say which ones ran.
+- Unit and compatibility tests: `python -m pytest tests/`
+- Real-data smoke test (on a dev copy): `python -m tests.characterization.smoke_real_data`
+- Translation regression: `python -m bench.regress run|compare|list`
+- Say which tests ran before calling work done.
 
-## The two logs
-Every experiment, decision or meaningful change gets a dated entry in one of two logs in
-the project root (create them on first use):
-
-| Log | Gets | For example |
-|---|---|---|
-| `PERF_LOG.md` | Anything that affects speed or output quality: benchmarks, model/engine/quantization comparisons, prompts, sampling, chunking, token blocks, translation-quality findings | the engine benchmark, the repetition-penalty finding, a new glossary approach |
-| `DESIGN_LOG.md` | The app and its architecture: structure, API, data model, UI, users, deployment, scraping behavior | the ports-and-adapters restructure, per-user libraries, a new site adapter |
-
-Gray areas: work that is part of both gets an entry in each log, linked both ways. When in
-doubt, ask.
-
-Each entry goes in the log's Timeline: the question (or what was built and why), the
-reasoning, what changed, results with real numbers, and problems or dead ends. Keep each
-log's Current state and open items up to date. Number design-log items D1, D2, ... and
-perf open questions P1, P2, ...; mark items resolved, never renumber.
-- Report negative and null results too.
-- The regression set is small (10 chapters; a few seeds per config), and failures like
-  switching to Chinese happen roughly once per few dozen chunks. Say so rather than
-  over-reading small differences.
-
-### Figures and tables
-Port is a visual learner and uses the figures in her own write-ups, so every experiment
-gets visualizations, not just numbers.
+## Logs and figures
+Every experiment, decision or meaningful change gets a dated entry in the Timeline of
+`DESIGN_LOG.md` or `PERF_LOG.md` (work that's part of both gets an entry in each, linked
+both ways):
+- Each entry: the question (or what was built and why), the reasoning, what changed,
+  results with real numbers, and problems or dead ends. Report negative and null results
+  too.
+- Keep each log's Current state and open items up to date. Design items are numbered D1,
+  D2, ...; perf open questions P1, P2, .... Mark items resolved; never renumber.
+- The regression set is small (10 chapters, a few seeds per config) and some failures are
+  rare (about one in a few dozen chunks). Say so rather than over-reading small
+  differences.
 - Charts are PNGs in `docs/figures/`, generated by `docs/figures/make_figures.py` from saved
-  results only (never hand-typed numbers), so they can be regenerated. Add a function
-  there for each new figure and re-run it when results change.
-- Embed them in the log entry that reports the result, with a one-line caption saying
-  what to look at. Use Markdown tables for exact numbers.
-- Show uncertainty (spread across seeds or chapters) and label values directly on charts.
-- Load the `dataviz` skill before making charts and follow its colour rules. Look at each
-  rendered figure before calling it done.
+  results only, never hand-typed numbers, so they can be regenerated. Embed them in the
+  log entry with a one-line caption; use Markdown tables for exact numbers.
 
-## Unattended runs: surviving usage limits
-Port often leaves long runs going overnight. If her usage limit is reached, the session stops
-and can't notice or resume by itself, so set this up BEFORE starting any long unattended run:
-- **Checkpoint as you go.** Keep a small progress file for the run (what's done, what's next,
-  where outputs are) and commit after each part, so any fresh or resumed session can pick up
-  exactly where work stopped, without redoing finished parts.
-- **Schedule your own wake-ups.** If this Claude Code setup offers a way to schedule a future
-  prompt to this session, schedule a recurring "continue the run from the checkpoint file;
-  if everything is done, stop" every hour or so for the expected duration.
-- **Otherwise, set up an external restart** with Port's OK: e.g. a Windows Task Scheduler job
-  that resumes this session headless (`claude --resume <session> -p "..."`) on the same
-  schedule. Guard against double runs with a heartbeat file the working session updates.
-- If neither is possible, say so at the start of the run, so Port knows to resume it by hand.
-- Remove scheduled wake-ups when the run is finished.
-
-## Expansion directions
-Port is collecting ideas for where read-aloud goes next; they decide which ports and
-capabilities are worth building. Don't build them unprompted, but when touching nearby
-code, don't close these doors, and flag anything that would.
-- **User accounts with separate libraries.** Identity is a port: Tailscale login is the
-  first adapter, real accounts may come later. The core only sees a user id. Content
-  (works, chapters, translations, audio) is stored once and shared; each user's library
-  (shelf, progress, settings, notes) is separate, so two users adding the same work
-  don't pay for the GPU work twice.
-- **More sources and formats:** AO3 fanfiction, uploaded EPUB/MOBI/PDF (including
-  scholarly PDFs), not just Chinese web novels. Every source adapter normalizes into one
-  document model (work, sections, numbered blocks). Translation is an optional stage,
-  run only when the source language differs from the target; language is a parameter,
-  never assumed to be Chinese.
-  **Reference implementation for upload adapters:** Port's PDF Reader project
-  (in Port's projects folder). Its extraction and cleaning
-  pipeline (`pdfreader/extract.py`, `epub.py`, `mobi.py`, `ocr.py`, `textprep.py`,
-  `htmltext.py`) was refined against many real scholarly PDFs: running heads, footnotes,
-  citations, reference lists, multi-column layouts, OCR noise. Port it rather than
-  rewriting it, split into modules by job, and keep its README's reasoning for each
-  heuristic. Its `check_corpus.py` / `inspect.py` coverage checks are the model for
-  read-aloud's "no dropped content" validation, and its `test docs/` corpus joins the
-  regression set (keep the documents themselves out of git).
-- **Voice presets shared with CALVIN.** A preset is a versioned data format (voice mix
-  weights plus a post-processing chain) that both projects read. The TTS port takes a
-  preset, not a voice name.
-- **Read-along highlighting:** a collapsible panel showing the text (or the original
-  PDF page) with the current block highlighted as it's read. Blocks keep stable ids from
-  source through translation to audio, and every audio render writes an alignment file
-  (block id to time range) next to the audio, so read-along never needs a re-render.
-- **Frontend redesign,** as its own project after the backend restructure, built against
-  a clean, documented API.
-
-## Working with Port and Alan
-Port designed read-aloud and is a CS graduate and MSAI student; she learns best from
-concrete examples, analogies and diagrams, so explain findings that way, and explain the
-why behind changes, not just the what. Alan is the main listener and a contributor: his
-judgment on translation quality is the one that counts.
+## Working on this project
+- Explain the why behind changes, not just the what, and keep PR descriptions short and
+  specific.
+- When unsure whether something touches the architecture or one of the intentional
+  decisions above, ask Port before building it.
+- Gaming mode: `scripts\gaming.bat on|off|auto|status` on the worker PC.

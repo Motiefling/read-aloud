@@ -21,6 +21,7 @@ import asyncio
 import json
 import platform
 import sys
+from pathlib import Path
 import time
 from datetime import datetime, timezone
 
@@ -31,14 +32,14 @@ from bench.common import (
     COMMON_SAMPLING, MODEL_ID, RESULTS_DIR, assemble_chapter, load_prepared, messages_for,
     quality_metrics,
 )
-from bench.engines import HFEngine, VllmServer, chat_stream
+from bench.engines import HFEngine, VllmServer, chat_stream, windows_to_wsl
 from bench.run_bench import gpu_env, nvml_used_mb, summarize_requests, wait_vram_settle, window
 from bench.token_block import BLOCK_FILE
 
 RUN2_DIR = RESULTS_DIR / "run2"
 SEEDS = (1234, 2345, 3456)
 CONCURRENCY_LEVELS = (8, 32)
-REPO_WSL = "/mnt/c/Users/<user>/read-aloud"
+REPO_WSL = windows_to_wsl(Path(__file__).resolve().parents[1])
 
 PEN = {"repetition_penalty": 1.15, "no_repeat_ngram_size": None}
 PROD = {"repetition_penalty": 1.15, "no_repeat_ngram_size": 6}
