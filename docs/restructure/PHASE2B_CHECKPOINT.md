@@ -20,11 +20,11 @@ with the first step not marked done. Branch `restructure/phase-2b`. Work data: `
 
 | # | Step | State | Notes |
 |---|---|---|---|
-| 1 | worker token on /internal | todo | |
-| 2 | re-add a removed work on play | todo | |
-| 3 | 0008 catalog owner setting + report | todo | |
-| 4 | unit file RequiresMountsFor=/data | todo | |
-| 5 | deferred items in DESIGN_LOG | todo | |
+| 1 | worker token on /internal | done (fe26f62) | |
+| 2 | re-add a removed work on play | done (deee5be) | |
+| 3 | 0008 catalog owner setting + report | done (f35032f) | |
+| 4 | unit file RequiresMountsFor=/data | done (0ea5af6) | |
+| 5 | deferred items in DESIGN_LOG | done | |
 | 6 | history rewrite (filter-repo) | todo | backups first; verify trees, scan, tests |
 | 7 | push restructure/phase-2b; ask about perf/engine-bench | todo | |
 | 8 | report | todo | |
