@@ -19,9 +19,10 @@ log = logging.getLogger(__name__)
 class EngineManager:
     def __init__(self, server: VllmServer, lifecycle: EngineLifecycle, account: VramAccount, gaming: GamingMode, *,
                  read_vram: Callable[[], float | None], start_timeout_s: float = 900,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
+        """``clock`` and ``sleep`` are injectable so tests run on a fake clock without real waits."""
         self.server, self.lc, self.account, self.gaming = server, lifecycle, account, gaming
-        self.read_vram, self.start_timeout_s, self.clock = read_vram, start_timeout_s, clock
+        self.read_vram, self.start_timeout_s, self.clock, self.sleep = read_vram, start_timeout_s, clock, sleep
         self.lock = threading.RLock()
         self.events: list[dict] = []          # transitions with timings, for logs and tests
 
@@ -31,7 +32,7 @@ class EngineManager:
         t0 = time.perf_counter()
         action()
         took = time.perf_counter() - t0
-        time.sleep(after_wait_s)
+        self.sleep(after_wait_s)
         after = self.read_vram()
         if before is not None and after is not None:
             self.account.measure_transition(before, after)

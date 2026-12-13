@@ -39,8 +39,11 @@ class Worker:
                  vcfg: ValidationConfig, normalize: Callable[[str], str] | None, read_vram: Callable[[], float | None],
                  lease_limit: int = 8, long_poll_s: int = 30, heartbeat_s: int = 30, poll_s: float = 10,
                  sentence_gap_s: float = 0.15, block_gap_s: float = 0.7, cpu_tts: TTSEngine | None = None,
-                 pools: tuple[str, ...] = ("translate", "render"), extra_tts: tuple[TTSEngine, ...] = ()) -> None:
-        """``extra_tts``: one more TTS engine per additional render loop (``tts`` drives the first)."""
+                 pools: tuple[str, ...] = ("translate", "render"), extra_tts: tuple[TTSEngine, ...] = (),
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
+        """``extra_tts``: one more TTS engine per additional render loop (``tts`` drives the first).
+        ``clock``/``sleep``: injectable, so tests can drive one step at a time on a fake clock."""
+        self.clock, self.sleep = clock, sleep
         self.source, self.engines, self.engine, self.tts = source, engines, engine, tts
         self.render_engines: tuple[TTSEngine, ...] = (tts, *extra_tts)
         self.data_dir, self.vcfg, self.normalize, self.read_vram = data_dir, vcfg, normalize, read_vram
@@ -76,51 +79,62 @@ class Worker:
         log.info("%s %s -> %s (%s)", kind, lease.section_id, result.type, ack.reason or "ok")
 
     # ---------------- loops ----------------
-    def translate_loop(self):
+    def translate_once(self) -> str:
+        """One step of the translate loop: 'paused', 'idle', 'unavailable' or 'worked'."""
+        if self.gaming.paused:
+            return "paused"
         caps = WorkerCapabilities(engine_id=self.engine.id, supports_batching=True,
                                   supports_token_block=self.engine.capabilities.supports_token_block)
+        leases = self.source.lease("translate", self.lease_limit, self.long_poll_s, caps)
+        if not leases:
+            return "idle"
+        self._track(leases, "translate")
+        if not self.engines.ensure_awake():
+            from ...contracts.v1 import StageFailure
+            for l in leases:
+                self._submit(l, StageFailure(lease_id=l.lease_id, kind="retryable", message="vLLM not available"),
+                             "translated")
+            return "unavailable"
+        with ThreadPoolExecutor(max_workers=len(leases)) as pool:
+            results = list(pool.map(lambda l: translate_job(l, self.engine, self.vcfg, self.normalize), leases))
+        for l, r in zip(leases, results):
+            self._submit(l, r, "translated")
+        return "worked"
+
+    def translate_loop(self):
         while not self.stop.is_set():
-            if self.gaming.paused:
-                time.sleep(1)
-                continue
-            leases = self.source.lease("translate", self.lease_limit, self.long_poll_s, caps)
-            if not leases:
-                continue
-            self._track(leases, "translate")
-            if not self.engines.ensure_awake():
-                for l in leases:
-                    from ...contracts.v1 import StageFailure
-                    self._submit(l, StageFailure(lease_id=l.lease_id, kind="retryable", message="vLLM not available"),
-                                 "translated")
-                time.sleep(10)
-                continue
-            with ThreadPoolExecutor(max_workers=len(leases)) as pool:
-                results = list(pool.map(lambda l: translate_job(l, self.engine, self.vcfg, self.normalize), leases))
-            for l, r in zip(leases, results):
-                self._submit(l, r, "translated")
+            step = self.translate_once()
+            if step == "paused":
+                self.sleep(1)
+            elif step == "unavailable":
+                self.sleep(10)
+
+    def render_once(self, index: int = 0) -> str:
+        """One step of render loop ``index``: 'paused', 'idle' or 'worked'."""
+        gpu_tts = self.render_engines[index]
+        paused = self.gaming.paused
+        # while paused only the first loop narrates on CPU (if enabled); the others idle
+        cpu = self.cpu_tts if index == 0 else None
+        engine = cpu if (paused and cpu) else (None if paused else gpu_tts)
+        if engine is None:
+            return "paused"
+        leases = self.source.lease("render", 1, self.long_poll_s, WorkerCapabilities(tts_engine=gpu_tts.id))
+        for l in leases:
+            self._track([l], "render")
+            self._submit(l, render_job(l, engine, self.data_dir, sentence_gap_s=self.sentence_gap_s,
+                                       block_gap_s=self.block_gap_s), "rendered")
+        return "worked" if leases else "idle"
 
     def render_loop(self, index: int = 0):
-        gpu_tts = self.render_engines[index]
-        caps = WorkerCapabilities(tts_engine=gpu_tts.id)
         while not self.stop.is_set():
-            paused = self.gaming.paused
-            # while paused only the first loop narrates on CPU (if enabled); the others idle
-            cpu = self.cpu_tts if index == 0 else None
-            engine = cpu if (paused and cpu) else (None if paused else gpu_tts)
-            if engine is None:
-                time.sleep(1)
-                continue
-            leases = self.source.lease("render", 1, self.long_poll_s, caps)
-            for l in leases:
-                self._track([l], "render")
-                self._submit(l, render_job(l, engine, self.data_dir, sentence_gap_s=self.sentence_gap_s,
-                                           block_gap_s=self.block_gap_s), "rendered")
+            if self.render_once(index) == "paused":
+                self.sleep(1)
 
     def _tts_loaded(self) -> bool:
         return any(getattr(e, "loaded", False) for e in self.render_engines)
 
     def control_tick(self):
-        now = time.monotonic()
+        now = self.clock()
         device = self.read_vram()
         acct = self.engines.account
         if device is not None:
@@ -148,7 +162,7 @@ class Worker:
             for e in self.render_engines:
                 if getattr(e, "loaded", False):
                     e.unload()
-            time.sleep(2)
+            self.sleep(2)
             after = self.read_vram()
             if before is not None and after is not None:
                 acct.measure_transition(before, after)
@@ -170,10 +184,14 @@ class Worker:
 
     baseline_override_mb: float | None = None
 
-    def run(self) -> list[threading.Thread]:
+    def prepare(self) -> None:
+        """Take the VRAM baseline (desktop use with nothing of ours loaded), once."""
         device = self.read_vram()
         if device is not None and not self.engines.account.started:
             self.engines.account.start(device, self.baseline_override_mb)
+
+    def run(self) -> list[threading.Thread]:
+        self.prepare()
         loops = [(self.control_loop, "control_loop")]
         for p in self.pools:
             if p == "render":

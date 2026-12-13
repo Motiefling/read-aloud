@@ -95,8 +95,46 @@ def _worker(client, data, vram, engine=None, render_loops=1, tts_cls=None):
     return w, server
 
 
-class SlowTTS(FakeTTS):
-    """Records which engine instance is synthesizing, and when, to see loops overlap and stop."""
+class FakeTime:
+    """The worker's and engine manager's clock: moves only when the test says so."""
+
+    def __init__(self, t=1000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+    def advance(self, s):
+        self.t += s
+
+
+def _stepped_worker(client, data, vram, clock, render_loops=1, tts_cls=None):
+    """A worker driven one step at a time: fake clock, no sleeps, no long polls, no threads.
+    Gaming mode as in production (6 GB threshold, 300 s hold)."""
+    gaming = GamingMode(threshold_mb=6000, resume_after_s=300)
+    server = FakeServer(vram)
+    engines = EngineManager(server, EngineLifecycle(sleep_after_s=3600, stop_after_s=7200), VramAccount(), gaming,
+                            read_vram=lambda: vram["used"], clock=clock, sleep=lambda s: None)
+    w = Worker(source=HttpWorkSource("", "test-worker", client=client), engines=engines, engine=FakeEngine(),
+               tts=(tts_cls or FakeTTS)(), extra_tts=tuple((tts_cls or FakeTTS)() for _ in range(render_loops - 1)),
+               data_dir=data, vcfg=ValidationConfig(), normalize=None, read_vram=lambda: vram["used"],
+               lease_limit=8, long_poll_s=0, heartbeat_s=30, poll_s=10, clock=clock, sleep=lambda s: None)
+    w.prepare()
+    return w, server
+
+
+def _leased(deps, pool):
+    with deps.store.session() as s:
+        return s.con.execute("SELECT COUNT(*) FROM jobs WHERE state = 'leased' AND pool = ?", (pool,)).fetchone()[0]
+
+
+def _tick(w, clock, s=10):
+    clock.advance(s)
+    w.control_tick()
+
+
+class RecordingTTS(FakeTTS):
+    """Records which engine instance narrated."""
     log: list = []
 
     def __init__(self):
@@ -104,36 +142,57 @@ class SlowTTS(FakeTTS):
 
     def synthesize(self, text, preset):
         self.loaded = True
-        SlowTTS.log.append((time.monotonic(), id(self)))
-        time.sleep(0.02)
+        RecordingTTS.log.append(id(self))
         return super().synthesize(text, preset)
 
 
-def test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop(tmp_path, monkeypatch):
-    monkeypatch.setattr("readaloud.apps.worker.engine_manager.time.sleep", lambda s: None)
-    SlowTTS.log = []
+def test_worker_runs_one_thread_per_render_loop(tmp_path):
     deps, data = _server(tmp_path)
-    vram = {"used": 2800}
     with TestClient(create_app(deps, run_startup_hook=False, pwa_dir=tmp_path / "none")) as client:
-        w, server = _worker(client, data, vram, render_loops=3, tts_cls=SlowTTS)
-        assert len(w.render_engines) == 3
+        w, _ = _stepped_worker(client, data, {"used": 2800}, FakeTime(), render_loops=3)
+        w.translate_once = lambda: "paused"                        # structure only: the loops do nothing
+        w.render_once = lambda index=0: "paused"
+        w.control_tick = lambda: None
+        w.sleep = lambda s: w.stop.wait(0.01)
         w.run()
         try:
-            names = {t.name for t in w.threads}
-            assert {"render_loop_0", "render_loop_1", "render_loop_2"} <= names
-            assert _wait(lambda: len({e for _, e in SlowTTS.log}) >= 2, 60)   # several engines got work
-            vram["used"] += 9000                                              # a game starts
-            assert _wait(lambda: w.gaming.paused, 10)
-            assert _wait(lambda: not w._busy("render"), 30)                   # leased renders finish
-            assert _wait(lambda: not any(e.loaded for e in w.render_engines), 40), ([e.loaded for e in w.render_engines], w.active, w.status_log[-3:])   # every engine unloaded
-            n = len(SlowTTS.log)
-            time.sleep(2.5)                                                   # > long poll: no loop leases
-            assert len(SlowTTS.log) == n
-            assert not w._busy("render")
-            vram["used"] -= 9000
-            assert _wait(lambda: not w.gaming.paused, 40)   # settle window after vLLM sleeps + slow ticks
+            assert {"control_loop", "translate_loop", "render_loop_0", "render_loop_1", "render_loop_2"} == \
+                {t.name for t in w.threads}
         finally:
-            w.shutdown()
+            w.shutdown(join_s=10)
+        assert not any(t.is_alive() for t in w.threads)
+
+
+def test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop(tmp_path):
+    RecordingTTS.log = []
+    deps, data = _server(tmp_path)
+    vram, clock = {"used": 2800}, FakeTime()
+    with TestClient(create_app(deps, run_startup_hook=False, pwa_dir=tmp_path / "none")) as client:
+        w, server = _stepped_worker(client, data, vram, clock, render_loops=3, tts_cls=RecordingTTS)
+        assert len(w.render_engines) == 3
+        w.control_tick()
+        while w.translate_once() == "worked":                     # translate everything queued
+            pass
+        _tick(w, clock)
+        assert [w.render_once(i) for i in range(3)] == ["worked"] * 3
+        assert len(set(RecordingTTS.log)) == 3                    # each loop narrated with its own engine
+
+        vram["used"] += 9000                                      # a game starts
+        _tick(w, clock)
+        assert w.gaming.paused
+        assert not any(e.loaded for e in w.render_engines)        # every engine unloaded
+        n, leased = len(RecordingTTS.log), _leased(deps, "render")
+        assert [w.render_once(i) for i in range(3)] == ["paused"] * 3
+        assert len(RecordingTTS.log) == n and _leased(deps, "render") == leased == 0   # no loop leases
+        assert not w._busy("render")
+
+        vram["used"] -= 9000                                      # the game closes
+        _tick(w, clock)
+        _tick(w, clock, 299)
+        assert w.gaming.paused                                    # held for 300 s below the threshold
+        _tick(w, clock, 2)
+        assert not w.gaming.paused
+        assert "worked" in [w.render_once(i) for i in range(3)]  # narration resumes
 
 
 def _wait(pred, timeout=90):
@@ -171,29 +230,42 @@ def test_worker_translates_validates_renders_and_writes_alignment(tmp_path, monk
         assert st["workers"][0]["worker_id"] == "test-worker"
 
 
-def test_gaming_mode_pauses_leasing_and_sleeps_the_engine_then_resumes(tmp_path, monkeypatch):
-    monkeypatch.setattr("readaloud.apps.worker.engine_manager.time.sleep", lambda s: None)
+def test_gaming_mode_pauses_leasing_and_sleeps_the_engine_then_resumes(tmp_path):
     deps, data = _server(tmp_path)
-    vram = {"used": 2800}
+    vram, clock = {"used": 2800}, FakeTime()
     with TestClient(create_app(deps, run_startup_hook=False, pwa_dir=tmp_path / "none")) as client:
-        w, server = _worker(client, data, vram)
-        w.run()
-        try:
-            assert _wait(lambda: "start" in server.calls)
-            assert _wait(lambda: w.stats["translated"] >= 1)
-            vram["used"] += 9000                                    # a game takes 9 GB
-            assert _wait(lambda: w.gaming.paused, 10)
-            assert _wait(lambda: "sleep" in server.calls, 20)
-            assert w.tts.loaded is False                            # narration paused too
-            paused_at = (w.stats["translated"], w.stats["rendered"])
-            time.sleep(1.5)
-            assert (w.stats["translated"], w.stats["rendered"]) == paused_at or not w.active
-            vram["used"] -= 9000                                    # game closed
-            assert _wait(lambda: not w.gaming.paused, 15)
-            # manual toggle through the server, as the `gaming on` command does
-            client.put("/internal/v1/control/gaming", json={"contract": "v1", "gaming": "on"})
-            assert _wait(lambda: w.gaming.paused and w.gaming.reason == "manual", 10)
-            client.put("/internal/v1/control/gaming", json={"contract": "v1", "gaming": "auto"})
-            assert _wait(lambda: not w.gaming.paused, 10)
-        finally:
-            w.shutdown()
+        w, server = _stepped_worker(client, data, vram, clock)
+        w.control_tick()
+        assert w.translate_once() == "worked"
+        assert server.calls[0] == "start" and w.stats["translated"] >= 1
+        _tick(w, clock)
+        assert not w.gaming.paused
+
+        vram["used"] += 9000                                      # a game takes 9 GB
+        _tick(w, clock)
+        assert w.gaming.paused and "other programs" in w.gaming.reason
+        assert "sleep" in server.calls                            # vLLM put to sleep
+        assert w.tts.loaded is False                              # narration paused too
+        paused_at, leased = (w.stats["translated"], w.stats["rendered"]), (_leased(deps, "translate"),
+                                                                           _leased(deps, "render"))
+        assert w.translate_once() == "paused" and w.render_once() == "paused"
+        _tick(w, clock)
+        assert (w.stats["translated"], w.stats["rendered"]) == paused_at    # no new work while paused
+        assert (_leased(deps, "translate"), _leased(deps, "render")) == leased == (0, 0)
+
+        vram["used"] -= 9000                                      # game closed
+        _tick(w, clock)
+        _tick(w, clock, 299)
+        assert w.gaming.paused                                    # the hold: 300 s below the threshold
+        _tick(w, clock, 2)
+        assert not w.gaming.paused
+        assert w.translate_once() == "worked" and server.calls[-1] == "wake"   # resumes: vLLM woken, work done
+
+        # manual toggle through the server, as the `gaming on` command does
+        client.put("/internal/v1/control/gaming", json={"contract": "v1", "gaming": "on"})
+        _tick(w, clock)
+        assert w.gaming.paused and w.gaming.reason == "manual"
+        assert w.translate_once() == "paused"
+        client.put("/internal/v1/control/gaming", json={"contract": "v1", "gaming": "auto"})
+        _tick(w, clock)
+        assert not w.gaming.paused
