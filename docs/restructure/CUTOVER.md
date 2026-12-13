@@ -39,10 +39,14 @@ PC. Times are rough estimates.
 
    Check: `sqlite3 /data/audiobooks-<date>.db.bak "PRAGMA integrity_check"` prints `ok`, and
    `ls -l /data/audiobooks-<date>.db.bak` shows a size close to the live file's.
-2. **The part 2 dry run passed on this backup:** the migration report (counts, 11/11 invariants,
-   1,251 recovered chapters, 1,251 chapter URLs filled) is saved and Port has read it. Keep its
-   chapter-list cache folder (`--toc-cache`), so the real run sees the same lists.
-   Check: every entry under `invariants` in the report has `"ok": true`, and the counts are written down for step 5.
+2. **The final dry run passed:** `docs/restructure/final_dry_run.md`, on the 2026-12-12
+   production backup. 11/11 invariants, 1,251 recovered chapters, 1,251 chapter URLs filled,
+   catalog owner on 122 of 122 works, two runs identical, 0 server errors on 2,335 reads. Its
+   counts are the expected values in step 4.1. Tonight's dry run (step 4.1) repeats it on the
+   real file and fills `/root/toc-cache-<date>`, so the real run (step 4.2) sees the same chapter
+   lists.
+   Check: Port has read `final_dry_run.md` and the code being deployed (`<new-tag>`) is the code
+   that produced it, or newer with no migration changes.
 3. **Tag what is running now**, so rollback has an exact target:
 
        cd /opt/read-aloud && git describe --tags --always && git status --short
@@ -228,7 +232,11 @@ PC. Times are rough estimates.
    Check: `python -c "from readaloud.base.config import load_settings as L; s = L('config.worker.yaml'); print(s.internal_api.base_url, s.worker.render_loops, len(s.internal_api.token or ''))"` (token length 43), and the
    token matches the server's: `scripts\gaming.bat status` answers instead of 401 once the server runs (step 6).
 
-## 4. Migrate (5-15 min)
+## 4. Migrate (about 5 min)
+
+**Measured** on the 2026-12-12 production backup (`final_dry_run.md`): the full migration,
+0000–0008, takes **about 50 s** with the chapter lists fetched live, and 23 s when they come from
+the `--toc-cache` the dry run filled. Allow 5 minutes for both runs plus reading the reports.
 
 1. **Dry run on the real file** (rolls back; nothing changes):
 
@@ -238,16 +246,40 @@ PC. Times are rough estimates.
            --toc-cache /root/toc-cache-<date> --catalog-owner <alan-login> \
            --report /root/migration-<date>-dry.json --dry-run
 
-   Check: exit code 0; `applied` lists `0000` through `0008`; the counts and the invariants in the
-   report match the part 2 dry run (same works, sections, listened marks, progress rows, renders;
-   `recovered.total_recovered` 1,251; `url_backfill.total_filled` 1,251, `total_unmatched` 0;
-   the line `catalog owner: <alan-login> (given (catalog_owner)), applied to N of N works`).
+   Check: exit code 0; `applied` lists `0000` through `0008`; every entry under
+   `import.invariants` has `"ok": true` (11 of 11); the console prints
+   `catalog owner: <alan-login> (given (catalog_owner)), applied to 122 of 122 works`.
+   Then compare the report with the final dry run on the 2026-12-12 backup:
+
+   | Report key | Expected (Dec 12 backup) | May drift? |
+   |---|---:|---|
+   | `import.counts_before.novels` / `.chapters` | 125 / 135,701 | only if novels or chapters were added since |
+   | `import.counts_before.playback_state` / `.notes` | 118 / 4 | a little, with use |
+   | `import.counts_before.listened_chapters` | 14,797 | **yes**, grows as Alan listens |
+   | `import.counts_after.works` / `.work_sources` / `.library_entries` | 122 / 122 / 122 | only if novels were added |
+   | `import.counts_after.sections` | 129,619 | only if chapters were scraped |
+   | `import.counts_after.renders` | 56,026 | **yes**, grows with chapters narrated since |
+   | `import.counts_after.listened_sections` / `.progress` | 14,770 / 116 | **yes** (listening) / a little |
+   | `import.counts_after.users` | 1 | no |
+   | `import.merges` | 3 pairs (funs.me 2462, 1333, 1978) | no |
+   | `import.orphans.chapters_of_missing_novels` | 3 novels, 3,203 rows | no |
+   | `import.orphans.listened_dropped` | 2 | no |
+   | `import.alias_domains.merged_into_canonical` / `no_canonical_twin` | 0 / 0 | only if a novel was added on an alias |
+   | `recovered.total_recovered` | 1,251 (1,249 + 1 + 1) | no |
+   | `url_backfill.total_filled` / `total_unmatched` | 1,251 / 0 | no |
+   | `visibility.applied_to` / `works` | 122 / 122 | only if novels were added |
+   | `import.invariants.audio_ready_sections_have_renders.mp3_missing` | 0 (of 56,026 checked) | the checked count grows with narration |
+
+   The rows marked "yes" grow with use between Dec 12 and the cutover. The old worker keeps
+   narrating and Alan keeps listening, so a larger `renders` or `listened` count is expected. The
+   rest should match exactly. A mismatch there, or any count that's *smaller*, means stop and
+   look before continuing.
    **Confirm the catalog owner is Alan's Tailscale login before continuing.** Migration 0008 records
    it as the user who added every existing work. Without `--catalog-owner` it guesses the most
    active user and says `guessed`; on the dev copy the guess was Alan's login, but pass it
    explicitly here.
-   Any invariant failing, or a count that differs and can't be explained by listening done since
-   the part 2 backup: **stop and roll back** (nothing has changed yet, so just start the old
+   Any invariant failing, or a count that differs and can't be explained by use since the Dec 12
+   backup: **stop and roll back** (nothing has changed yet, so just start the old
    service again: section 8, steps 4-6).
 2. **The real run:** the same command without `--dry-run`, with `--report /root/migration-<date>.json`.
    Check: exit code 0; the report matches the dry run's;
