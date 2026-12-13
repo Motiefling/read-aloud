@@ -93,11 +93,10 @@ tests, which passed on rerun (3/3, then 1/1). One of them is the timing-sensitiv
 · `6daffe3` mount wait · `a9e6ec3` deferred items · `34b37f4` checkpoint · `daed858` Alan's answers,
 aliases, share safety · `dbb828f` hashes remapped · `6585ea8` checkpoint · and this report.
 
-## Not done: `perf/engine-bench`
+## `perf/engine-bench`: deleted from GitHub
 
-The remote branch `perf/engine-bench` still holds the two flagged commits publicly (cleaned copies
-are in `restructure/phase-2b`). **Not deleted:** waiting for Port's go-ahead
-(`git push origin --delete perf/engine-bench`).
+It held two of the flagged commits publicly (cleaned copies are in `restructure/phase-2b`). With
+Port's go-ahead it was deleted from `origin`; the local branch is kept.
 
 ---
 

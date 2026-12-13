@@ -26,5 +26,5 @@ with the first step not marked done. Branch `restructure/phase-2b`. Work data: `
 | 4 | unit file RequiresMountsFor=/data | done (6daffe3) | |
 | 5 | deferred items in DESIGN_LOG | done | |
 | 6 | history rewrite (filter-repo) | done | backups kept; phase-2b tree identical; scan 0 hits; hashes in docs remapped |
-| 7 | push restructure/phase-2b; ask about perf/engine-bench | pushed; perf/engine-bench waiting for Port | |
+| 7 | push restructure/phase-2b; ask about perf/engine-bench | done; perf/engine-bench deleted from origin (Port: yes) | |
 | 8 | report | done | |
