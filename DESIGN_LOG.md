@@ -665,3 +665,27 @@ What was already right, now tested:
   expires back to pending and is leased again;
 - a failed write on the worker is a retryable failure;
 - the restart after the share returns releases every lease.
+
+### D18 (2026-12-13): phase 2b part 2: alias dedup, reliable tests, final dry run
+
+- **Alias dedup (D16, decided):** a work's identity uses the canonical domain from config; adding
+  by an alias URL finds the existing work, and the import merges alias duplicates with the usual
+  rule and reports them. On the production backup: **0** works were on alias domains, so nothing
+  merged (`final_dry_run.md`).
+- **Gaming-mode tests:** they were flaky because the worker read the real clock
+  (`time.monotonic`) for gaming mode's hold and settle windows, slept for real (2 s after
+  unloading Kokoro, 1–10 s in the loops), and the tests ran the worker's threads against
+  wall-clock waits. Under load (CALVIN on the GPU, a busy CPU) a control tick could land outside
+  a window. Changes:
+  - The worker and the engine manager take an injectable `clock` and `sleep`; production
+    defaults are unchanged.
+  - Each loop's single step is a method (`translate_once`, `render_once`).
+  - The two gaming tests drive the worker step by step on a fake clock: no threads, no real
+    sleeps, no long polls.
+  - They now check the 300 s hold exactly (paused at 299 s, resumed at 301 s), and that no lease
+    is taken while paused.
+  - Results: the full suite passed 5 times in a row (392/392 each) with CALVIN running. The two
+    tests went from about 70 s to about 9 s.
+- **Final dry run:** `docs/restructure/final_dry_run.md`. All migrations on the 2026-12-12
+  production backup in about 50 s; two runs identical; 11/11 invariants and every post-migration
+  check pass; 0 server errors on 2,335 reads. CUTOVER.md has the expected counts.
