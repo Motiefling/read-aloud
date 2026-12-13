@@ -165,10 +165,10 @@ next full run. No phase 0/1 snapshot was regenerated.
 
 ## Commits (restructure/phase-2b)
 
-`05d238d` phase-2a leftovers · `3d51604` checkpoint · `dfbe58b` render loops · `3701ee3` URL
-backfill · `f2fa9c6` /api/v2 · `a33cb6a` config safety · `7b90ac5` CUTOVER.md · `775bc35` catalog
-· `25a911e` logs · `03a2db7` checkpoint · `f11c16b` drag-to-reorder · `75c60ed` cpu_threads +
-figure · `af4d82c` logs · and this report.
+`650f0c8` phase-2a leftovers · `c7aad32` checkpoint · `a7fb93a` render loops · `056d05b` URL
+backfill · `a305bab` /api/v2 · `d04dd16` config safety · `7370dec` CUTOVER.md · `245b06a` catalog
+· `9174a45` logs · `c777e3e` checkpoint · `097d90e` drag-to-reorder · `6fa4833` cpu_threads +
+figure · `b063d15` logs · and this report.
 
 ---
 
@@ -289,10 +289,10 @@ unchanged from `main` and fails a syntax check on its own: a pre-existing PWA bu
 
 ## Commits on `restructure/phase-2a`
 
-`78ce17e` checkpoint, `4c8a94d` decision A, `f24f72e` progress, `c08c398` decision D, `259958a` bug 17 +
-recovery, `dbe942d` progress, `fd49aac` step 12, `166d5d1` step 11 (stage, adapter, policy), `5e28440`
-progress, `a92c841` steps 11 + 13 (worker, render, gaming), `5e0c581` steps 9 + 10, `27bea37` 9 + 10
-verified, `6a01ecb` progress, `2401c69` logs, `a8e78c8` dress rehearsal, and the final report commit.
+`baaf47d` checkpoint, `9149fcf` decision A, `dec6b56` progress, `031db91` decision D, `11eb351` bug 17 +
+recovery, `28d8075` progress, `dc6d4d7` step 12, `339e1a8` step 11 (stage, adapter, policy), `d9ae509`
+progress, `33deea6` steps 11 + 13 (worker, render, gaming), `b0d0be9` steps 9 + 10, `d6012f7` 9 + 10
+verified, `c90ab70` progress, `3ac4677` logs, `642617b` dress rehearsal, and the final report commit.
 
 ---
 
@@ -380,9 +380,9 @@ before later translations") is left to the two pools running side by side for no
    with no Tailscale header still identifies as `local` and would see an empty library.
    0 such rows today; fine as is?
 
-**Commits on `restructure/phase-1`:** `c122493` progress file · `c8aa019` step 1 ·
-`e118e7b` step 2 · `aa3f877` step 3 · `040b82f` step 4 · `e4bdedb` step 5 · `2a018d0` step 7 ·
-`0db2cec` step 6 · `4efc176` step 8 · final commit with the logs, figure and this report.
+**Commits on `restructure/phase-1`:** `8acd3f3` progress file · `3bad06e` step 1 ·
+`91c7ee4` step 2 · `94cb57e` step 3 · `485f945` step 4 · `3e233c1` step 5 · `1106ce9` step 7 ·
+`7955608` step 6 · `d980db2` step 8 · final commit with the logs, figure and this report.
 
 ## Done
 (nothing yet)
@@ -439,9 +439,9 @@ the game's ~3.7 GB).
   10 repetition penalty (recommended: 1.15 + token block).
 - **Logs:** `DESIGN_LOG.md` (D1) and `PERF_LOG.md` (backfilled runs + tonight; open
   questions P1–P7), figures in `docs/figures/` from `make_figures.py`.
-- **Commits on `restructure/phase-0`:** `a265d7a` CLAUDE.md · `8b15fee` setup ·
-  `352638c` characterization tests · `8fc8746` regression runner · `26547d3` corpus
-  baseline + proposal draft · `d19b6a1` logs · final commit with results. Nothing pushed;
+- **Commits on `restructure/phase-0`:** `cfdcfe4` CLAUDE.md · `b47c2cb` setup ·
+  `9700313` characterization tests · `0933cea` regression runner · `8d4fc71` corpus
+  baseline + proposal draft · `fb52ff7` logs · final commit with results. Nothing pushed;
   nothing merged; `main` untouched.
 
 ## Run setup
