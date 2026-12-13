@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -29,6 +30,8 @@ from ....core.queue.results import record_render, record_translation
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from .compat.common import deps
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -118,6 +121,24 @@ async def heartbeat(request: Request):
     return Ack(accepted=not missing, reason=f"not extended: {', '.join(missing)}" if missing else None).model_dump(mode="json")
 
 
+class ShareUnavailable(Exception):
+    """A render's files aren't (fully) on the data dir as the server sees it."""
+
+
+def _render_files_missing(d: ServerDeps, msg: RenderResult) -> str | None:
+    """Only record audio the server can see: the MP3 with the reported size, and its timing file."""
+    mp3 = d.files.local_path(msg.audio_key)
+    if mp3 is None or not mp3.is_file():
+        return f"{msg.audio_key} not found"
+    if mp3.stat().st_size != msg.bytes:
+        return f"{msg.audio_key} is {mp3.stat().st_size} bytes, the worker reported {msg.bytes}"
+    if msg.alignment:
+        align = d.files.local_path(msg.audio_key.rsplit(".", 1)[0] + ".align.json")
+        if align is None or not align.is_file():
+            return "its .align.json not found"
+    return None
+
+
 @router.post("/results")
 async def results(request: Request):
     data = await _payload(request)
@@ -149,9 +170,15 @@ async def results(request: Request):
                 s.queue.enqueue(section.id, Stage.RENDER, now, render_key=preset.hash, input_hash=gate.speech_hash,
                                 config_hash=content_hash(preset.to_dict()))
             elif isinstance(msg, RenderResult) and job.stage is Stage.RENDER:
+                missing = _render_files_missing(d, msg)
+                if missing:      # share down or not synced yet: record nothing, the lease stays (retried)
+                    raise ShareUnavailable(missing)
                 record_render(s.works, job, msg, now)
             else:
                 raise LeaseProblem(f"a {type(msg).__name__} doesn't answer a {job.stage.value} lease")
     except LeaseProblem as e:
         return Ack(accepted=False, reason=e.reason).model_dump(mode="json")
+    except (ShareUnavailable, OSError) as e:    # the data dir (a network share) failed: nothing was recorded
+        log.warning("result for lease %s not recorded, data dir problem: %s", msg.lease_id, e)
+        return JSONResponse(status_code=503, content={"detail": f"data dir unavailable: {e}"})
     return Ack(accepted=True).model_dump(mode="json")

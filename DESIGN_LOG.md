@@ -54,6 +54,13 @@ renumbered.
 - **D15 (post-cutover):** run the service as a dedicated non-root user (e.g. `read-aloud`,
   owner of `/opt/read-aloud/data`, write access to `/data`, `User=` in the unit file). Listed in
   CUTOVER.md section 9; not part of the cutover.
+- **D16:** site aliases route a URL to the right site module (`fun8.us` → funs.me; `tw.ttkan.co`,
+  `cn.ttkan.co`, `wa01.com` → ttkan.co; tested), but a work's identity, the dedup key in
+  `work_sources`, still uses the URL's own host (`core/sources/identity.py`). So adding a novel by
+  its `fun8.us` address creates a second work beside the `funs.me` one, and /api/v2's add-by-URL
+  doesn't find it. The old app behaves the same. Fix: map alias hosts to the site's key before
+  making the identity (the alias list is in config, so the apps layer would pass it in). It
+  changes the dedup rule (decision 2), so it's for Port.
 - **D13:** resolved (2026-12-12, phase 2b part 1b; Port: yes). With the server bound to
   localhost, the worker reaches `/internal` through `tailscale serve`, so every tailnet device
   could reach it. Now every `/internal/*` request must carry the worker token
@@ -598,3 +605,49 @@ the frontend redesign.
 Tests: `tests/compat/test_catalog.py` covers the rules, 0008 on the fixture, private works
 invisible on every v2 route, the filters, add-by-URL without fetching, sharing, and the compat
 add route.
+
+### D17 (2026-12-12): phase 2b part 1b: Port's and Alan's answers before the cutover
+
+**Port's answers to part 1:**
+- **Narration as processes:** post-cutover (D14).
+- **History:** rewrite the unpushed commits, don't squash.
+- **0007 and 0008:** approved, with an explicit catalog owner.
+- **A removed work comes back when played:** yes (D11).
+- **A worker token on `/internal`:** yes (D13).
+
+What was built for each:
+- **Worker token** (D13): `internal_api.token`, `contracts/v1/auth.py`, middleware on `/internal/*`,
+  sent by the worker and the gaming command; production refuses to start without a proper one.
+- **Re-add on play** (D11): in the library repository, so the compat routes and /api/v2 both do it.
+- **Catalog owner** (D12): `migrate --catalog-owner <login>`. The report and the console name the
+  chosen login, whether it was given or guessed, and how many works it covers. The cutover passes
+  it explicitly and checks the line. On a fresh dev copy the guess is Alan's login (122 works).
+
+**Alan's answers** (CUTOVER.md "Questions for Alan: answered"):
+- `tailscale serve` targets `localhost:8800` and forwards every path, so the worker uses the serve
+  URL, and direct access to port 8800 stops at the cutover by design.
+- `/data` is a network share whose file server restarts around Sunday midnight, and a cron job then
+  restarts read-aloud. So:
+  - `RequiresMountsFor=/data` stays in the unit file;
+  - the cutover is any evening but Sunday, finished well before midnight on a Saturday;
+  - the checklist confirms the cron job still names `read-aloud`;
+  - after the first weekly restart in the rollback window, a check of the service and worker
+    (CUTOVER.md 8b).
+- The real server config has site aliases and `ttkan.co: use_browser: true`. Both are kept and
+  are now in `config.yaml.example`, with a test per alias (`tests/unit/sources/test_aliases.py`).
+  Its relative `database_path`, `0.0.0.0` bind and `celery` section are dropped in the new config.
+  D16 is what aliases don't cover yet.
+
+**The share dropping out.** I checked what happens when `/data` disappears mid-work, and closed two
+gaps (`tests/compat/test_share_outage.py`):
+- The server records a narration only once it can see the MP3 with the size the worker reported,
+  plus its timing file. Before, it recorded whatever the worker said. Otherwise it answers 503
+  and records nothing; the lease stays and is retried.
+- The timing file is now written under a temporary name and renamed, as the MP3 and the section
+  JSON already were. A half-written file never has a final name.
+
+What was already right, now tested:
+- a result whose files can't be written fails as a whole (one transaction, 503), and the lease
+  expires back to pending and is leased again;
+- a failed write on the worker is a retryable failure;
+- the restart after the share returns releases every lease.

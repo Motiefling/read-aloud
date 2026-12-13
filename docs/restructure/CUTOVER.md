@@ -50,7 +50,13 @@ PC. Times are rough estimates.
    Check: it prints `1.0.0` and no tracked file is modified (`config.server.yaml` and
    `data/audiobooks.db` are gitignored and don't show). If it isn't `1.0.0`, tag the running
    commit: `git tag pre-cutover-<date>` and use that tag in section 8.
-4. **Save the files rollback restores:**
+4. **Not during the share's weekly restart:** the file server behind `/data` restarts around
+   **Sunday midnight**, and a cron job then restarts read-aloud. Do the cutover **any evening
+   except Sunday**; on a Saturday, finish (including a rollback, if one is needed) well before
+   midnight. That way `/data` can't drop out mid-migration and the cron restart can't fire
+   during it.
+   Check: it isn't Sunday, and `findmnt /data` shows the share mounted.
+5. **Save the files rollback restores:**
 
        cp /etc/systemd/system/read-aloud.service /root/read-aloud.service.orig-<date>
        cp /opt/read-aloud/config.server.yaml /root/config.server.yaml.orig-<date>
@@ -93,28 +99,52 @@ PC. Times are rough estimates.
    started**. Keep it out of chat logs and git: the real config files are gitignored.
    Check: it is 43 characters long. The server refuses to start without a token, with the
    example's placeholder, or with fewer than 16 characters.
-3. **Production config** `/opt/read-aloud/config.server.yaml`: start from `config.yaml.example`
-   and keep the server's real scraper and TTS settings. It must have:
+3. **Production config** `/opt/read-aloud/config.server.yaml`. Build it from `config.yaml.example`
+   (copy it, then edit), with these differences from today's file (Alan's answer 6):
+
+   | Setting | Today | New |
+   |---|---|---|
+   | `server.database_path` | `./data/audiobooks.db` (relative) | `/opt/read-aloud/data/audiobooks.db` (absolute) |
+   | `server.host` | `0.0.0.0` | `127.0.0.1` |
+   | `server.require_login` | (not read by the old app) | `true` |
+   | `celery:` section | local Redis | **removed** (nothing uses it; the old app's defaults cover rollback, which restores the old file anyway) |
+   | `internal_api.token` | (none) | the token from step 3.2 |
+   | site aliases, `ttkan.co: use_browser: true` | as today | **kept** (they're in the example now) |
+   | `tts:` voice and speed | as today | **kept** (the voice of new renders) |
+
+   The parts that matter:
 
    ```yaml
    server:
      require_login: true                                 # /api refuses requests with no Tailscale login
-     data_dir: /data
+     data_dir: /data                                     # the shared drive
      database_path: /opt/read-aloud/data/audiobooks.db   # absolute; local disk
-     host: 127.0.0.1
+     host: 127.0.0.1                                     # tailscale serve proxies to localhost:8800
      port: 8800
    database: {cache_mb: 256, mmap_mb: 1024}              # mmap is fine: the database is on local disk
    internal_api:
      token: <the token from step 3.2>
+   scraper:
+     sites:
+       funs.me:
+         aliases: [fun8.us]
+         # ...selectors as in the example
+       ttkan.co:
+         aliases: [tw.ttkan.co, cn.ttkan.co, wa01.com]
+         use_browser: true
+         # ...selectors as in the example
+       # dxmwx.org, ixdzs8.com, piaotia.com as in the example
+   # tts (today's voice), translation_models, translate_stage, validation, queue: as in the example
    ```
 
-   plus the `translation_models`, `translate_stage`, `validation`, `queue`, `tts` and `scraper`
-   sections from the example (the server sends the translation settings to the worker with each job).
-   Check:
+   The server sends the translation settings to the worker with each job, so those sections
+   belong in the server's file. Check:
 
        venv/bin/python -c "from readaloud.base.config import load_settings as L; s = L('/opt/read-aloud/config.server.yaml'); print(s.server.require_login, s.database_path(), s.data_dir(), s.active_model().model_id, len(s.internal_api.token or ''))"
 
-   prints `True /opt/read-aloud/data/audiobooks.db /data Qwen/Qwen2.5-7B-Instruct-AWQ 43`.
+   prints `True /opt/read-aloud/data/audiobooks.db /data Qwen/Qwen2.5-7B-Instruct-AWQ 43`, and
+   `venv/bin/python -c "from readaloud.base.config import load_settings as L; s = L('/opt/read-aloud/config.server.yaml'); print(s.scraper.sites['funs.me'].aliases, s.scraper.sites['ttkan.co'].aliases, s.scraper.sites['ttkan.co'].use_browser)"`
+   prints `['fun8.us'] ['tw.ttkan.co', 'cn.ttkan.co', 'wa01.com'] True`; `grep -c celery config.server.yaml` prints `0`.
 4. **The new unit file**, `/etc/systemd/system/read-aloud.service`, in full:
 
    ```ini
@@ -167,16 +197,17 @@ PC. Times are rough estimates.
    ```
 
    Why each change:
-   - **`RequiresMountsFor=/data`** (pending Alan's answer to open question 3): the service waits
+   - **`RequiresMountsFor=/data`** (confirmed: `/data` is a network share): the service waits
      for the shared drive to be mounted, and won't start without it, instead of serving a library
-     whose audio files are missing. Drop the line if `/data` turns out not to be a mount.
+     whose audio files are missing. After the file server's weekly restart, the cron job restarts
+     the service (step 5.5).
    - **No Redis dependency:** the new worker long-polls the server; nothing uses Redis. Redis
      itself stays installed and running until the rollback window closes, because `1.0.0` needs it.
    - **New entry point**, with the config path **absolute** (a relative path depends on the
      folder the service starts in).
    - **`--host 127.0.0.1`:** `tailscale serve` proxies to localhost, so the app only needs to
      listen there. Nobody can then reach port 8800 directly and fake a `Tailscale-User-Login`
-     header. (Open question 1: confirm the serve target.)
+     header. (Confirmed: serve targets `localhost:8800`.)
    - **`RestartPreventExitStatus=78`:** the new server refuses to start, with exit code 78, if
      the database is missing, unmigrated, or given as a relative path. Without this line,
      `Restart=always` would retry every 5 seconds forever; with it the service stays down and
@@ -186,9 +217,9 @@ PC. Times are rough estimates.
    Check: `systemctl cat read-aloud` shows the new `ExecStart`; `systemctl is-active read-aloud`
    still prints `inactive`.
 5. **Worker config on the PC** (`config.worker.yaml`, gitignored). Port:
-   - `internal_api.base_url`: the server is localhost-only now, so the worker can't use
-     `http://<server>:8800` any more. It goes through `tailscale serve`, at `<site>` (open
-     question 2: serve must forward `/internal/*`).
+   - `internal_api.base_url`: **the serve URL `<site>`**. Serve forwards every path, `/internal`
+     included (Alan, answer 2). Direct access to `http://<server>:8800` over the server's
+     Tailscale IP **stops working after the cutover, by design**: only localhost reaches port 8800.
    - `internal_api.token`: the same token as the server's (step 3.2). `scripts\gaming.bat` reads
      it from this file too.
    - `worker.vllm`: vLLM listens on `127.0.0.1` only. This is fixed in the adapter, not a setting.
@@ -247,6 +278,25 @@ PC. Times are rough estimates.
 4. **Check for updates** on Strongest Abandoned Young Master. It finishes with no new chapters,
    because the novel's last chapter, 2,392, is its finale. Before the URL backfill this check failed.
 
+5. **The weekly restart cron job** still restarts the right service: `crontab -l` (and
+   `/etc/cron.d/`) shows the job, and it runs `systemctl restart read-aloud`, the unit name the
+   cutover keeps. Nothing in the job should start `uvicorn app.main:app` or Redis-dependent
+   commands directly.
+   Check: the job's command names `read-aloud`; `systemctl cat read-aloud` shows the new unit.
+
+   **What happens when the share drops out** (tested; `tests/compat/test_share_outage.py`):
+   - The server: `RequiresMountsFor=/data` keeps it from starting without the share. If the
+     share disappears while it runs, every result whose files can't be written or read fails as
+     a whole (one database transaction): the job stays leased, nothing is marked done, and the
+     lease expires back to pending (10 minutes for translate and render). A narration result is
+     only recorded once the server can see its MP3 on the share with the reported size, and its
+     timing file; otherwise it answers 503 and records nothing.
+   - The worker: a failed write is reported as a retryable failure. MP3 and timing files are
+     written under a temporary name and renamed, so a half-written file never sits under a final
+     name. A failed report to the server leaves the lease to expire and the work is redone.
+   - The cron restart releases every lease at startup, so leased work goes straight back to
+     pending.
+
 ## 6. The worker (15 min)
 
 1. Port, on the PC: `nvidia-smi` (GPU free enough?), then
@@ -301,6 +351,20 @@ on `/data` but nothing points at them.) The old database comes back exactly as i
 Then tell Port what failed: the migrated database (`/root/audiobooks-<date>-migrated.db`), the
 reports and `journalctl -u read-aloud` are what she needs to look into it.
 
+## 8b. During the rollback window: after the first weekly restart (Monday morning)
+
+The first Sunday-midnight restart of the file server is the real test of the share recovery
+described in step 5.5. The next morning:
+- `systemctl status read-aloud` is active and started after the restart (`journalctl -u read-aloud
+  --since "sunday 23:00"` shows the stop, the wait for `/data`, and a clean start: `startup: ...
+  leases released`, no `refusing to start`).
+- `<site>/api/worker` lists the worker, not paused, and it has picked work up again: queued
+  chapters went on to `translated` / `audio_ready` after the restart.
+- No chapter is stuck: none `audio_ready` without playable audio (play the newest two), and the
+  queue has no lease older than its timeout (`sqlite3 ... "SELECT COUNT(*) FROM jobs WHERE
+  state = 'leased' AND lease_expires_at < datetime('now')"` prints `0`).
+- Anything else wrong: note it before the window closes, since rollback is still possible.
+
 ## 9. After the rollback window (about a week)
 
 In this order, each as its own change:
@@ -317,25 +381,26 @@ In this order, each as its own change:
    post-cutover improvement, not part of the cutover.
 6. Delete the backups older than the newest two (`/data/audiobooks-*.db.bak`).
 
-## Open questions for Alan
+## Questions for Alan: answered (2026-12-12)
 
-1. **`tailscale serve` target:** is it `http://localhost:8800` (or `127.0.0.1:8800`)? With the
-   service bound to `127.0.0.1`, a target using the machine's own LAN or Tailscale IP would stop
-   working. (`tailscale serve status` shows it.)
-2. **Does serve forward every path, including `/internal/*`?** The worker on the PC reaches
-   the server through it once port 8800 is localhost-only. If serve forwards only `/` to the app,
-   that covers it; if it's limited to `/api` and `/ws`, `/internal` needs adding (or the worker
-   uses an SSH tunnel). Note that `/internal` is then reachable from every device on the
-   tailnet, which is what port 8800 allows today.
-3. **Is `/data` mounted before the service starts at boot?** If the share can come up late,
-   The new unit file already has `RequiresMountsFor=/data` (step 3.4), so the service waits for it.
-   Please confirm `/data` is a mount (`findmnt /data`); if it isn't, drop that line.
-4. **Free space:** two backups of the database (a few hundred MB each after migration) on `/data`,
-   and the migrated copy in `/root` during the window.
-5. **Is the `sqlite3` command installed on the server?** Steps 1, 2 and 8 use it
-   (`apt install sqlite3`).
-6. **The real `config.server.yaml`:** the copy on Port's PC is out of date. Which settings in the
-   server's file differ from the example (scraper sites, TTS voice)? They carry over in step 3.3.
-7. **Anything else that touches the database or the service:** cron jobs, backup scripts, a
-   second process reading the file?
-8. **Python version in `/opt/read-aloud/venv`:** 3.10 or newer? (`venv/bin/python --version`; the new code uses 3.10 features)
+1. **`tailscale serve` target:** `localhost:8800`. Confirmed, so `--host 127.0.0.1` stays.
+2. **Serve forwards every path, `/internal` included.** The worker uses the serve URL `<site>`
+   (step 3.5). Direct access to `http://<server>:8800` over the server's Tailscale IP **stops
+   working after the cutover, by design**: only localhost can reach port 8800. The worker token
+   (step 3.2) is what keeps `/internal` closed to the rest of the tailnet.
+3. **`/data` is a network share whose file server restarts weekly;** a cron job on the server
+   restarts the read-aloud service afterwards. `RequiresMountsFor=/data` stays in the unit file.
+   The restart is **around Sunday midnight**: the cutover is any evening except Sunday, done well
+   before midnight on a Saturday (step 1.4). Step 5.5 confirms the cron job still targets
+   `read-aloud` and describes what happens when the share drops out; section 8b checks the
+   service and worker after the first weekly restart.
+4. **Free space for backups:** enough.
+5. **`sqlite3`:** installed.
+6. **The real server config** differs from the example in: site aliases (`funs.me`: `fun8.us`;
+   `ttkan.co`: `tw.ttkan.co`, `cn.ttkan.co`, `wa01.com`), `ttkan.co: use_browser: true`, a relative
+   `database_path`, `host: 0.0.0.0` and a `celery` section. The new config in step 3.3 keeps
+   the aliases and site settings and drops the rest. The aliases are now in `config.yaml.example`
+   too, with a test that each one reaches the right site module.
+7. **Nothing else touches the database.**
+8. **The server's Python is 3.10 or newer.**
+

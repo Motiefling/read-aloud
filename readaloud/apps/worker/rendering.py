@@ -27,6 +27,13 @@ class Rendered:
     empty_sentences: int
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Temp name, then rename: if the share drops out mid-write, no half file has the final name."""
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
 def keys(work_id: str, section_id: str, preset_hash: str) -> tuple[str, str]:
     stem = f"audio/{work_id}/{section_id}/{preset_hash.replace(':', '-')}"
     return stem + ".mp3", stem + ".align.json"
@@ -56,6 +63,6 @@ def render_section(engine: TTSEngine, preset: VoicePreset, sentences: list[tuple
     size = encode_mp3(audio, sr, data_dir / audio_key)
     doc = R.alignment_doc(work_id=work_id, section_id=section_id, audio_key=audio_key, preset_hash=preset_hash,
                           duration_s=round(duration, 4), spans=spans, texts=texts)
-    (data_dir / align_key).write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    _write_atomic(data_dir / align_key, json.dumps(doc, indent=1))
     return Rendered(audio_key, align_key, round(duration, 3), size, spans, R.check_alignment(spans, duration),
                     round(synth_s, 2), len(sentences), empty)

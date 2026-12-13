@@ -16,11 +16,12 @@ scraper:
       title_selector: h1
       toc_url_pattern: /book/{book_id}.html
     funs.me:
+      aliases: [fun8.us]            # same site under another domain (its full chapter list redirects there)
       chapter_url_pattern: /mtext/{book_id}/{chapter_id}.html
       content_selector: '#ChSize'
       next_page_selector: null
       notes: 'Content in #ChSize. Nav links are bare <a> with relative hrefs.
-        TOC lists all chapters on one page as <a> tags under a <b> header.'
+        The book page lists 30 chapters; the full list is /book/showall.html, fetched with the book as referrer.'
       title_selector: null
       toc_url_pattern: /book/{book_id}.html
     ixdzs8.com:
@@ -43,6 +44,7 @@ scraper:
       toc_url_pattern: /html/{group}/{book_id}/
       use_browser: true
     ttkan.co:
+      aliases: [tw.ttkan.co, cn.ttkan.co, wa01.com]
       browser_wait_time: 5000
       chapter_url_pattern: /novel/pagea/{slug}_{number}.html
       content_selector: .content

@@ -70,6 +70,9 @@ def test_translate_then_render_round_trip(server):
     legacy = renders["ch-novel-long-0021"]          # translated before the migration: no section JSON yet
     assert [x["text"] for x in legacy["input"]["sentences"]] == ["Chapter 21 text.", "Second paragraph."]
 
+    (data / "audio").mkdir(exist_ok=True)                 # the server records only audio it can see
+    (data / "audio" / "x.mp3").write_bytes(b"\0" * 1000)
+    (data / "audio" / "x.align.json").write_text("{}")
     done = {"contract": "v1", "type": "render_result", "lease_id": r29["lease_id"], "audio_key": "audio/x.mp3",
             "duration_s": 12.5, "bytes": 1000,
             "alignment": [{"block_id": "s0029.b0001", "start_s": 0, "end_s": 6.0},
