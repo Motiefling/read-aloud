@@ -121,6 +121,7 @@ PC. Times are rough estimates.
    [Unit]
    Description=Read-Aloud server (readaloud)
    After=network.target
+   RequiresMountsFor=/data
 
    [Service]
    Type=simple
@@ -146,6 +147,7 @@ PC. Times are rough estimates.
    -Requires=redis-server.service
    +Description=Read-Aloud server (readaloud)
    +After=network.target
+   +RequiresMountsFor=/data
 
     [Service]
     Type=simple
@@ -165,6 +167,9 @@ PC. Times are rough estimates.
    ```
 
    Why each change:
+   - **`RequiresMountsFor=/data`** (pending Alan's answer to open question 3): the service waits
+     for the shared drive to be mounted, and won't start without it, instead of serving a library
+     whose audio files are missing. Drop the line if `/data` turns out not to be a mount.
    - **No Redis dependency:** the new worker long-polls the server; nothing uses Redis. Redis
      itself stays installed and running until the rollback window closes, because `1.0.0` needs it.
    - **New entry point**, with the config path **absolute** (a relative path depends on the
@@ -323,8 +328,8 @@ In this order, each as its own change:
    uses an SSH tunnel). Note that `/internal` is then reachable from every device on the
    tailnet, which is what port 8800 allows today.
 3. **Is `/data` mounted before the service starts at boot?** If the share can come up late,
-   `RequiresMountsFor=/data` in `[Unit]` would make the service wait for it. Until now a late
-   mount went unnoticed; the new server would serve without audio until the mount appeared.
+   The new unit file already has `RequiresMountsFor=/data` (step 3.4), so the service waits for it.
+   Please confirm `/data` is a mount (`findmnt /data`); if it isn't, drop that line.
 4. **Free space:** two backups of the database (a few hundred MB each after migration) on `/data`,
    and the migrated copy in `/root` during the window.
 5. **Is the `sqlite3` command installed on the server?** Steps 1, 2 and 8 use it
