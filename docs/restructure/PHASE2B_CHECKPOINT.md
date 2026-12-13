@@ -33,9 +33,9 @@ with the first step not marked done. Branch `restructure/phase-2b`. Work data: `
 
 | # | Step | State | Notes |
 |---|---|---|---|
-| 1 | alias domains -> canonical identity (D16) + migration merge | todo | |
-| 2 | deterministic gaming-mode tests; full suite x5 | todo | |
-| 3 | final dry run on N:\Read-Aloud\audiobooks-2026-12-12.db.bak (copy only) | todo | dev-data/final/ |
+| 1 | alias domains -> canonical identity (D16) + migration merge | done (2bde629) | |
+| 2 | deterministic gaming-mode tests; full suite x5 | done (52aaa3f) | 5/5 x 392 passed, CALVIN up |
+| 3 | final dry run on N:\Read-Aloud\audiobooks-2026-12-12.db.bak (copy only) | running | python -m bench.final.dry_run run ...; results dev-data/final/ |
 | 4 | CUTOVER.md: duration + expected counts | todo | |
 | 5 | scan + push | todo | |
 | 6 | report | todo | |
