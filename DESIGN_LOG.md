@@ -44,9 +44,15 @@ renumbered.
   worker starts its render loops as subprocesses (gaming mode then has to reach each one), or
   run a second worker with `--pools render` and its own `worker_id` (works today, but each
   process runs its own gaming-mode control loop and VRAM accounting). Or batch Kokoro per call.
-- **D13:** with the server bound to localhost, the worker reaches `/internal/v1` through
-  `tailscale serve`, so every tailnet device can reach `/internal` (as port 8800 allows today).
-  A worker token on `/internal` would close that; not built (CUTOVER.md open question 2).
+- **D13:** resolved (2026-12-12, phase 2b part 1b; Port: yes). With the server bound to
+  localhost, the worker reaches `/internal` through `tailscale serve`, so every tailnet device
+  could reach it. Now every `/internal/*` request must carry the worker token
+  (`internal_api.token`, the same value in the server's and the worker's config), sent as
+  `Authorization: Bearer` (`contracts/v1/auth.py`) and checked in constant time; otherwise 401.
+  The worker sends it on every call, long-polls included, and so does the gaming command.
+  Production refuses to start without a token, with the example's placeholder, or with one
+  shorter than 16 characters. Without a token configured (dev, tests), `/internal` stays open.
+  Tests: `tests/compat/test_worker_token.py`. Cutover steps 3.2, 3.3 and 3.5.
 
 ## Timeline
 

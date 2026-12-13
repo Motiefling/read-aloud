@@ -7,6 +7,9 @@ class InternalApiSettings(BaseModel):
     """How the worker reaches the server's /internal endpoints (over Tailscale)."""
     base_url: str = "http://localhost:8800"
     request_timeout_seconds: float = 30.0
+    # New server and worker only: the shared secret every /internal request carries (D13). Same
+    # value in the server's and the worker's config; required in production (require_login on).
+    token: str | None = None
 
 
 class CelerySettings(BaseModel):

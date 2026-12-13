@@ -8,9 +8,10 @@ from readaloud.apps.server.startup_checks import StartupRefused, check_database,
 from readaloud.base.config import Settings
 
 
-def settings(db, data, require_login=True):
+def settings(db, data, require_login=True, token="a-test-token-0123456789"):
     return Settings.model_validate({"server": {"database_path": str(db), "data_dir": str(data),
-                                               "require_login": require_login}})
+                                               "require_login": require_login},
+                                    "internal_api": {"token": token}})
 
 
 def test_missing_database_is_refused_and_not_created(tmp_path):
@@ -78,7 +79,7 @@ def test_server_entry_point_exits_78_on_a_missing_database_without_creating_it(t
     db = tmp_path / "data" / "audiobooks.db"
     cfg = tmp_path / "config.yaml"
     cfg.write_text(f"server:\n  require_login: true\n  data_dir: {tmp_path.as_posix()}\n"
-                   f"  database_path: {db.as_posix()}\n", encoding="utf-8")
+                   f"  database_path: {db.as_posix()}\ninternal_api:\n  token: a-test-token-0123456789\n", encoding="utf-8")
     r = subprocess.run([sys.executable, "-m", "readaloud.apps.server", "--config", str(cfg), "--port", "18999"],
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 78, r.stderr[-2000:]

@@ -42,7 +42,8 @@ def build(settings, pools: tuple[str, ...]) -> Worker:
         normalize = OpenCC("t2s").convert
     tts = [KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate, cpu_threads=t.cpu_threads)
            for _ in range(max(1, w.render_loops))]
-    worker = Worker(source=HttpWorkSource(settings.internal_api.base_url, w.worker_id), engines=engines, engine=engine,
+    worker = Worker(source=HttpWorkSource(settings.internal_api.base_url, w.worker_id,
+                                          token=settings.internal_api.token), engines=engines, engine=engine,
                   tts=tts[0], extra_tts=tuple(tts[1:]),
                   cpu_tts=KokoroEngine(lang_code=t.lang_code, device="cpu") if w.gaming.cpu_narration_while_paused else None,
                   data_dir=settings.data_dir(), vcfg=ValidationConfig(**settings.validation.model_dump()),

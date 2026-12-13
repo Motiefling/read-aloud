@@ -17,7 +17,7 @@ def _old_config(path: Path):
     return AppConfig.from_yaml(path)
 
 
-NEW_ONLY = {"server": {"require_login"}, "tts": {"cpu_threads"}}
+NEW_ONLY = {"server": {"require_login"}, "tts": {"cpu_threads"}, "internal_api": {"token"}}
 
 
 @pytest.mark.parametrize("path", [EXAMPLE, PROJECT_ROOT / "config.dev.yaml"])

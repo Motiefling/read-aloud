@@ -35,6 +35,7 @@ class ServerDeps:
     acquire_delay_s: float = 1.5
     acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
+    internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
 
     def now(self) -> str:
         return format_ts(self.clock.now())

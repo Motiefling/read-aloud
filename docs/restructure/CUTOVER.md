@@ -83,7 +83,16 @@ PC. Times are rough estimates.
    script skips: the new code adds `nvidia-ml-py`.)
    Check: `git describe --tags` prints `<new-tag>`; `venv/bin/python -c "import readaloud, fastapi"`
    prints nothing; `ls data/audiobooks.db config.server.yaml` shows both still there.
-2. **Production config** `/opt/read-aloud/config.server.yaml`: start from `config.yaml.example`
+2. **The worker token** (D13): every `/internal` request must carry it, or the server answers 401.
+   Generate one, once, on either machine:
+
+       python -c "import secrets; print(secrets.token_urlsafe(32))"
+
+   It goes into **both** configs (step 3.3 here, step 3.5 on the PC) **before either side is
+   started**. Keep it out of chat logs and git: the real config files are gitignored.
+   Check: it is 43 characters long. The server refuses to start without a token, with the
+   example's placeholder, or with fewer than 16 characters.
+3. **Production config** `/opt/read-aloud/config.server.yaml`: start from `config.yaml.example`
    and keep the server's real scraper and TTS settings. It must have:
 
    ```yaml
@@ -94,16 +103,18 @@ PC. Times are rough estimates.
      host: 127.0.0.1
      port: 8800
    database: {cache_mb: 256, mmap_mb: 1024}              # mmap is fine: the database is on local disk
+   internal_api:
+     token: <the token from step 3.2>
    ```
 
    plus the `translation_models`, `translate_stage`, `validation`, `queue`, `tts` and `scraper`
    sections from the example (the server sends the translation settings to the worker with each job).
    Check:
 
-       venv/bin/python -c "from readaloud.base.config import load_settings as L; s = L('/opt/read-aloud/config.server.yaml'); print(s.server.require_login, s.database_path(), s.data_dir(), s.active_model().model_id)"
+       venv/bin/python -c "from readaloud.base.config import load_settings as L; s = L('/opt/read-aloud/config.server.yaml'); print(s.server.require_login, s.database_path(), s.data_dir(), s.active_model().model_id, len(s.internal_api.token or ''))"
 
-   prints `True /opt/read-aloud/data/audiobooks.db /data Qwen/Qwen2.5-7B-Instruct-AWQ`.
-3. **The new unit file**, `/etc/systemd/system/read-aloud.service`, in full:
+   prints `True /opt/read-aloud/data/audiobooks.db /data Qwen/Qwen2.5-7B-Instruct-AWQ 43`.
+4. **The new unit file**, `/etc/systemd/system/read-aloud.service`, in full:
 
    ```ini
    [Unit]
@@ -168,14 +179,17 @@ PC. Times are rough estimates.
    Then: `systemctl daemon-reload` (don't start it yet).
    Check: `systemctl cat read-aloud` shows the new `ExecStart`; `systemctl is-active read-aloud`
    still prints `inactive`.
-4. **Worker config on the PC** (`config.worker.yaml`, gitignored). Port:
+5. **Worker config on the PC** (`config.worker.yaml`, gitignored). Port:
    - `internal_api.base_url`: the server is localhost-only now, so the worker can't use
      `http://<server>:8800` any more. It goes through `tailscale serve`, at `<site>` (open
      question 2: serve must forward `/internal/*`).
+   - `internal_api.token`: the same token as the server's (step 3.2). `scripts\gaming.bat` reads
+     it from this file too.
    - `worker.vllm`: vLLM listens on `127.0.0.1` only. This is fixed in the adapter, not a setting.
    - `worker.render_loops: 2` (PERF_LOG, phase 2b).
 
-   Check: `python -c "from readaloud.base.config import load_settings as L; s = L('config.worker.yaml'); print(s.internal_api.base_url, s.worker.render_loops)"`.
+   Check: `python -c "from readaloud.base.config import load_settings as L; s = L('config.worker.yaml'); print(s.internal_api.base_url, s.worker.render_loops, len(s.internal_api.token or ''))"` (token length 43), and the
+   token matches the server's: `scripts\gaming.bat status` answers instead of 401 once the server runs (step 6).
 
 ## 4. Migrate (5-15 min)
 
@@ -310,7 +324,7 @@ In this order, each as its own change:
 5. **Is the `sqlite3` command installed on the server?** Steps 1, 2 and 8 use it
    (`apt install sqlite3`).
 6. **The real `config.server.yaml`:** the copy on Port's PC is out of date. Which settings in the
-   server's file differ from the example (scraper sites, TTS voice)? They carry over in step 3.2.
+   server's file differ from the example (scraper sites, TTS voice)? They carry over in step 3.3.
 7. **Anything else that touches the database or the service:** cron jobs, backup scripts, a
    second process reading the file?
 8. **Python version in `/opt/read-aloud/venv`:** 3.10 or newer? (`venv/bin/python --version`; the new code uses 3.10 features)

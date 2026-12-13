@@ -27,6 +27,7 @@ from ...base.config import Settings
 from ...base.config.loader import PROJECT_ROOT
 from ...adapters.identity.tailscale import HEADER, TailscaleIdentity
 from ...base.models import VoicePreset
+from ...contracts.v1 import token_matches
 from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
 from .deps import ServerDeps
@@ -93,6 +94,15 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
             return JSONResponse(status_code=401, content={"detail": LOGIN_REQUIRED_MESSAGE})
         return await call_next(request)
 
+    @app.middleware("http")
+    async def require_worker_token(request: Request, call_next):
+        """D13: /internal is for the worker. With a token configured, every request must carry it
+        (constant-time compare); production refuses to start without one (startup_checks)."""
+        if request.url.path.startswith("/internal") and d.internal_token \
+                and not token_matches(request.headers.get("authorization"), d.internal_token):
+            return JSONResponse(status_code=401, content={"detail": "missing or wrong worker token"})
+        return await call_next(request)
+
     @app.exception_handler(LoginRequired)
     async def login_required(request: Request, exc: LoginRequired):
         return JSONResponse(status_code=401, content={"detail": LOGIN_REQUIRED_MESSAGE})
@@ -156,4 +166,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       validation=ValidationConfig(**settings.validation.model_dump()),
                       acquire_source=acquire_source, acquire_delay_s=settings.scraper.request_delay_seconds,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
-                      long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config)
+                      long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
+                      internal_token=settings.internal_api.token or None)

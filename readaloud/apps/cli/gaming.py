@@ -17,6 +17,7 @@ import sys
 import httpx
 
 from ...base.config import load_settings
+from ...contracts.v1 import auth_headers
 
 
 def main(argv=None) -> int:
@@ -25,12 +26,15 @@ def main(argv=None) -> int:
     ap.add_argument("--server", help="server URL (default: internal_api.base_url from config)")
     ap.add_argument("--config")
     a = ap.parse_args(argv)
-    base = (a.server or load_settings(a.config).internal_api.base_url).rstrip("/") + "/internal/v1/control"
+    api = load_settings(a.config).internal_api
+    base = (a.server or api.base_url).rstrip("/") + "/internal/v1/control"
+    headers = auth_headers(api.token)
     try:
         if a.setting == "status":
-            r = httpx.get(base, timeout=10)
+            r = httpx.get(base, headers=headers, timeout=10)
         else:
-            r = httpx.put(base + "/gaming", json={"contract": "v1", "gaming": a.setting}, timeout=10)
+            r = httpx.put(base + "/gaming", json={"contract": "v1", "gaming": a.setting}, headers=headers,
+                          timeout=10)
         r.raise_for_status()
     except httpx.HTTPError as e:
         print(f"couldn't reach the server at {base}: {e}", file=sys.stderr)
