@@ -44,10 +44,16 @@ renumbered.
 - **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
   the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
   (private works) exist, which comes with the redesign.
-- **D14:** narration scales with processes, not threads (1.8× vs 1.2× for two). Options: the
-  worker starts its render loops as subprocesses (gaming mode then has to reach each one), or
-  run a second worker with `--pools render` and its own `worker_id` (works today, but each
-  process runs its own gaming-mode control loop and VRAM accounting). Or batch Kokoro per call.
+- **D14 (post-cutover; Port, 2026-12-12):** run narration loops as separate processes (1.8×
+  for two, against 1.2× for two threads, PERF_LOG P3). Not before the cutover: the cutover ships
+  the tested default of 2 threads. When built, **gaming mode must pause every process** and each
+  must unload its Kokoro. Options: the worker starts its render loops as subprocesses and
+  relays pause/resume to them, or a second worker with `--pools render` and its own `worker_id`
+  (works today, but each process runs its own gaming-mode loop and VRAM accounting, and each
+  must see the other's Kokoro as "ours", not as another program). Or batch Kokoro per call.
+- **D15 (post-cutover):** run the service as a dedicated non-root user (e.g. `read-aloud`,
+  owner of `/opt/read-aloud/data`, write access to `/data`, `User=` in the unit file). Listed in
+  CUTOVER.md section 9; not part of the cutover.
 - **D13:** resolved (2026-12-12, phase 2b part 1b; Port: yes). With the server bound to
   localhost, the worker reaches `/internal` through `tailscale serve`, so every tailnet device
   could reach it. Now every `/internal/*` request must carry the worker token
