@@ -1,3 +1,100 @@
+# Restructure phase 2b, part 2 (alias dedup, reliable tests, final dry run): report
+
+Branch `restructure/phase-2b`, pushed (normal push). `main` untouched, no PR. Nothing in production
+changed: the Dec 12 backup was copied from the shared drive (never opened in place), and the
+production `novels` folder was only listed.
+
+## Alias domains count as the same work (D16)
+
+- **How:** `core/sources/identity.py` maps alias host → canonical host before building a work's
+  identity. The map comes from config (`ScraperSettings.alias_map()`: `fun8.us` → `funs.me`;
+  `tw.ttkan.co`, `cn.ttkan.co`, `wa01.com` → `ttkan.co`), so there's no per-domain code; removing
+  an alias from config undoes it.
+- **Where it applies:** adding a URL (the compat "Add novel" route and `/api/v2` `POST /library`)
+  finds the existing work instead of creating a second copy. The migrate CLI passes the map to
+  the import, which merges alias duplicates with the existing rule (more audio wins, listened
+  marks combined, latest progress wins) and lists them under `import.alias_domains`, together
+  with alias-domain works that have no canonical twin.
+- **Tests:** `tests/unit/persistence/test_alias_identity.py` covers:
+  - alias URLs → canonical identity;
+  - non-alias domains unchanged;
+  - the map built from config;
+  - a migration merging an alias duplicate, and keeping the copies apart without aliases;
+  - adding by an alias URL through both routes returns the existing work.
+- **Existing works merged: 0.** No work in the production data was added through an alias domain.
+
+## Gaming-mode tests made deterministic
+
+- **Why they were flaky:**
+  - the worker read the real clock for gaming mode's 300 s hold and its settle windows;
+  - it slept for real (2 s after unloading Kokoro, 1–10 s in its loops);
+  - the tests ran its threads against wall-clock waits.
+  Under load, a control tick could land outside a window.
+- **Fix:**
+  - The worker and engine manager take an injectable `clock` and `sleep`; production defaults are
+    unchanged.
+  - One step of each loop is a method (`translate_once`, `render_once`).
+  - The two tests drive the worker step by step on a fake clock: no threads, no real sleeps, no
+    long polls.
+- **They check more than before:** the hold exactly (still paused at 299 s, resumed at 301 s), no
+  lease taken while paused, every loop paused and every engine unloaded, vLLM put to sleep and
+  then woken, and the manual toggle. A separate test checks that `run()` starts one thread per
+  loop.
+- **5 full-suite runs in a row with CALVIN on the GPU:** 392/392 passed each time (96–100 s per
+  run). The two tests went from about 70 s to about 9 s.
+
+## Final dry run (`docs/restructure/final_dry_run.md`)
+
+- **Backup:** `N:\Read-Aloud\audiobooks-2026-12-12.db.bak`, the newest, copied to `dev-data/final/`
+  (byte-identical, SHA-256 checked). Every run used a fresh copy of that copy.
+- **Duration:** migrations 0000–0008 take **50 s** with the chapter lists fetched live, and 23 s
+  from the list cache.
+- **Two runs:** reports and all 33 table digests **identical**.
+- **Invariants:** **11/11 pass**, including all 56,026 MP3s found by listing the production folder.
+- **Checks:**
+
+  | Check | Result |
+  |---|---|
+  | Catalog owner | the given login (the catalog owner, Alan), applied to 122 of 122 works |
+  | Users | 1 (the catalog owner); nobody else has a library, so Port's is empty |
+  | Recovered chapters of Strongest Abandoned Young Master | all 1,249 (1144–2392) present, with web addresses; 1,251 recovered in all; 0 sections anywhere without a URL |
+  | "Check for updates" on that novel | done, 0 new chapters (1 page fetched) |
+  | Read requests on the migrated copy | 2,335 compat and `/api/v2` reads over 122 works, **0 server errors** (the 404s are files that live only on the share, and the one novel without chapters) |
+
+- **Differences from the Dec 7 run, all explained by use since:**
+  - 559 chapters narrated (renders 55,467 → 56,026, translate jobs −559, stage records +1,678);
+  - 1 more chapter in error;
+  - 89 more listened marks;
+  - 2 more notes and 1 more old job;
+  - one fewer "completed but queued" novel.
+- **Unchanged since Dec 7:** works, sections, merges (3 pairs), orphans (3,203 chapter rows of 3
+  deleted novels; 2 listened marks).
+
+## Cutover checklist
+
+`CUTOVER.md`, step 4, now has the measured time and a table of the exact report values to expect,
+marking which ones drift with use (renders and listened marks grow as Alan listens and the old
+worker narrates). Every other value should match exactly.
+
+## Ready?
+
+**Yes: I'd call the cutover ready.** Every check passed on the real data, the runs are
+reproducible, the tests are reliable, and the checklist has the numbers. Still open:
+- **For Port:** the deploy needs the code at a tag. Merge `restructure/phase-2b` into `main`
+  (through a PR) and tag it (e.g. `2.0.0`), per CUTOVER step 3.1.
+- **For Port and Alan:** confirm the alias domains share the main sites' book ids. Nothing in the
+  data depends on it today (0 alias works); if one doesn't, remove it from config.
+- **For Alan:** pick an evening other than Sunday (the share restarts around Sunday midnight); on
+  the night, follow CUTOVER.md.
+
+## Commits (part 2)
+
+`7ad444b` checkpoint · `2bde629` alias dedup · `52aaa3f` deterministic gaming tests · `c90d909`
+checkpoint · `c02d47b` final dry run · `4af7fd0` CUTOVER counts · `10c6837` DESIGN_LOG D18 ·
+and this report.
+
+---
+
 # Restructure phase 2b, part 1b (follow-ups, history cleanup, push): report
 
 **Pushed:** `restructure/phase-2b` is on GitHub with upstream tracking. It carries the whole
