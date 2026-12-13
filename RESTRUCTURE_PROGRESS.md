@@ -1,3 +1,106 @@
+# Restructure phase 2b, part 1b (follow-ups, history cleanup, push): report
+
+**Pushed:** `restructure/phase-2b` is on GitHub with upstream tracking. It carries the whole
+phase 0–2b chain, 61 commits on top of `main`. No other branch was pushed, `main` is untouched,
+and no PR was opened. Production was not touched; the dev checks ran on copies under
+`dev-data/work/`.
+
+## Port's answers, built
+
+- **Worker token (D13):**
+  - Every `/internal/*` request needs `Authorization: Bearer <internal_api.token>`. A missing
+    or wrong token gets 401, compared in constant time.
+  - The same setting goes in the server's and the worker's (gitignored) config.
+    `config.yaml.example` has a placeholder and the one-line command to generate a token.
+  - The worker sends it on every call, long-polls included, and so does the gaming command.
+  - In production the server refuses to start (exit 78) with no token, the placeholder, or
+    fewer than 16 characters.
+  - CUTOVER.md: generate it once (step 3.2) and put it in both configs before starting either side.
+  - Tests: `tests/compat/test_worker_token.py` covers no token, a wrong one, the right one, the
+    worker's calls, the gaming command and the startup refusal.
+- **Re-add on play (D11):**
+  - Saving playback progress or marking a chapter listened unhides a hidden library entry (its
+    marks kept) or creates a missing one, through the compat routes and `/api/v2` alike.
+  - It's done in the library repository, so every caller gets it.
+  - `tests/compat/test_readd_on_play.py`. **No snapshot changed**; none regenerated.
+- **Catalog owner (0008):**
+  - `migrate --catalog-owner <login>` sets who added the existing works. An unknown login is
+    refused.
+  - The report and the console name the chosen login, whether it was given or guessed, and how
+    many works it covers.
+  - **On a fresh dev copy the guess is Alan's login, for 122 of 122 works.** It's the only user
+    left after the import.
+  - CUTOVER.md passes it explicitly and has Alan confirm the line before continuing.
+- **`RequiresMountsFor=/data`** is in the new unit file and its diff, now confirmed by Alan.
+- **Deferred items in DESIGN_LOG:**
+  - D14: narration as separate processes, post-cutover; gaming mode must pause every process.
+  - D15: a non-root service user, post-cutover.
+
+## Alan's answers (in CUTOVER.md, "Questions for Alan: answered")
+
+- **Serve:** it targets `localhost:8800` and forwards every path. The worker uses the serve URL;
+  direct access to port 8800 stops at the cutover, by design.
+- **The share's weekly restart** is around Sunday midnight. So:
+  - the cutover is any evening but Sunday, finished well before midnight on a Saturday;
+  - the checklist confirms the restart cron job still names `read-aloud`;
+  - new section 8b checks the service and the worker after the first weekly restart in the
+    rollback window.
+- **Recovering from the share dropping out**, tested in `tests/compat/test_share_outage.py`, with
+  two fixes:
+  - **The server records a narration only once it can see the MP3, with the size the worker
+    reported, and its timing file.** Otherwise it answers 503 and records nothing; the lease stays
+    and is retried.
+  - The timing file is now written under a temporary name and renamed.
+  - Also tested: a result whose files can't be written fails whole and its lease comes back; a
+    failed write on the worker is a retryable failure, with no file under its final name.
+- **Production config:** CUTOVER step 3.3 gives it in full: absolute database path, `127.0.0.1`,
+  no `celery` section, the token, and the site aliases and settings kept.
+- **Site aliases** are in `config.yaml.example`. `tests/unit/sources/test_aliases.py` checks that
+  each one (`fun8.us`; `tw.ttkan.co`, `cn.ttkan.co`, `wa01.com`) reaches the right module, as the
+  old scraper does, and that ttkan.co needs a browser.
+- **New open item D16 (for Port):** a work's identity, which is what dedup uses, still uses the
+  URL's own host. Adding a novel by its alias address would create a second copy. The old app
+  does the same.
+
+## History rewrite
+
+- **Backups (local only, kept):** `backup/phase-{0,1,2a,2b}-before-rewrite`. An old April
+  filter-repo run's state was moved aside to `.git/filter-repo-2026-04-15`, not deleted.
+- **What was rewritten:** `git filter-repo --replace-text` on `origin/main..` each of the four
+  restructure branches.
+- **Every other ref unchanged:** `main`, `1.0.0`, the backups, the other local branches and the
+  remote-tracking refs (checked against a list of every ref taken before).
+- **phase-2b's final tree is identical to its backup's,** with all 57 commits kept. phase-0, 1
+  and 2a differ from their backups only in the replaced lines, because their tips still held
+  those strings.
+- **Scan of `git log -p origin/main..`** (file content and commit messages, including the commits
+  made after the rewrite): **0 hits.** The commit author email is the one already public on
+  `main`.
+- **Quoted hashes:** 54 in RESTRUCTURE_PROGRESS.md and the checkpoint were updated from
+  `.git/filter-repo/commit-map`. This run's first commit (part 1's `05d238d`) is now `650f0c8`,
+  and part 1's report (`c03ceba`) is `d02e40f`.
+
+## Tests
+
+The full suite passes: 381 of 383 in one run. The two failures were the gaming-mode end-to-end
+tests, which passed on rerun (3/3, then 1/1). One of them is the timing-sensitive test from phase
+2a, and it fails more often while CALVIN is using the GPU and the CPU is busy. The old app's
+`test_tts.py` has its one failure from before phase 0.
+
+## Commits (part 1b, new hashes)
+
+`1193479` checkpoint · `735c195` worker token · `312fbaa` re-add on play · `78b7f5f` catalog owner
+· `6daffe3` mount wait · `a9e6ec3` deferred items · `34b37f4` checkpoint · `daed858` Alan's answers,
+aliases, share safety · `dbb828f` hashes remapped · `6585ea8` checkpoint · and this report.
+
+## Not done: `perf/engine-bench`
+
+The remote branch `perf/engine-bench` still holds the two flagged commits publicly (cleaned copies
+are in `restructure/phase-2b`). **Not deleted:** waiting for Port's go-ahead
+(`git push origin --delete perf/engine-bench`).
+
+---
+
 # Restructure phase 2b, part 1 (finishing work, catalog, cutover checklist): report
 
 Branch: `restructure/phase-2b` (from `restructure/phase-2a`), 14 commits. **Not pushed**: the
