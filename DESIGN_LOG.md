@@ -564,8 +564,11 @@ already split shared content from per-user library entries. This adds who may *s
 `works.added_by` (references `users`), with an index. Migrated works are all `catalog` (all are
 web serials), added by the main listener (Alan). The migration finds him without naming him in
 code: the import already records the user with the most activity as the owner of the old shared
-tags (`compat_settings.tags_owner`); option `works_added_by` overrides it. The report says which
-source was used, not the login.
+tags (`compat_settings.tags_owner`). Phase 2b part 1b: that is a guess, so the migrate CLI's
+`--catalog-owner <login>` (option `catalog_owner`) sets it explicitly; the report and the console
+name the chosen login, whether it was given or guessed, and how many works it was applied to, and
+the cutover checks it before continuing. On a fresh dev copy the guess picks the only user left
+after the import (Alan's login), for all 122 works.
 
 **API** (`/api/v2`, `docs/api/v2.md`):
 - `GET /catalog`: what the caller can see, by title, with filters (text in title, original

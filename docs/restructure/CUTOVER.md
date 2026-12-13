@@ -12,6 +12,7 @@ that must pass before the next one. If a check fails and the fix isn't obvious, 
 | `<site>` | the app's Tailscale address, e.g. `https://<machine>.<tailnet>.ts.net` |
 | `<date>` | the cutover date, `YYYY-MM-DD` |
 | `<you>` | your Tailscale login, for curl tests |
+| `<alan-login>` | Alan's Tailscale login (the catalog owner recorded by migration 0008) |
 | `<new-tag>` | the git tag of the code being deployed (suggested: `2.0.0`) |
 
 **Who does what:** Alan runs everything on the server (`ssh root@<server>`), Port runs the worker
@@ -198,12 +199,17 @@ PC. Times are rough estimates.
        cd /opt/read-aloud
        venv/bin/python -m readaloud.apps.cli.migrate --db /opt/read-aloud/data/audiobooks.db \
            --legacy-novels /data/novels --config /opt/read-aloud/config.server.yaml \
-           --toc-cache /root/toc-cache-<date> --report /root/migration-<date>-dry.json --dry-run
+           --toc-cache /root/toc-cache-<date> --catalog-owner <alan-login> \
+           --report /root/migration-<date>-dry.json --dry-run
 
    Check: exit code 0; `applied` lists `0000` through `0008`; the counts and the invariants in the
    report match the part 2 dry run (same works, sections, listened marks, progress rows, renders;
    `recovered.total_recovered` 1,251; `url_backfill.total_filled` 1,251, `total_unmatched` 0;
-   `visibility.added_by` names the import's main listener, not "nobody").
+   the line `catalog owner: <alan-login> (given (catalog_owner)), applied to N of N works`).
+   **Confirm the catalog owner is Alan's Tailscale login before continuing.** Migration 0008 records
+   it as the user who added every existing work. Without `--catalog-owner` it guesses the most
+   active user and says `guessed`; on the dev copy the guess was Alan's login, but pass it
+   explicitly here.
    Any invariant failing, or a count that differs and can't be explained by listening done since
    the part 2 backup: **stop and roll back** (nothing has changed yet, so just start the old
    service again: section 8, steps 4-6).

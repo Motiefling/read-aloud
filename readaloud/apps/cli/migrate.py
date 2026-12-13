@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--skip-url-backfill", action="store_true",
                     help="apply 0006 without fetching chapter lists to fill in missing chapter URLs")
     ap.add_argument("--toc-cache", type=Path, help="0006: save fetched chapter lists here and reuse them")
+    ap.add_argument("--catalog-owner", help="0008: the login recorded as having added the existing works "
+                                             "(default: a guess, the most active user; the report says which)")
     ap.add_argument("--config", type=Path, help="config file (default: READ_ALOUD_CONFIG or config.yaml)")
     ap.add_argument("--voice", default=None, help="voice of migrated renders (default: tts.voice from config)")
     ap.add_argument("--keep-local-user", action="store_true",
@@ -69,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
         options["skip_url_backfill"] = True
     else:
         options["toc_lookup"] = make_toc_lookup(settings.scraper, args.toc_cache)
+    if args.catalog_owner:
+        options["catalog_owner"] = args.catalog_owner
     if args.keep_local_user:
         options["merge_into_owner"] = [""]
     try:
@@ -83,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         args.report.write_text(text, encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("applied", "schema_version", "dry_run") if k in report}))
+    v = report.get("visibility")
+    if v:   # checked at cutover: must be the main listener's login
+        print(f"catalog owner: {v['owner'] or '(none)'} ({v['chosen_by']}), applied to {v['applied_to']} "
+              f"of {v['works']} works")
     return 0
 
 

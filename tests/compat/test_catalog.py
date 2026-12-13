@@ -143,3 +143,43 @@ def test_compat_add_novel_records_who_added_it(api):
     with api.deps.store.session() as s:
         w = s.works.get_work(r.json()["novel_id"])
     assert w.visibility is Visibility.CATALOG and w.added_by == "port@example.com"
+
+
+def _migrated_to_0007(tmp_path):
+    from readaloud.adapters.persistence.sqlite.migrator import migrate
+    from tests.characterization import fixture_data
+    from .conftest import IMPORT_OPTIONS, _old_schema_db
+    db, data = tmp_path / "a.db", tmp_path / "data"
+    _old_schema_db(db)
+    data.mkdir()
+    fixture_data.seed(db, data)
+    migrate(db, now=NOW, target=7, options=IMPORT_OPTIONS)
+    return db
+
+
+def test_0008_reports_the_guessed_owner(tmp_path):
+    from readaloud.adapters.persistence.sqlite.migrator import migrate
+    db = _migrated_to_0007(tmp_path)
+    rep = migrate(db, now=NOW, options={"skip_url_backfill": True})["visibility"]
+    con = sqlite3.connect(db)
+    guess = con.execute("SELECT value FROM compat_settings WHERE key = 'tags_owner'").fetchone()[0]
+    con.close()
+    assert rep["owner"] == guess and rep["chosen_by"].startswith("guessed")
+    assert rep["applied_to"] == rep["works"] > 0
+
+
+def test_0008_uses_the_given_catalog_owner_and_refuses_an_unknown_one(tmp_path):
+    from readaloud.adapters.persistence.sqlite.migrator import MigrationFailed, migrate
+    db = _migrated_to_0007(tmp_path)
+    con = sqlite3.connect(db)
+    users = [r[0] for r in con.execute("SELECT id FROM users ORDER BY id")]
+    guess = con.execute("SELECT value FROM compat_settings WHERE key = 'tags_owner'").fetchone()[0]
+    con.close()
+    other = next(u for u in users if u and u != guess)       # the fixture keeps an empty-id user too
+    with pytest.raises(MigrationFailed, match="not a user"):
+        migrate(db, now=NOW, options={"catalog_owner": "nobody@example.com"})
+    rep = migrate(db, now=NOW, options={"catalog_owner": other})["visibility"]
+    assert rep["owner"] == other and rep["chosen_by"].startswith("given") and rep["applied_to"] == rep["works"]
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT DISTINCT added_by FROM works").fetchall() == [(other,)]
+    con.close()
