@@ -167,4 +167,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       acquire_source=acquire_source, acquire_delay_s=settings.scraper.request_delay_seconds,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
-                      internal_token=settings.internal_api.token or None)
+                      internal_token=settings.internal_api.token or None,
+                      site_aliases=settings.scraper.alias_map())

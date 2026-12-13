@@ -54,13 +54,27 @@ renumbered.
 - **D15 (post-cutover):** run the service as a dedicated non-root user (e.g. `read-aloud`,
   owner of `/opt/read-aloud/data`, write access to `/data`, `User=` in the unit file). Listed in
   CUTOVER.md section 9; not part of the cutover.
-- **D16:** site aliases route a URL to the right site module (`fun8.us` → funs.me; `tw.ttkan.co`,
-  `cn.ttkan.co`, `wa01.com` → ttkan.co; tested), but a work's identity, the dedup key in
-  `work_sources`, still uses the URL's own host (`core/sources/identity.py`). So adding a novel by
-  its `fun8.us` address creates a second work beside the `funs.me` one, and /api/v2's add-by-URL
-  doesn't find it. The old app behaves the same. Fix: map alias hosts to the site's key before
-  making the identity (the alias list is in config, so the apps layer would pass it in). It
-  changes the dedup rule (decision 2), so it's for Port.
+- **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
+  canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
+  to site aliases.
+  - `core/sources/identity.py` (`source_of`, `canonical_url`) takes an alias map, alias host →
+    canonical host. The map is built from config (`ScraperSettings.alias_map()`, the sites'
+    `aliases`), so there's no per-domain code.
+  - The server uses it when adding a URL, in the compat "Add novel" route and in /api/v2
+    `POST /library`. A URL on an alias finds the existing work instead of creating a second
+    copy.
+  - The migrate CLI passes it to the import (option `site_aliases`). Works added through an
+    alias domain that match a canonical work merge with the existing rule: more audio wins,
+    chapters map by URL (aliases included) then by number, listened marks combine, latest
+    progress wins.
+  - The report lists those merges under `alias_domains`, plus alias-domain works with no
+    canonical twin, whose identity and `source` become the canonical domain while `added_url`
+    keeps the address as added.
+  - Domains without aliases are unchanged.
+  - If a site's aliases turn out not to share its book ids, remove the alias from config; the
+    rule follows. (Port is confirming this with Alan.)
+  - Tests: `tests/unit/persistence/test_alias_identity.py`. The real merge count is in
+    `docs/restructure/final_dry_run.md`.
 - **D13:** resolved (2026-12-12, phase 2b part 1b; Port: yes). With the server bound to
   localhost, the worker reaches `/internal` through `tailscale serve`, so every tailnet device
   could reach it. Now every `/internal/*` request must carry the worker token

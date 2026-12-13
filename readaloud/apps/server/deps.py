@@ -36,6 +36,7 @@ class ServerDeps:
     acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
+    site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
 
     def now(self) -> str:
         return format_ts(self.clock.now())

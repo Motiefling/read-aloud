@@ -25,3 +25,12 @@ class ScraperSettings(BaseModel):
     user_agent: str = "Mozilla/5.0 (compatible; personal audiobook project)"
     default_encoding: str = "utf-8"
     sites: dict[str, SiteProfile] = {}
+
+    def alias_map(self) -> dict[str, str]:
+        """Alias host -> the site's canonical host (its config key), for work identity (D16)."""
+        out: dict[str, str] = {}
+        for key, prof in self.sites.items():
+            for a in prof.aliases:
+                a = a.lower()
+                out[a[4:] if a.startswith("www.") else a] = key
+        return out

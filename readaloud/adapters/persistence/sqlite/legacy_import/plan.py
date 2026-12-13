@@ -21,7 +21,7 @@ from typing import Any
 
 from .....base.ids import legacy_hash, stable_id
 from .....base.models.voice import VoicePreset
-from .....core.sources.identity import canonical_url, source_of
+from .....core.sources.identity import canonical_url, is_alias, source_of
 from .read import OldData
 
 CJK = re.compile(r"[\u3400-\u9fff]")
@@ -45,6 +45,7 @@ class Plan:
     number_map: dict[tuple[str, int], str] = field(default_factory=dict)  # (old novel, number) -> section
     user_map: dict[str, str] = field(default_factory=dict)
     owner: str | None = None
+    site_aliases: dict[str, str] = field(default_factory=dict)     # alias host -> canonical host (D16)
     expected_chapters: dict[str, dict] = field(default_factory=dict)   # section id -> old-shaped row
     live_novels: set[str] = field(default_factory=set)
     recomputed_counters: set[str] = field(default_factory=set)    # merged works that gained sections
@@ -78,8 +79,12 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
                                 legacy=True)
     source_lang = options.get("source_lang", "zh")
     merge_into_owner = list(options.get("merge_into_owner", ["", "local"]))
+    A = dict(options.get("site_aliases") or {})       # D16: alias domains are the same work
 
-    plan = Plan()
+    def identity_of(url: str) -> str:
+        return canonical_url(url, A)
+
+    plan = Plan(site_aliases=A)
     R = plan.rows
     report: dict[str, Any] = {}
     novels = {n["id"]: n for n in old.novels}
@@ -93,7 +98,7 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
     # ---------------- duplicate works ----------------
     groups: dict[str, list[dict]] = defaultdict(list)
     for n in old.novels:
-        groups[canonical_url(n["source_url"])].append(n)
+        groups[identity_of(n["source_url"])].append(n)
     audio = Counter(c["novel_id"] for c in old.chapters if c["status"] == "audio_ready")
     merges = []
     winners: list[dict] = []
@@ -125,8 +130,8 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
             "acquire_state": "failed" if w["status"] == "failed" else "done",
             "created_at": w["created_at"], "updated_at": w["updated_at"], "removed_at": None,
         })
-        R["work_sources"].append({"work_id": wid, "source": source_of(w["source_url"]),
-                                  "identity": canonical_url(w["source_url"]), "added_url": w["source_url"]})
+        R["work_sources"].append({"work_id": wid, "source": source_of(w["source_url"], A),
+                                  "identity": identity_of(w["source_url"]), "added_url": w["source_url"]})
         own = by_novel.get(wid, [])
         sec_rows = []
         url_to_sec: dict[str, str] = {}
@@ -138,15 +143,16 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
             effective[c["id"]] = c
             section_novel[c["id"]] = wid
             if c["source_url"]:
-                url_to_sec[canonical_url(c["source_url"])] = c["id"]
+                url_to_sec[identity_of(c["source_url"])] = c["id"]
             num_to_sec[c["chapter_number"]] = c["id"]
 
         for loser in losers_of[wid]:
-            info = {"identity": canonical_url(w["source_url"]), "winner": _short(wid), "loser": _short(loser["id"]),
+            info = {"identity": identity_of(w["source_url"]), "winner": _short(wid), "loser": _short(loser["id"]),
+                    "via_alias": is_alias(w["source_url"], A) or is_alias(loser["source_url"], A),
                     "winner_audio_ready": audio[wid], "loser_audio_ready": audio[loser["id"]],
                     "mapped_by_url": 0, "mapped_by_number": 0, "added_sections": 0, "audio_filled": 0}
             for c in by_novel.get(loser["id"], []):
-                target = url_to_sec.get(canonical_url(c["source_url"])) if c["source_url"] else None
+                target = url_to_sec.get(identity_of(c["source_url"])) if c["source_url"] else None
                 how = "mapped_by_url"
                 if target is None:
                     target, how = num_to_sec.get(c["chapter_number"]), "mapped_by_number"
@@ -189,6 +195,14 @@ def build_plan(old: OldData, options: dict[str, Any], now: str) -> Plan:
         m["loser_mp3s_used"] = used
         m["loser_mp3s_left_unreferenced"] = m["loser_audio_ready"] - used
     report["merges"] = merges
+    # D16: works added through an alias domain, merged into their canonical twin or standing alone
+    alias_merged = [m for m in merges if m["via_alias"]]
+    alias_alone = [{"work": _short(w["id"]), "added_on": source_of(w["source_url"]),
+                    "identity": identity_of(w["source_url"])}
+                   for w in winners if is_alias(w["source_url"], A) and not losers_of[w["id"]]]
+    report["alias_domains"] = {"aliases": dict(sorted(A.items())), "merged_into_canonical": len(alias_merged),
+                               "merges": [{k: m[k] for k in ("identity", "winner", "loser")} for m in alias_merged],
+                               "no_canonical_twin": alias_alone}
 
     # ---------------- stage records and renders, from each section's effective chapter ----------------
     status_counts = Counter()

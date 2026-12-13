@@ -74,7 +74,7 @@ def add_by_id_or_url(body: AddToLibraryIn, http: Request):
     d, uid = deps(http), user(http)
     with d.store.session() as s:
         work = (s.works.get_work(body.work_id) if body.work_id
-                else s.works.find_by_source(source_of(body.url), canonical_url(body.url)))
+                else s.works.find_by_source(source_of(body.url, d.site_aliases), canonical_url(body.url, d.site_aliases)))
         if work is None or not can_see(work, uid):
             raise HTTPException(404, "not in the catalog" + ("" if body.work_id else
                                 ": adding new works is not in /api/v2 yet (the current app's Add novel does it)"))

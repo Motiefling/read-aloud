@@ -40,7 +40,8 @@ async def request_novel(request: NovelRequest, http: Request):
     job_id = new_id()
     uid = user_id(http)
     with d.store.session() as s:
-        existing = s.works.find_by_source(source_of(request.url), canonical_url(request.url))
+        existing = s.works.find_by_source(source_of(request.url, d.site_aliases),
+                                          canonical_url(request.url, d.site_aliases))
         if existing is not None and d.acquire_source is not None and s.library.entry(uid, existing.id) is None                 and s.works.last_section(existing.id) is not None:
             s.library.ensure_user(uid, now)
             s.library.ensure_entry(uid, existing.id, now)
@@ -53,7 +54,8 @@ async def request_novel(request: NovelRequest, http: Request):
                                    source_lang=d.legacy_source_lang, kind=WorkKind.WEB_SERIAL,
                                    acquire_state=AcquireState.PENDING, created_at=now, updated_at=now,
                                    visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid))
-            s.works.add_source(WorkSource(novel_id, source_of(request.url), canonical_url(request.url), request.url))
+            s.works.add_source(WorkSource(novel_id, source_of(request.url, d.site_aliases),
+                                          canonical_url(request.url, d.site_aliases), request.url))
             s.compat.save_state(CompatWorkState(novel_id))
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)

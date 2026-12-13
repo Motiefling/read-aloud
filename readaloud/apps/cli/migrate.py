@@ -62,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"{args.db} already exists; --create only makes new databases")
     settings = load_settings(args.config)
     tts = settings.tts
-    options = {"voice": args.voice or tts.voice, "speed": tts.speed, "tts_engine": tts.engine}
+    options = {"voice": args.voice or tts.voice, "speed": tts.speed, "tts_engine": tts.engine,
+               "site_aliases": settings.scraper.alias_map()}   # D16: alias domains dedup with their site
     if args.legacy_novels:
         options["legacy_novels"] = args.legacy_novels
     if args.skip_orphan_recovery:

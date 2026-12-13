@@ -1,22 +1,34 @@
 """Canonical identity of a work's source URL, the dedup key in ``work_sources``.
 
-Generic rule until per-site adapters (step 10) supply their own: https, lowercase host
-without ``www.``, no query or fragment, no trailing slash. ``source`` is the host.
-So ``https://www.funs.me/book/1978.html?from=x`` and ``http://funs.me/book/1978.html``
-are the same work.
+Rule: https, lowercase host without ``www.``, no query or fragment, no trailing slash, and a
+site's alias domain replaced by its canonical one (D16). ``source`` is that canonical host.
+So ``https://www.funs.me/book/1978.html?from=x``, ``http://funs.me/book/1978.html`` and, with
+``fun8.us`` configured as an alias of ``funs.me``, ``https://fun8.us/book/1978.html`` are the
+same work.
+
+``aliases`` maps alias host -> canonical host. It comes from config (the scraper's site
+``aliases``, ``ScraperSettings.alias_map()``), so there is no per-domain code here: if a site's
+alias turns out not to share its book ids, removing it from config undoes the merge rule.
 """
 
 from __future__ import annotations
 
+from typing import Mapping
 from urllib.parse import urlsplit
 
 
-def source_of(url: str) -> str:
+def source_of(url: str, aliases: Mapping[str, str] | None = None) -> str:
     host = (urlsplit(url.strip()).hostname or "").lower()
-    return host[4:] if host.startswith("www.") else host
+    host = host[4:] if host.startswith("www.") else host
+    return (aliases or {}).get(host, host)
 
 
-def canonical_url(url: str) -> str:
+def canonical_url(url: str, aliases: Mapping[str, str] | None = None) -> str:
     parts = urlsplit(url.strip())
     path = parts.path.rstrip("/") or "/"
-    return f"https://{source_of(url)}{path}"
+    return f"https://{source_of(url, aliases)}{path}"
+
+
+def is_alias(url: str, aliases: Mapping[str, str] | None) -> bool:
+    """The URL's host is an alias domain (its identity uses another host)."""
+    return source_of(url) != source_of(url, aliases)

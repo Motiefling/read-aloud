@@ -185,7 +185,7 @@ def edge_cases(old: OldData, plan: Plan) -> dict[str, Any]:
             first_not_one += nums[0] != 1
         total_mismatch += (n["total_chapters"] or 0) != len(nums)
         processed_mismatch += (n["processed_chapters"] or 0) != sum(c["status"] == "audio_ready" for c in by_novel[nid])
-    urls = Counter(canonical_url(n["source_url"]) for n in old.novels)
+    urls = Counter(canonical_url(n["source_url"], plan.site_aliases) for n in old.novels)
     ch_urls = Counter(c["source_url"] for c in old.chapters if c["source_url"] and c["novel_id"] in novels)
     shared = sum(v for v in ch_urls.values() if v > 1)
     audio = [c for c in old.chapters if c["status"] == "audio_ready" and c["novel_id"] in novels]
