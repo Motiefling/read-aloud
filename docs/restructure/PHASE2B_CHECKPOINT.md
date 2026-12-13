@@ -25,6 +25,6 @@ with the first step not marked done. Branch `restructure/phase-2b`. Work data: `
 | 3 | 0008 catalog owner setting + report | done (78b7f5f) | |
 | 4 | unit file RequiresMountsFor=/data | done (6daffe3) | |
 | 5 | deferred items in DESIGN_LOG | done | |
-| 6 | history rewrite (filter-repo) | todo | backups first; verify trees, scan, tests |
+| 6 | history rewrite (filter-repo) | done | backups kept; phase-2b tree identical; scan 0 hits; hashes in docs remapped |
 | 7 | push restructure/phase-2b; ask about perf/engine-bench | todo | |
 | 8 | report | todo | |
