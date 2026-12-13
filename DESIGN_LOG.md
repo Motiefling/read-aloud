@@ -34,9 +34,13 @@ renumbered.
   per-process reading would need NVML on Linux or a Windows performance counter.
 - **D9:** resolved ([D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)): with the URLs filled in, the acquire pool continues; for
   e03116b8 it finds no chapter after 2,392 (the site's finale).
-- **D11:** library entries: the compat routes create one implicitly (listening, progress) and
-  ignore `removed_at`; only /api/v2 hides removed entries. Should listening to a removed work in
-  the old PWA bring it back? Today it doesn't.
+- **D11:** resolved (2026-12-12, phase 2b part 1b; Port: yes). Playing a work or marking a
+  chapter listened puts it back on the user's shelf, through the compat routes and /api/v2 alike.
+  A hidden entry is unhidden, keeping its listened marks and tags; a missing one is created. It
+  lives in the library repository (`save_progress` and `mark_listened` go through `add_entry`),
+  so every caller gets it. v2's `PUT /library/{id}/progress` now re-adds instead of answering 404
+  (the work must still be visible). Tests: `tests/compat/test_readd_on_play.py`; no snapshot
+  changed.
 - **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
   the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
   (private works) exist, which comes with the redesign.

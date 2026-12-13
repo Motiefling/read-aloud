@@ -99,15 +99,17 @@ def get_progress(work_id: str, http: Request):
         return progress_out(s.library.progress(uid, work_id))
 
 
-@router.put("/library/{work_id}/progress", response_model=ProgressOut, summary="Save where the user is in a work")
+@router.put("/library/{work_id}/progress", response_model=ProgressOut, summary="Save where the user is in a work",
+            description="Playing a work puts it on the shelf: a removed entry comes back (with its listened "
+                        "marks and tags), a missing one is created.")
 def save_progress(work_id: str, body: ProgressIn, http: Request):
     d, uid = deps(http), user(http)
     now = d.now()
     with d.store.session() as s:
-        entry = _live_entry(s, uid, work_id)
         work = s.works.get_work(work_id)
         if work is None or not can_see(work, uid):
             raise HTTPException(404, "work not found")
+        entry = s.library.add_entry(uid, work_id, now)
         sec = s.works.section(body.section_id)
         if sec is None or sec.work_id != work_id or sec.removed_at is not None:
             raise HTTPException(400, "section_id is not a section of this work")

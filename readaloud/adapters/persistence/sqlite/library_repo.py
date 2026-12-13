@@ -51,7 +51,8 @@ class SqliteLibraryRepository:
             "AND e.removed_at IS NULL AND w.removed_at IS NULL ORDER BY e.added_at, e.work_id", (user_id,))]
 
     def add_entry(self, user_id: str, work_id: str, now: str) -> LibraryEntry:
-        """Put a work in the library; a removed entry comes back with its progress and marks."""
+        """Put a work in the library; a removed entry comes back with its progress and marks.
+        Also what playing or marking a chapter listened does: activity on a work re-adds it."""
         entry = self.ensure_entry(user_id, work_id, now)
         if entry.removed_at is not None:
             self.con.execute("UPDATE library_entries SET removed_at = NULL WHERE id = ?", (entry.id,))
@@ -76,7 +77,7 @@ class SqliteLibraryRepository:
 
     # ---------------- listened ----------------
     def mark_listened(self, user_id: str, work_id: str, section_id: str, now: str) -> None:
-        entry = self.ensure_entry(user_id, work_id, now)
+        entry = self.add_entry(user_id, work_id, now)      # listening puts a removed work back (Port, 1b)
         self.con.execute("INSERT OR IGNORE INTO listened_sections (entry_id, section_id, listened_at) VALUES (?, ?, ?)",
                          (entry.id, section_id, now))
 
@@ -107,7 +108,7 @@ class SqliteLibraryRepository:
 
     def save_progress(self, user_id: str, work_id: str, progress: Progress, now: str, *,
                       only_if_absent: bool = False) -> None:
-        entry = self.ensure_entry(user_id, work_id, now)
+        entry = self.add_entry(user_id, work_id, now)      # playing puts a removed work back (Port, 1b)
         p = replace(progress, entry_id=entry.id)
         verb = "INSERT OR IGNORE" if only_if_absent else "INSERT"
         tail = "" if only_if_absent else (
