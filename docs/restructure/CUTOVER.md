@@ -383,16 +383,19 @@ on `/data` but nothing points at them.) The old database comes back exactly as i
 
        cd /opt/read-aloud
        git reset --hard pre-cutover-<date>
-       venv/bin/pip install -r requirements.txt
        cp /root/config.server.yaml.orig-<date> /opt/read-aloud/config.server.yaml
        cp /root/read-aloud.service.orig-<date> /etc/systemd/system/read-aloud.service
        systemctl daemon-reload
+
+   No `pip install`: the cutover on 2026-12-30 didn't change the server's packages, and the full
+   `requirements.txt` includes CUDA PyTorch, too big for its disk.
 
    Check: `systemctl cat read-aloud` shows `uvicorn app.main:app` and `Requires=redis-server.service`.
 5. `systemctl start redis-server read-aloud`
    Check: `systemctl is-active redis-server read-aloud` prints `active` twice; the PWA loads on
    `<site>`; counts match the pre-cutover numbers.
-6. Port: start the old worker (`start_worker.bat`); a queued chapter gets processed.
+6. Port: check out `1.0.0` on the PC (newer versions of `start_worker.py` start the new worker), then
+   start the old worker (`python start_worker.py`); a queued chapter gets processed.
 
 Then tell Port what failed: the migrated database (`/root/audiobooks-<date>-migrated.db`), the
 reports and `journalctl -u read-aloud` are what she needs to look into it.

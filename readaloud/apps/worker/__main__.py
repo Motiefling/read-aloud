@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import signal
-import threading
 from pathlib import Path
 
 from ...adapters.gpu.nvidia_smi import device_used_mb
@@ -19,6 +17,7 @@ from ...core.worker.gaming import GamingMode, VramAccount
 from ...core.worker.lifecycle import EngineLifecycle
 from .engine_manager import EngineManager
 from .source_http import HttpWorkSource
+from .stopping import StopRequest, on_window_close
 from .worker import Worker
 
 
@@ -54,6 +53,9 @@ def build(settings, pools: tuple[str, ...]) -> Worker:
     return worker
 
 
+log = logging.getLogger(__name__)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m readaloud.apps.worker")
     ap.add_argument("--config", type=Path)
@@ -61,12 +63,19 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     worker = build(load_settings(a.config), tuple(p for p in a.pools.split(",") if p))
-    done = threading.Event()
-    signal.signal(signal.SIGINT, lambda *_: done.set())
-    signal.signal(signal.SIGTERM, lambda *_: done.set())
+    stop = StopRequest()
+    stop.install()
+
+    def window_closed():
+        worker.stop.set()           # lease nothing more: without vLLM, each chapter would lose an attempt
+        worker.engines.server.stop_detached()
+    on_window_close(window_closed)
     worker.run()
-    done.wait()
-    worker.shutdown()
+    log.info("worker running; press Ctrl+C to stop")
+    stop.wait()
+    log.info("stopping: finishing the chapters in progress (up to a minute). Press Ctrl+C again to stop now")
+    worker.shutdown(hurry=stop.hurry)
+    log.info("worker stopped")
     return 0
 
 

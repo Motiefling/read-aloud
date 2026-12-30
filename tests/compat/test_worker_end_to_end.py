@@ -50,6 +50,9 @@ class FakeServer:
     def wake(self):
         self.calls.append("wake"); self.vram["used"] += 17800
 
+    def cancel_start(self):
+        pass
+
     def stop(self):
         self.calls.append("stop")
 

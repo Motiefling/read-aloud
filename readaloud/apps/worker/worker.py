@@ -215,14 +215,25 @@ class Worker:
                     self.stop.wait(10)
         return run
 
-    def shutdown(self, join_s: float = 60):
-        """Stop leasing, let in-flight work finish (up to ``join_s``), then unload everything."""
+    def shutdown(self, join_s: float = 60, hurry: threading.Event | None = None):
+        """Stop leasing, let in-flight work finish (up to ``join_s``, or until ``hurry`` is set), then
+        unload everything. Loops that are only long-polling for work aren't waited for."""
+        hurry = hurry or threading.Event()
         self.stop.set()
+        self.engines.close()
         deadline = time.monotonic() + join_s
+        while self.active and time.monotonic() < deadline and not hurry.wait(0.2):   # short: see stopping.py
+            pass
+        if self.active:
+            log.warning("stopping with %d chapters unfinished; the server hands them out again when their "
+                        "leases expire", len(self.active))
+        grace = min(deadline, time.monotonic() + 2)
         for t in getattr(self, "threads", []):
-            t.join(max(0.0, deadline - time.monotonic()))
+            t.join(max(0.0, grace - time.monotonic()))
         self.engines.shutdown()
         for e in self.render_engines:
+            if not getattr(e, "loaded", True):
+                continue                            # unloading would import PyTorch for nothing
             try:
                 e.unload()
             except Exception:
