@@ -1,0 +1,44 @@
+/* Plain elements and the app frame. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.35 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; }
+h1 { font-size: 27px; }
+h2 { font-size: 20px; }
+a { color: inherit; text-decoration: none; }
+button {
+  font: inherit; color: inherit; text-align: left;
+  background: none; border: 0; padding: 0; cursor: pointer;
+}
+button:disabled { opacity: .45; cursor: default; }
+input, select, textarea {
+  font: inherit; font-size: 16px; /* smaller makes iPhones zoom in */
+  color: var(--ink); background: var(--panel);
+  border: 1.5px solid var(--control); border-radius: var(--radius);
+  padding: 0 12px; min-height: var(--touch); width: 100%; min-width: 0;
+}
+svg { display: block; flex-shrink: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.app {
+  position: relative; display: flex; flex-direction: column;
+  max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden;
+  padding-top: env(safe-area-inset-top);
+}
+.screen {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 16px var(--gutter) 24px;
+}
+.muted { color: var(--muted); font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

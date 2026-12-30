@@ -56,7 +56,9 @@ renumbered.
   CUTOVER.md section 9; not part of the cutover.
 - **D19:** built ([entry](#d19-2026-12-30-starting-and-stopping-the-worker)). Open: a worker killed from
   Task Manager still leaves vLLM running until it is stopped by hand.
-- **D20:** built, not deployed ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
+- **D21:** in progress ([entry](#d21-2026-12-30-the-redesigned-frontend-foundation-and-shelf)): the redesigned
+  frontend in `web/`. Built: shared parts and the shelf. Not served by the server yet.
+- **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
@@ -764,3 +766,42 @@ the voices.
 
 **Tests:** `tests/compat/test_voice_previews.py`; the `test_voice_preview` compat snapshot changed
 on purpose (`tests/compat/README.md`).
+
+### D21 (2026-12-30): the redesigned frontend: foundation and shelf
+
+**Why:** the current app looks stitched together (every button the same weight, rare tools crowding
+the chapter list, no jump in long novels). Port and Alan picked the "Bound books" direction and
+tried a clickable prototype of the whole app; its layout is settled. This is the first piece of
+the real one: shared parts first, then one screen at a time.
+
+**What was built** in `web/`:
+- **Shared parts:** all colors, type and sizes in `css/tokens.css` (light and dark); buttons,
+  covers, tab bar, bottom sheet, message with Undo, empty and problem screens in `js/parts/`.
+  `parts.html` shows them all on one page.
+- **Shelf:** resume the last book played in one tap, with chapter and time left; the other books
+  with progress; search by title, original title or tag; filters for state and tags.
+- **Problem screens**, the same on every screen: server unreachable, no Tailscale login, server
+  error. Each has Try again.
+- The other screens say they aren't built yet.
+
+**Choices:**
+- **Plain ES modules, no framework and no build step**, as in `pwa/`: no new dependencies, and
+  the server can serve the folder as it is. `js/dom.js` (21 lines) builds elements and only ever
+  inserts text, so a title or tag from a website can't become markup.
+- **`/api/v2` only, through `js/api.js`.** The shelf joins `/library` with
+  `/catalog?in_library=true`, which has the original title. No server change was needed.
+- **Fonts are in the repo** (Literata and Hanken Grotesk, OFL, 162 KB): no request to Google.
+  Chinese titles use the phone's own font, since a bundled one is over 1 MB.
+- **Previewed through `dev_proxy.py --dir web`.** The server doesn't serve it, so merging changes
+  nothing on the live site.
+
+**Found on the way:** `/catalog` allows at most 500 works per page and answers 422 above that. The
+test against the real server caught it; tests with made-up answers had passed.
+
+**Limits:**
+- Searching notes, a choice of sort order (now: last played first), offline use and the "storage is
+  down" screen come with later screens.
+- Checked in Chromium at 390 and 320 px, not on a real phone.
+- When it replaces `pwa/`, the old service worker has to be retired, or it keeps serving the old app.
+
+**Tests:** `tests/web/` (11), in Chromium against the real server on the migrated fixture.

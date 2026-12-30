@@ -1,0 +1,68 @@
+/* Shared parts. Each block matches one file in js/parts/. */
+
+/* buttons.js */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 0 22px; border-radius: 26px;
+  border: 1.5px solid var(--control); font-weight: 600;
+}
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.icon-btn { width: var(--touch); height: var(--touch); display: grid; place-items: center; flex-shrink: 0; }
+.pill {
+  min-height: 44px; padding: 0 15px; border-radius: 22px; flex-shrink: 0;
+  border: 1.5px solid var(--control); font-weight: 600; font-size: 15px; white-space: nowrap;
+}
+.pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pills { display: flex; gap: 8px; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 3px var(--gutter); scrollbar-width: none; }
+
+/* cover.js: a stitched book. Everything scales from --w, the cover's width. */
+.cover {
+  display: block; position: relative; flex-shrink: 0;
+  width: var(--w); height: calc(var(--w) * 1.42);
+  background: var(--cloth); border-radius: 2px;
+}
+.cover svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--stitch); stroke-width: .9; fill: none; }
+.cover .slip {
+  position: absolute; left: calc(var(--w) * .09); top: calc(var(--w) * .09);
+  max-height: 86%; min-height: 65%; padding: calc(var(--w) * .06) calc(var(--w) * .04);
+  background: var(--slip); color: var(--on-slip);
+  writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 600 calc(var(--w) * .17 * var(--fit, 1))/1.15 var(--serif);
+}
+.cover .slip:lang(zh) { font-family: var(--cjk); }
+
+/* tabs.js */
+.tabs { display: flex; flex-shrink: 0; background: var(--panel); padding: 4px 8px calc(12px + env(safe-area-inset-bottom)); }
+.tabs a {
+  flex: 1; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 13px; font-weight: 500; color: var(--muted);
+}
+.tabs a[aria-current] { font-weight: 700; color: var(--accent); }
+
+/* sheet.js: a panel from the bottom, for menus and short choices */
+.sheet {
+  position: fixed; inset: auto 0 0; width: 100%; max-width: 480px; max-height: 88%; margin: 0 auto;
+  border: 0; border-radius: 14px 14px 0 0; background: var(--panel); color: var(--ink);
+  padding: 10px var(--gutter) calc(24px + env(safe-area-inset-bottom)); overflow-y: auto;
+}
+.sheet[open] { animation: rise .18s ease-out; }
+.sheet::backdrop { background: var(--scrim); }
+.sheet header { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+.menu-item { display: flex; align-items: center; width: 100%; min-height: 54px; font-size: 17px; }
+.menu-item.danger { color: var(--danger); }
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+
+/* toast.js: at the top, so it never covers the player's buttons */
+.toast {
+  position: absolute; z-index: 5; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 56px; padding: 4px 8px 4px 18px; border-radius: var(--radius);
+  border: 1px solid var(--control); background: var(--toast); color: var(--on-hero);
+}
+.toast button { min-height: var(--touch); padding: 0 12px; font-weight: 700; }
+
+/* notice.js: a whole screen that has nothing to show, and why */
+.notice { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 40px 0; max-width: 34ch; }
+.notice .actions { display: flex; flex-direction: column; gap: 12px; align-self: stretch; padding-top: 12px; }
+.loading { color: var(--muted); padding: 40px 0; animation: appear .2s .4s both; }
+@keyframes appear { from { opacity: 0; } }

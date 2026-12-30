@@ -1,0 +1,48 @@
+/** What the shelf shows, worked out from the API's answers. No DOM in here. */
+import { count, speed, timeLeft } from "./format.js";
+
+const STATES = {
+  All: () => true,
+  "In progress": (b) => Boolean(b.progress),
+  Ready: (b) => b.sections > 0 && ready(b) === b.sections,
+};
+
+const ready = (b) => b.status_counts.audio_ready ?? 0;
+const heard = (b) => b.progress?.updated_at ?? "";
+
+/** Most recently played first, then the newest additions. */
+export const inOrder = (books) =>
+  [...books].sort((a, b) => heard(b).localeCompare(heard(a)) || b.added_at.localeCompare(a.added_at));
+
+/** The book the big Resume button is for. */
+export const current = (books) => inOrder(books).find((b) => b.progress);
+
+/** Filter buttons: the states, then every tag in use. A tag named like a state gets no second button. */
+export function filters(books) {
+  const tags = new Set(books.flatMap((b) => b.tags));
+  return [...Object.keys(STATES), ...[...tags].filter((t) => !Object.hasOwn(STATES, t)).sort((a, b) => a.localeCompare(b))];
+}
+
+export function matches(book, words, filter) {
+  const text = [book.title, book.original_title ?? "", ...book.tags].join(" ").toLowerCase();
+  const inFilter = Object.hasOwn(STATES, filter) ? STATES[filter](book) : book.tags.includes(filter);
+  return inFilter && text.includes(words.trim().toLowerCase());
+}
+
+/** The line under a small cover. */
+export function note(b) {
+  if (!b.sections) return "Getting chapters";
+  if (b.progress?.number) return `${count(b.progress.number)} of ${count(b.sections)}`;
+  if (ready(b) < b.sections) return `${count(ready(b))} of ${count(b.sections)} ready`;
+  return `${count(b.sections)}, not started`;
+}
+
+/** The lines beside the big cover. `section` arrives later, or never: the book still shows. */
+export function place(b, section) {
+  const { number, position_s: at, speed: rate } = b.progress;
+  const duration = section?.render?.duration_s;
+  return [
+    number ? `Chapter ${count(number)} of ${count(b.sections)}` : `${count(b.sections)} chapters`,
+    duration ? `${timeLeft(duration, at, rate)} at ${speed(rate)}` : "",
+  ];
+}

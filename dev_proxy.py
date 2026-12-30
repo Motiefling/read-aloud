@@ -14,7 +14,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
-PWA_DIR = Path(__file__).resolve().parent / "pwa"
+ROOT = Path(__file__).resolve().parent
 
 HOP_BY_HOP = {
     "connection",
@@ -42,7 +42,7 @@ def websocket_base(upstream: str) -> str:
     return f"{scheme}://{parts.netloc}"
 
 
-def build_app(upstream: str) -> FastAPI:
+def build_app(upstream: str, frontend: Path) -> FastAPI:
     client = httpx.AsyncClient(
         base_url=upstream,
         timeout=httpx.Timeout(30.0, read=None),
@@ -123,13 +123,13 @@ def build_app(upstream: str) -> FastAPI:
             except (RuntimeError, WebSocketDisconnect):
                 pass
 
-    app.mount("/", StaticFiles(directory=str(PWA_DIR), html=True), name="pwa")
+    app.mount("/", StaticFiles(directory=str(frontend), html=True), name="frontend")
     return app
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Serve the PWA from this checkout and proxy /api and /ws to a deployed server.",
+        description="Serve the frontend from this checkout and proxy /api and /ws to a deployed server.",
     )
     parser.add_argument(
         "--upstream",
@@ -138,16 +138,20 @@ def main() -> None:
         "(or set READ_ALOUD_UPSTREAM)",
     )
     parser.add_argument("--port", type=int, default=8801, help="Local port (default 8801)")
+    parser.add_argument("--dir", default="pwa", help="Frontend folder: pwa (the current app, default) or web (the new one)")
     args = parser.parse_args()
 
     if not args.upstream or not args.upstream.startswith(("http://", "https://")):
         parser.error("--upstream (or READ_ALOUD_UPSTREAM) must be an http(s) URL")
     upstream = args.upstream.rstrip("/")
+    frontend = ROOT / args.dir
+    if not (frontend / "index.html").exists():
+        parser.error(f"--dir {args.dir}: no index.html in {frontend}")
 
-    print(f"Serving {PWA_DIR} at http://localhost:{args.port}")
+    print(f"Serving {frontend} at http://localhost:{args.port}")
     print(f"Proxying /api and /ws to {upstream}")
     print("API calls act on the live server's data.")
-    uvicorn.run(build_app(upstream), host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(build_app(upstream, frontend), host="127.0.0.1", port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

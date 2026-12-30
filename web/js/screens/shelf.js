@@ -1,0 +1,84 @@
+import * as api from "../api.js";
+import { h } from "../dom.js";
+import { button, iconButton, pill } from "../parts/buttons.js";
+import { cover } from "../parts/cover.js";
+import { icon } from "../parts/icons.js";
+import { loading, notice, problem } from "../parts/notice.js";
+import { current, filters, inOrder, matches, note, place } from "../shelf-model.js";
+
+const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
+
+export function shelf() {
+  const body = h("div", { class: "shelf" });
+  const screen = h("main", { class: "screen" }, body);
+  const load = async () => {
+    body.replaceChildren(top(), loading("Loading your shelf"));
+    try {
+      const books = await api.shelf();
+      body.replaceChildren(...(books.length ? full(books) : empty()));
+    } catch (error) {
+      body.replaceChildren(top(), problem(error, load));
+    }
+  };
+  load();
+  return screen;
+}
+
+const top = (...tools) => h("div", { class: "top" }, h("h1", {}, "Your shelf"), ...tools);
+
+const empty = () => [top(), notice("Nothing here yet", "Pick something from the catalog, or add a novel by its link.",
+  button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a link or file", { href: "#/add" }))];
+
+function full(books) {
+  const view = { words: "", filter: "All" };
+  const list = h("div", { class: "shelf" });
+  const now = current(books);
+  const hero = now && currentBook(now);
+
+  const show = () => {
+    const searching = view.words.trim() !== "" || view.filter !== "All";
+    const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now));
+    list.replaceChildren(...[
+      !searching && hero,
+      (found.length > 0 || !searching) && h("ul", { class: "books" }, found.map(smallBook), !searching && h("li", {}, addBook())),
+      !found.length && searching && h("p", { class: "muted", role: "status" }, "No books on your shelf match. ",
+        h("button", { class: "link", type: "button", onclick: reset }, "Clear the search")),
+    ].filter(Boolean));
+    pills.replaceChildren(...filters(books).map((name) =>
+      pill(name, view.filter === name, () => { view.filter = name; show(); pills.querySelector('[aria-pressed="true"]').focus(); })));
+  };
+  const reset = () => { view.words = input.value = ""; view.filter = "All"; show(); input.focus(); };
+
+  const input = h("input", {
+    type: "search", "aria-label": "Search your shelf", placeholder: "Title or tag",
+    oninput: () => { view.words = input.value; show(); },
+  });
+  const pills = h("div", { class: "pills", role: "group", "aria-label": "Show" });
+  const search = h("div", { class: "search", hidden: true }, input, pills);
+  const toggle = iconButton("search", "Search and filter", () => {
+    search.hidden = !search.hidden;
+    toggle.setAttribute("aria-expanded", String(!search.hidden));
+    if (search.hidden) { view.words = input.value = ""; view.filter = "All"; show(); } else input.focus();
+  }, { "aria-expanded": "false" });
+
+  show();
+  return [top(toggle), search, list];
+}
+
+function currentBook(b) {
+  const [chapter, left] = place(b).map((text) => h("span", { class: "muted" }, text));
+  api.section(b.progress.section_id).then(
+    (section) => { left.textContent = place(b, section)[1]; },
+    () => {}, // only the time left is missing; the book still resumes
+  );
+  return h("section", { class: "current", "aria-label": "Listening now" },
+    h("a", { href: bookUrl(b), tabindex: "-1", "aria-hidden": "true" }, cover(b, 140)),
+    h("div", { class: "about" },
+      h("a", { class: "words", href: bookUrl(b) }, h("h2", {}, b.title), chapter, left),
+      button("Resume", { main: true, icon: "play", href: `#/player/${encodeURIComponent(b.work_id)}` })));
+}
+
+const smallBook = (b) => h("li", {}, h("a", { class: "book", href: bookUrl(b) },
+  cover(b, 102), h("h3", {}, b.title), h("span", { class: "muted" }, note(b))));
+
+const addBook = () => h("a", { class: "add", href: "#/add" }, icon("add"), "Link or file");

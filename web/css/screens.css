@@ -1,0 +1,25 @@
+/* What only one screen needs. */
+
+/* shelf */
+.shelf { display: flex; flex-direction: column; gap: 22px; }
+.shelf .top { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; min-height: var(--touch); }
+.shelf .search { display: flex; flex-direction: column; gap: 12px; }
+.shelf .current { display: flex; gap: 18px; }
+.shelf .current .about { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.shelf .current .words { display: flex; flex-direction: column; gap: 6px; }
+.shelf .current h2 { font-size: 21px; overflow-wrap: anywhere; }
+.shelf .current .muted { font-size: 15px; }
+.shelf .books { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
+.shelf .book { display: flex; flex-direction: column; gap: 8px; }
+.shelf .book h3 {
+  font-size: 14.5px; line-height: 1.25; padding-bottom: 2px; overflow-wrap: anywhere; hyphens: auto;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
+.shelf .book .muted { font-size: 13px; margin-top: -7px; }
+.shelf .cover { width: 100%; height: auto; aspect-ratio: 100 / 142; }
+.shelf .current .cover { width: var(--w); }
+.shelf .add {
+  aspect-ratio: 100 / 142; border: 1.5px dashed var(--control); border-radius: 2px; font-size: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.link { text-decoration: underline; min-height: 44px; }
