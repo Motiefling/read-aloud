@@ -232,6 +232,8 @@ class Worker:
             t.join(max(0.0, grace - time.monotonic()))
         self.engines.shutdown()
         for e in self.render_engines:
+            if not getattr(e, "loaded", True):
+                continue                            # unloading would import PyTorch for nothing
             try:
                 e.unload()
             except Exception:

@@ -59,7 +59,10 @@ class EngineManager:
                     self._measured("wake", self.server.wake, settle_s=60)
                     self.lc.woke(self.clock())
             except Exception:
-                log.exception("vLLM %s failed", action)
+                if self.closing.is_set():
+                    log.info("vLLM %s cancelled: the worker is stopping", action)
+                else:
+                    log.exception("vLLM %s failed", action)
                 self.server.stop()
                 self.lc.failed()
             return self.lc.state is EngineState.AWAKE
