@@ -52,6 +52,32 @@ body {
     overflow: hidden;
 }
 
+.offline-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+    background: var(--bg-card);
+    border-bottom: 2px solid var(--accent);
+    font-size: 0.85rem;
+}
+
+.offline-banner.hidden {
+    display: none;
+}
+
+.offline-banner button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: var(--radius);
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
 /* ===================== Views ===================== */
 .view {
     display: none;
