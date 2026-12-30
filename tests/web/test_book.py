@@ -146,3 +146,46 @@ def test_the_book_page_and_its_menus_work_on_the_real_api(page, site):
     expect(page.get_by_role("heading", name="A New Name")).to_be_visible()
     entry = next(w for w in api.get(f"{site}/api/v2/library").json() if w["work_id"] == work)
     assert "slow burn" in entry["tags"]
+
+
+def test_a_chapter_that_gets_ready_shows_without_leaving_the_page(page, site):
+    page.clock.install()
+    server = _open(page, site)
+    waiting = page.locator(".chapter", has_text="Lantern 1131")
+    expect(waiting.locator(".open")).to_be_disabled()
+    server.sent.clear()
+    page.clock.run_for(15_000)
+    page.wait_for_timeout(200)
+    assert [p for _, p, _ in server.sent] == ["/api/v2/works/say"]          # nothing new: one small question
+    server.ready = {1131: "audio_ready"}
+    page.clock.run_for(15_000)
+    expect(waiting.locator(".open")).to_be_enabled()
+    expect(page.locator(".head")).to_contain_text("1,309 ready to play")
+    page.get_by_role("button", name="Back").click()
+    server.sent.clear()
+    page.clock.run_for(60_000)
+    assert "/api/v2/works/say" not in [p for _, p, _ in server.sent]
+
+
+def test_rows_stay_in_reading_order_for_the_keyboard(page, site):
+    _open(page, site)
+    for by in (-300, 500, -3000, 200):
+        page.locator(".chapters").evaluate("(el, by) => { el.scrollTop += by; }", by)
+        page.wait_for_timeout(100)
+        order = page.locator(".chapter").evaluate_all("(rows) => rows.map((r) => +r.getAttribute('aria-posinset'))")
+        assert order == sorted(order)
+
+
+def test_two_tags_tapped_quickly_are_both_kept(page, site):
+    server = _open(page, site)
+    page.get_by_role("button", name="More for this book").click()
+    page.get_by_role("button", name="Tags", exact=True).click()
+    server.hold = "/tags"
+    box = page.get_by_role("textbox", name="New tag")
+    for tag in ("one", "two"):
+        box.fill(tag)
+        page.keyboard.press("Enter")
+    page.wait_for_timeout(100)
+    server.release()
+    expect(page.get_by_role("button", name="two", pressed=True)).to_be_visible()
+    assert server.tags == ["urban", "one", "two"]

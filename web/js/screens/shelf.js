@@ -11,14 +11,14 @@ import { current, filters, inOrder, matches, note, place } from "../shelf-model.
 
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
 
-export function shelf() {
+export function shelf({ signal }) {
   const body = h("div", { class: "shelf" });
   const screen = h("main", { class: "screen" }, body);
   const load = async () => {
     body.replaceChildren(top(), loading("Loading your shelf"));
     try {
       const books = await api.shelf();
-      body.replaceChildren(...(books.length ? full(books) : empty()));
+      body.replaceChildren(...(books.length ? full(books, signal) : empty()));
     } catch (error) {
       body.replaceChildren(top(), problem(error, load));
     }
@@ -32,11 +32,11 @@ const top = (...tools) => h("div", { class: "top" }, h("h1", {}, "Your shelf"), 
 const empty = () => [top(), notice("Nothing here yet", "Pick something from the catalog, or add a novel by its link.",
   button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a link or file", { href: "#/add" }))];
 
-function full(books) {
+function full(books, signal) {
   const view = { words: "", filter: "All" };
   const list = h("div", { class: "shelf" });
   const now = current(books);
-  const hero = now && currentBook(now);
+  const hero = now && currentBook(now, signal);
 
   const show = () => {
     const searching = view.words.trim() !== "" || view.filter !== "All";
@@ -68,13 +68,17 @@ function full(books) {
   return [top(toggle), search, list];
 }
 
-function currentBook(b) {
+function currentBook(b, signal) {
   let known;
   const resume = async () => {
     try {
       const same = player.book?.work_id === b.work_id;
       if (same) player.play();
-      else if (!await player.resume(b, { section: known })) { toast("That chapter isn’t ready to play"); return; }
+      else {
+        const found = await player.resume(b, { section: known, signal });
+        if (found === false) toast("That chapter isn’t ready to play");
+        if (!found) return;
+      }
       location.hash = "#/player";
     } catch (error) { toast(explain(error)); }
   };

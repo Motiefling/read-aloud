@@ -14,9 +14,17 @@ import { player, SPEED } from "../player/player.js";
 import { summary } from "../shelf-model.js";
 import { bookMenu, chapterMenu } from "./book-menus.js";
 
-export function book({ args: [workId], signal }) {
+const CHECK_EVERY_MS = 15_000;
+
+export function book({ args: [workId], signal: left }) {
   const screen = h("main", { class: "book-page" });
+  let view = new AbortController(); // ends with the screen, and when the page is loaded again
+  left.addEventListener("abort", () => view.abort());
   const load = async () => {
+    view.abort();
+    if (left.aborted) return;
+    view = new AbortController();
+    const { signal } = view;
     screen.replaceChildren(bar(), h("div", { class: "screen" }, loading("Opening the book")));
     try {
       const [found, me] = await Promise.all([api.book(workId), api.me()]);
@@ -68,24 +76,28 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   };
 
   const [words, main] = [h("p", { class: "muted" }), h("div", {})];
+  const say = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
   const header = () => {
-    words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b);
+    say();
     main.replaceChildren(mine() && player.playing ? button("Open player", { main: true, href: "#/player" })
       : button(b.progress || mine() ? "Resume" : "Start", { main: true, icon: "play", onclick: resume }));
   };
   const resume = async () => {
     if (mine()) { player.play(); location.hash = "#/player"; return; }
     try {
-      if (await player.resume(b)) location.hash = "#/player";
-      else toast(b.progress ? "That chapter isn’t ready to play" : "The first chapter isn’t ready yet");
+      const found = await player.resume(b, { signal });
+      if (found) location.hash = "#/player";
+      else if (found === false) toast(b.progress ? "That chapter isn’t ready to play" : "The first chapter isn’t ready yet");
     } catch (error) { toast(explain(error)); }
   };
 
   header();
+  let jump = b.sections > 0 && await jumpBar(chapters, list);
+  if (signal.aborted) return;
   screen.replaceChildren(
     bar(iconButton("more", "More for this book", () => bookMenu(b, reload))),
     h("div", { class: "head" }, cover(b, 92), h("div", { class: "about" }, h("div", {}, h("h1", {}, b.title), words), main)),
-    h("div", { class: "paper" }, b.sections > 0 && await jumpBar(chapters, list), list.el));
+    h("div", { class: "paper" }, jump, list.el));
 
   let shown = nowId();
   let wasPlaying = player.playing;
@@ -96,6 +108,33 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     header();
   }, { signal });
   player.addEventListener("read", (e) => { if (mine()) { read.add(e.detail.number); list.refresh(); } }, { signal });
+
+  /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is
+   *  small, so that is what is asked for; the chapters follow only when it changed. */
+  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state]);
+  let checking = false;
+  const check = async () => {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const work = await api.work(b.work_id);
+      if (signal.aborted || state(work) === state(b)) return;
+      const { sections, status_counts, acquire_state } = work;
+      if (!b.sections && sections) { reload(); return; }
+      const more = sections !== b.sections;
+      await list.update();
+      if (signal.aborted) return;
+      Object.assign(b, { sections, status_counts, acquire_state });
+      say();
+      if (more && !jump.contains(document.activeElement)) {
+        const bar = await jumpBar(chapters, list);
+        jump.replaceWith(bar);
+        jump = bar;
+      }
+    } catch { /* the next check tries again */ } finally { checking = false; }
+  };
+  const timer = setInterval(check, CHECK_EVERY_MS);
+  signal.addEventListener("abort", () => clearInterval(timer));
 
   await list.show(await place(b, chapters, mine()), { before: true });
 }

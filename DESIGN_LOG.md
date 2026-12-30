@@ -824,4 +824,15 @@ again (0 of 64 after).
   and the lock-screen buttons can only be judged there.
 - When it replaces `pwa/`, the old service worker has to be retired, or it keeps serving the old app.
 
-**Tests:** `tests/web/` (31) and two in `tests/compat/test_api_v2.py`. The browser tests run in Chromium against the real server on the migrated fixture.
+**Fixed after GitHub's automatic review of the pull request** (8 findings, all real; each has a test that
+failed before):
+- An answer that came late could put a chapter of one book in the player under another book's name, or
+  replace the book just opened with the last one played. Late answers are now dropped.
+- A place that couldn't be saved while paused was lost silently. The app now says so and tries again for
+  10 minutes; after that it could undo a newer place from another device.
+- The sleep timer didn't save the chapter it stopped at. Two tags tapped quickly kept only one. Near the
+  end of a chapter, a slow answer about the next one was asked for again and again.
+- The book page asks for the book's counts every 15 s while it is on screen, and fetches the chapters in
+  view again when they changed. Rows added while scrolling up are now in reading order for the keyboard.
+
+**Tests:** `tests/web/` (39) and two in `tests/compat/test_api_v2.py`. The browser tests run in Chromium against the real server on the migrated fixture.

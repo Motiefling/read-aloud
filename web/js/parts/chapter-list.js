@@ -22,6 +22,7 @@ export function chapterList(chapters, fill, onProblem) {
     space.style.height = `${chapters.total * ROW}px`;
     const [from, to] = visible();
     for (const [index, row] of rows) if (index < from || index >= to) { row.el.remove(); rows.delete(index); }
+    let above = null;
     for (let index = from; index < to; index++) {
       const section = chapters.at(index);
       let row = rows.get(index);
@@ -29,8 +30,9 @@ export function chapterList(chapters, fill, onProblem) {
         row = { el: h("div", { class: "chapter", role: "listitem", "aria-posinset": index + 1, "aria-setsize": chapters.total }) };
         row.el.style.top = `${index * ROW}px`;
         rows.set(index, row);
-        space.append(row.el);
+        if (above) above.after(row.el); else space.prepend(row.el); // in reading order, for Tab and screen readers
       }
+      above = row.el;
       if (section && row.section !== section) { row.section = section; row.el.replaceChildren(...fill(section, index, row.el)); }
     }
   }
@@ -52,6 +54,12 @@ export function chapterList(chapters, fill, onProblem) {
 
   return {
     el,
+    /** The chapters changed on the server: fetch the ones on screen again. */
+    async update() {
+      const [from, to] = visible();
+      await chapters.refresh([from, to - 1]);
+      this.refresh();
+    },
     /** Put this chapter at the top, or one row down so the one before it shows. */
     async show(index, { before = false } = {}) {
       draw();
@@ -64,7 +72,7 @@ export function chapterList(chapters, fill, onProblem) {
       const focused = document.activeElement;
       const row = [...rows].find(([, r]) => r.el.contains(focused));
       const which = row && [...row[1].el.querySelectorAll("button")].indexOf(focused);
-      for (const r of rows.values()) r.section = undefined;
+      for (const r of rows.values()) { r.section = undefined; r.el.setAttribute("aria-setsize", chapters.total); }
       draw();
       if (row) rows.get(row[0])?.el.querySelectorAll("button")[which]?.focus({ preventScroll: true });
       settle();

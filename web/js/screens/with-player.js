@@ -14,9 +14,9 @@ export function withPlayer(screen) {
     const load = async () => {
       try {
         const book = current(await api.shelf());
-        const found = book && await player.resume(book, { play: false });
+        if (book) await player.resume(book, { play: false, signal });
         if (signal.aborted) return;
-        if (found) el.replaceWith(screen(signal));
+        if (player.section) el.replaceWith(screen(signal));
         else el.replaceChildren(notice("Nothing to play yet", "Start a book from your shelf and it will show up here.",
           button("Go to your shelf", { main: true, href: "#/shelf" })));
       } catch (error) {

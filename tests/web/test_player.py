@@ -164,3 +164,75 @@ def test_the_place_survives_a_seek_that_the_browser_drops(page, site):
     page.wait_for_function("+document.querySelector('.player input[type=range]').value >= 849")
     page.wait_for_timeout(500)
     assert all(body["position_s"] >= 848 for body in server.writes("/progress"))
+
+
+PLAYER = "import('/js/player/player.js').then(({ player }) => %s)"
+
+
+def _open_other(page):
+    """Another book is opened, whose first chapter is ready."""
+    page.evaluate(PLAYER % """{ const s = { ...player.section ?? {}, id: 'other', ordinal: 1, number: 1, title: 'Other', title_translated: 'Other',
+      status: 'audio_ready', render: { duration_s: 60, audio_url: '/silence/60.wav' } };
+      player.open({ work_id: 'other', title: 'Other book' }, { total: 1, load: async () => undefined }, 0, s); }""")
+
+
+def _now(page):
+    return page.evaluate(PLAYER % "[player.book.work_id, player.section.id]")
+
+
+def test_a_late_previous_chapter_does_not_land_in_another_book(page, site):
+    server = _resume(page, site, at=1101)                   # the one before is on a page not fetched yet
+    server.hold = "offset=1000"
+    page.get_by_role("button", name="Previous chapter").click()
+    page.wait_for_timeout(200)
+    assert server.held
+    _open_other(page)
+    server.release()
+    page.wait_for_timeout(300)
+    assert _now(page) == ["other", "other"]
+    assert not [b for m, p, b in server.sent if p == "/api/v2/library/other/progress" and b["section_id"] != "other"]
+
+
+def test_a_loading_screen_that_was_left_does_not_take_over_the_player(page, site):
+    server = Server(page)
+    server.hold = "/sections/s1126"
+    page.goto(f"{site}/#/player")
+    page.wait_for_timeout(300)
+    assert server.held
+    page.evaluate("location.hash = '#/you'")
+    _open_other(page)
+    server.release()
+    page.wait_for_timeout(300)
+    assert _now(page) == ["other", "other"]
+
+
+def test_the_sleep_timer_saves_the_next_chapter_as_the_place(page, site):
+    server = _resume(page, site, position=0, audio_s=4)
+    page.get_by_role("button", name="Sleep timer").click()
+    page.get_by_role("button", name="1 chapter").click()
+    expect(page.get_by_role("heading", name="Lantern 1127")).to_be_visible()
+    page.wait_for_timeout(300)
+    last = server.writes("/progress")[-1]
+    assert (last["section_id"], last["position_s"]) == ("s1127", 0)
+
+
+def test_a_place_that_could_not_be_saved_is_said_and_sent_again(page, site):
+    server = _resume(page, site)
+    page.wait_for_function("+document.querySelector('.player input[type=range]').value >= 849")
+    page.route("**/progress", lambda r: r.abort())
+    page.get_by_role("button", name="Pause").click()
+    expect(page.locator(".toast")).to_contain_text("Your place couldn’t be saved")
+    page.unroute("**/progress")
+    before = len(server.writes("/progress"))
+    page.wait_for_timeout(11_500)
+    again = server.writes("/progress")[before:]
+    assert len(again) == 1 and again[0]["position_s"] > 848
+
+
+def test_looking_ahead_asks_once_while_the_answer_is_on_its_way(page, site):
+    server = _resume(page, site, at=1129, position=100)     # the next two aren't ready
+    page.wait_for_timeout(300)
+    server.hold = "/sections[?]"
+    _slider(page).fill("1500")                              # past 80%
+    page.wait_for_timeout(1500)
+    assert len(server.held) == 1

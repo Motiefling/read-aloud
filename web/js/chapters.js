@@ -48,6 +48,17 @@ export class Chapters {
     }
   }
 
+  /** Fetch these positions again and drop the other pages. What is there stays until the answer is. */
+  async refresh(indexes) {
+    const keep = new Set(indexes.filter((i) => i >= 0).map((i) => Math.floor(i / PAGE)));
+    for (const n of [...this.pages.keys()]) if (!keep.has(n)) this.pages.delete(n);
+    await Promise.all([...keep].map(async (n) => {
+      const { sections, total } = await api.sections(this.workId, n * PAGE, PAGE);
+      this.total = total;
+      this.pages.set(n, sections);
+    }));
+  }
+
   /** Forget what might be out of date: the page around `index`, or everything. */
   forget(index) {
     if (index === undefined) this.pages.clear();

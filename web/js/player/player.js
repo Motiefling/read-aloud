@@ -8,6 +8,7 @@ import { SleepTimer } from "./sleep.js";
 export const SKIP_S = 15;
 export const SPEED = { min: 0.5, max: 3, step: 0.1, usual: 2 };
 const SAVE_EVERY_MS = 10_000;
+const GIVE_UP_MS = 600_000; // on a save that failed: by then it could undo a newer place from another device
 const READ_AT = 0.9;      // of a chapter: counts as read
 const LOOK_AHEAD_AT = 0.8; // of a chapter: make sure the next one is known and downloading
 const MOST_SEEKS = 5;
@@ -23,6 +24,8 @@ class Player extends EventTarget {
   #marked = "";           // the section already marked as read
   #lock = null;
   #saved = 0;             // when
+  #unsaved = new Map();   // work id -> {progress, since}, until the server has it
+  #warned = false;        // about saves that fail: once, not every ten seconds
   #heard = false;         // something to save: opening a book isn't, so it can't undo another device's place
 
   book = null;
@@ -56,12 +59,16 @@ class Player extends EventTarget {
     audio.addEventListener("ended", () => this.#ended());
     audio.addEventListener("error", () => this.#failed());
     // Phones slow timers down in the background, so the sleep timer is also checked on every tick of the audio.
-    setInterval(() => { this.#checkSleep(); if (this.sleep.on) this.#emit("change"); }, 1000);
+    setInterval(() => {
+      this.#checkSleep();
+      if (this.sleep.on) this.#emit("change");
+      if (Date.now() - this.#saved > SAVE_EVERY_MS) this.#sendUnsaved();
+    }, 1000);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") this.save();
+      if (document.visibilityState === "hidden") { this.save(); this.#sendUnsaved(); }
       else if (this.#wanted && audio.paused && !audio.ended && audio.readyState >= 2) this.play(); // the phone paused it, not the listener
     });
-    window.addEventListener("pagehide", () => this.save());
+    window.addEventListener("pagehide", () => { this.save(); this.#sendUnsaved(); });
   }
 
   get playing() { return !this.#audio.paused && !this.problem; }
@@ -79,7 +86,7 @@ class Player extends EventTarget {
     this.#tries = 0;
     this.#saved = 0; // so the first sound saves the new chapter
     this.#heard = false;
-    this.#next = null;
+    this.#next = this.#ahead = null;
     this.#audio.src = section.render.audio_url;
     this.#audio.defaultPlaybackRate = this.#audio.playbackRate = this.speed;
     if (play) this.play();
@@ -87,16 +94,22 @@ class Player extends EventTarget {
     this.#findNext();
   }
 
-  /** Put the bookmarked chapter of a book in the player. False when it can't be played yet. */
-  async resume(book, { play = true, section } = {}) {
+  /** Put the bookmarked chapter of a book in the player. False when it can't be played yet, undefined
+   *  when it no longer should: the screen that asked is gone, or something else was opened meanwhile. */
+  async resume(book, { play = true, section, signal } = {}) {
+    const before = this.section;
+    const late = () => signal?.aborted || this.section !== before;
+    if (late()) return undefined;
     const chapters = new Chapters(book.work_id, book.sections);
     if (!book.progress) {
       const first = await chapters.load(0);
+      if (late()) return undefined;
       if (!first || !isReady(first)) return false;
       this.open(book, chapters, 0, first, { play });
       return true;
     }
     const here = section ?? await api.section(book.progress.section_id);
+    if (late()) return undefined;
     if (!isReady(here)) return false;
     // The ordinal is the right position unless a chapter was removed; the exact one follows below.
     this.open(book, chapters, here.ordinal - 1, here, { position: book.progress.position_s, play });
@@ -150,12 +163,14 @@ class Player extends EventTarget {
 
   /** Go to the next (1) or previous (-1) chapter that has audio. */
   async move(direction) {
+    const from = this.section;
     try {
       const to = direction > 0 && this.#next ? this.#next : await this.#look(direction);
+      if (this.section !== from) return; // another chapter or book was opened while this one looked
       if (to) this.open(this.book, this.chapters, to.index, to.section, { play: true });
       else this.#say(direction > 0 ? this.#whyNoNext() : "This is the first chapter that can be played");
     } catch {
-      this.#say("Can’t reach the server");
+      if (this.section === from) this.#say("Can’t reach the server");
     }
   }
 
@@ -166,6 +181,7 @@ class Player extends EventTarget {
 
   /** Stop and forget the book, without saving. */
   close() {
+    if (this.book) this.dropUnsaved(this.book.work_id);
     this.section = this.book = null;
     this.pause();
     this.#audio.removeAttribute("src");
@@ -173,13 +189,41 @@ class Player extends EventTarget {
     this.#emit("change");
   }
 
+  /** A save that comes late puts a book back on the shelf, so a removed book must not have one waiting. */
+  dropUnsaved(workId) { this.#unsaved.delete(workId); }
+
   save() {
     if (!this.section || !this.#heard) return;
     this.#heard = false;
     this.#saved = Date.now();
     const progress = { section_id: this.section.id, position_s: this.position, speed: this.speed };
     this.book.progress = { ...progress, number: this.number, updated_at: new Date().toISOString() };
-    api.saveProgress(this.book.work_id, progress).catch(() => {}); // the next save, 10 seconds on, tries again
+    this.#send(this.book.work_id, { progress, since: Date.now() });
+  }
+
+  async #send(workId, entry) {
+    entry.sending = true;
+    this.#unsaved.set(workId, entry);
+    const settled = () => { if (this.#unsaved.get(workId) === entry) this.#unsaved.delete(workId); };
+    try {
+      await api.saveProgress(workId, entry.progress);
+      settled();
+      this.#warned = false;
+    } catch (error) {
+      entry.sending = false;
+      if (error.status >= 400 && error.status < 500) settled(); // the server refused it, and would again
+      if (!this.#warned) this.#say("Your place couldn’t be saved");
+      this.#warned = true;
+    }
+  }
+
+  #sendUnsaved() {
+    const waiting = [...this.#unsaved].filter(([, entry]) => !entry.sending);
+    if (waiting.length) this.#saved = Date.now();
+    for (const [workId, entry] of waiting) {
+      if (Date.now() - entry.since > GIVE_UP_MS) this.#unsaved.delete(workId);
+      else this.#send(workId, entry);
+    }
   }
 
   /** Chromium sometimes answers a seek made right after loading by starting at 0 (3 times in 48 in
@@ -227,7 +271,7 @@ class Player extends EventTarget {
     if (stop) { this.#wanted = false; this.#say("The sleep timer stopped playback"); }
     if (this.#next) {
       this.open(this.book, this.chapters, this.#next.index, this.#next.section, { play: !stop });
-      if (stop) { this.#dropLock(); this.save(); }
+      if (stop) { this.#dropLock(); this.#heard = true; this.save(); }
       return;
     }
     this.#heard = true;
@@ -240,9 +284,10 @@ class Player extends EventTarget {
   #whyNoNext() { return this.index >= this.chapters.total - 1 ? "That was the last chapter" : "The next chapter isn’t ready yet"; }
 
   async #look(direction) {
+    const { chapters, index: from } = this; // they change when something else is opened
     for (let step = 1; step <= MOST_SKIPPED; step++) {
-      const index = this.index + direction * step;
-      const section = await this.chapters.load(index);
+      const index = from + direction * step;
+      const section = await chapters.load(index);
       if (!section) return null;
       if (isReady(section)) return { index, section };
     }
@@ -250,7 +295,6 @@ class Player extends EventTarget {
   }
 
   async #findNext() {
-    this.#ahead = null;
     const from = this.section;
     const next = await this.#look(1).catch(() => null);
     if (this.section === from) this.#next = next;
@@ -263,9 +307,8 @@ class Player extends EventTarget {
     if (!this.#next || this.#next.index > this.index + 1) {
       this.chapters.forget(this.index + 1);
       await this.#findNext();
-      if (this.#ahead === null) this.#ahead = mine;
     }
-    if (this.#next) { mine.preload = "auto"; mine.src = this.#next.section.render.audio_url; }
+    if (this.#ahead === mine && this.#next) { mine.preload = "auto"; mine.src = this.#next.section.render.audio_url; }
   }
 
   async #failed() {

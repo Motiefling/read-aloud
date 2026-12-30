@@ -28,7 +28,7 @@ export function bookMenu(b, reload) {
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
     b.on_shelf
       ? { name: "Remove from shelf", danger: true, go: async () => {
-        if (player.book?.work_id === id) player.close(); // or its next save would put the book back
+        if (player.book?.work_id === id) player.close(); else player.dropUnsaved(id); // or its next save would put the book back
         if (await act(api.removeFromShelf(id))) {
           location.hash = "#/shelf";
           const undo = async () => { if (await act(api.addToShelf(id), "Back on your shelf")) location.hash = `#/book/${encodeURIComponent(id)}`; };
@@ -45,13 +45,18 @@ async function tagSheet(b) {
   api.shelf().then((books) => { books.flatMap((x) => x.tags).forEach((t) => known.add(t)); show(); }, () => {});
   const pills = h("div", { class: "choices start" });
   const input = h("input", { "aria-label": "New tag", placeholder: "New tag", maxlength: 40 });
-  const set = async (tags) => { await act(api.setTags(b.work_id, tags), (entry) => { b.tags = entry.tags; b.tags.forEach((t) => known.add(t)); }); show(); };
+  // Each change replaces all the tags, so they go one at a time, each starting from what the last one left.
+  let last = Promise.resolve();
+  const set = (change) => {
+    last = last.then(() => act(api.setTags(b.work_id, change(b.tags)), (entry) => { b.tags = entry.tags; b.tags.forEach((t) => known.add(t)); })).then(show);
+  };
+  const toggle = (t) => set((tags) => (tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t]));
   const show = () => pills.replaceChildren(...[...known].sort((x, y) => x.localeCompare(y)).map((t) =>
-    pill(t, b.tags.includes(t), () => set(b.tags.includes(t) ? b.tags.filter((x) => x !== t) : [...b.tags, t]))));
+    pill(t, b.tags.includes(t), () => toggle(t))));
   show();
   sheet("Tags", pills, h("form", {
     class: "add-tag",
-    onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) set([...b.tags, input.value]); input.value = ""; },
+    onsubmit: (e) => { e.preventDefault(); const tag = input.value; if (tag.trim()) set((tags) => [...tags, tag]); input.value = ""; },
   }, input, h("button", { class: "btn" }, "Add")));
 }
 

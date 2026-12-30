@@ -55,11 +55,12 @@ export async function shelf() {
 
 /** One book in the same shape as shelf() gives, on the shelf or not. */
 export async function book(workId) {
-  const [work, entries] = await Promise.all([call(`${V2}/works/${id(workId)}`), call(`${V2}/library`)]);
+  const [found, entries] = await Promise.all([work(workId), call(`${V2}/library`)]);
   const entry = entries.find((e) => e.work_id === workId);
-  return { work_id: workId, tags: [], progress: null, ...work, ...entry, on_shelf: Boolean(entry) };
+  return { work_id: workId, tags: [], progress: null, ...found, ...entry, on_shelf: Boolean(entry) };
 }
 
+export const work = (workId) => call(`${V2}/works/${id(workId)}`);
 export const section = (sectionId) => call(`${V2}/sections/${id(sectionId)}`);
 export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
 
