@@ -24,6 +24,7 @@ class EngineManager:
         self.server, self.lc, self.account, self.gaming = server, lifecycle, account, gaming
         self.read_vram, self.start_timeout_s, self.clock, self.sleep = read_vram, start_timeout_s, clock, sleep
         self.lock = threading.RLock()
+        self.closing = threading.Event()
         self.events: list[dict] = []          # transitions with timings, for logs and tests
 
     def _measured(self, name: str, action: Callable[[], None], settle_s: float, after_wait_s: float = 3.0) -> None:
@@ -45,6 +46,8 @@ class EngineManager:
     def ensure_awake(self) -> bool:
         """Start or wake the engine if work is waiting and we're not paused."""
         with self.lock:
+            if self.closing.is_set():
+                return False
             action = self.lc.decide(self.clock(), want=True, busy=False, paused=self.gaming.paused)
             try:
                 if action == "start":
@@ -78,7 +81,14 @@ class EngineManager:
                 self.lc.failed()
             return action
 
+    def close(self) -> None:
+        """The worker is stopping: start nothing new, and give up on a start in progress. An engine
+        that is awake keeps running, so work in progress can finish."""
+        self.closing.set()
+        self.server.cancel_start()
+
     def shutdown(self) -> None:
+        self.close()
         with self.lock:
             if self.lc.state is not EngineState.STOPPED:
                 self.server.stop()

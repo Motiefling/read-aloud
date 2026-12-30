@@ -54,6 +54,8 @@ renumbered.
 - **D15 (post-cutover):** run the service as a dedicated non-root user (e.g. `read-aloud`,
   owner of `/opt/read-aloud/data`, write access to `/data`, `User=` in the unit file). Listed in
   CUTOVER.md section 9; not part of the cutover.
+- **D19:** built ([entry](#d19-2026-12-30-starting-and-stopping-the-worker)). Open: a worker killed from
+  Task Manager still leaves vLLM running until it is stopped by hand.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -689,3 +691,27 @@ What was already right, now tested:
 - **Final dry run:** `docs/restructure/final_dry_run.md`. All migrations on the 2026-12-12
   production backup in about 50 s; two runs identical; 11/11 invariants and every post-migration
   check pass; 0 server errors on 2,335 reads. CUTOVER.md has the expected counts.
+
+### D19 (2026-12-30): starting and stopping the worker
+
+**Why:** the cutover showed two problems on the worker PC. `start_worker.py` still started the old
+Celery worker, and Ctrl+C didn't stop the new one, so the way out was to close the window, which
+could leave vLLM holding ~18 GB of VRAM.
+
+**What changed:**
+- **Start:** `start_worker.py` runs `readaloud.apps.worker` with `config.worker.yaml`. The Celery
+  launcher is only in `1.0.0` now; a rollback checks that tag out on the PC (CUTOVER.md section 8).
+- **Ctrl+C:** the main thread waited on an event without a timeout, which Windows never interrupts
+  to run Python's signal handler. It now waits in half-second slices (`apps/worker/stopping.py`).
+- **Clean stop:** no new leases, chapters in progress get up to 60 s, then vLLM and Kokoro unload.
+  A second Ctrl+C skips the wait. Loops that are only long-polling aren't waited for, so an idle
+  worker stops in seconds. A vLLM start in progress is cancelled instead of waited out.
+- **vLLM ignores the worker's Ctrl+C** (its own process group). Before, it got the same signal
+  and died under the chapters the worker was trying to finish.
+- **Closing the window:** Windows allows about 5 s, so a console handler launches the vLLM stop
+  command as a separate process that outlives the worker. The chapters in progress are lost and
+  leased again after 10 minutes.
+- **Only our vLLM is stopped:** the stop command matches our port as well as `vllm serve`.
+- `scripts/gaming.bat` uses `config.worker.yaml` by default when it exists.
+
+**Limits:** a stopped chapter counts as one of its 3 attempts, as any expired lease does.

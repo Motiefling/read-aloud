@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import shlex
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +18,12 @@ from pathlib import Path
 import httpx
 
 PLUGIN_DIR = Path(__file__).resolve().parent / "plugin"
+
+
+# Windows only (0 elsewhere). A new process group keeps the worker's Ctrl+C from also interrupting
+# vLLM while it finishes the current chapters; no window lets the cleanup outlive the worker's.
+NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def to_wsl(path: str | Path) -> str:
@@ -51,6 +58,7 @@ class VllmServer:
         self.log_path = Path(log_path)
         self.proc: subprocess.Popen | None = None
         self._log = None
+        self._cancelled = threading.Event()
 
     @property
     def base_url(self) -> str:
@@ -90,7 +98,12 @@ class VllmServer:
         script = self.command()
         self._log.write(f"\n=== start {time.strftime('%Y-%m-%d %H:%M:%S')}\n{script}\n")
         self._log.flush()
-        self.proc = subprocess.Popen(self._wsl(script), stdout=self._log, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(self._wsl(script), stdin=subprocess.DEVNULL, stdout=self._log,
+                                     stderr=subprocess.STDOUT, creationflags=NEW_GROUP)
+
+    def cancel_start(self) -> None:
+        """The worker is closing: make a ``wait_ready`` in progress give up (loading takes minutes)."""
+        self._cancelled.set()
 
     def healthy(self) -> bool:
         try:
@@ -104,11 +117,13 @@ class VllmServer:
     def wait_ready(self, timeout_s: float = 900) -> None:
         t0 = time.monotonic()
         while time.monotonic() - t0 < timeout_s:
+            if self._cancelled.is_set():
+                raise RuntimeError("vLLM start cancelled: the worker is stopping")
             if self.exited():
                 raise RuntimeError(f"vLLM exited with {self.proc.returncode}; see {self.log_path}")
             if self.healthy():
                 return
-            time.sleep(2)
+            self._cancelled.wait(2)
         raise TimeoutError(f"vLLM not ready after {timeout_s:.0f} s; see {self.log_path}")
 
     def sleep(self, level: int = 1) -> None:
@@ -123,10 +138,22 @@ class VllmServer:
         except httpx.HTTPError:
             return False
 
+    def stop_command(self) -> str:
+        """Interrupt our vLLM, give it 10 s to exit, then kill it."""
+        # Our port in the pattern spares any other vLLM in the same distro; "[v]llm" so it can't
+        # match the bash running this command. No "$": wsl.exe's own shell would expand it first.
+        ours = shlex.quote(f"[v]llm serve .*--port {self.launch.port} ")
+        return (f"pkill -INT -f {ours}; for i in {{1..20}}; do pgrep -f {ours} >/dev/null || exit 0; sleep 0.5; done; "
+                f"pkill -9 -f {ours}; true")
+
+    def stop_detached(self) -> None:
+        """Stop vLLM from a process that outlives this one, without waiting (the window is closing)."""
+        subprocess.Popen(self._wsl(self.stop_command()), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=NO_WINDOW | NEW_GROUP)
+
     def stop(self) -> None:
-        # "[v]llm" so pkill can't match the bash running this command
-        subprocess.run(self._wsl("pkill -INT -f '[v]llm serve' ; sleep 10 ; pkill -9 -f '[v]llm serve' ; true"),
-                       capture_output=True, timeout=120)
+        subprocess.run(self._wsl(self.stop_command()), stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
+                       creationflags=NEW_GROUP)
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:

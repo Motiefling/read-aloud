@@ -105,15 +105,14 @@ A novel can have any number of notes, each with a title and some text, attached 
 The app can run on one machine, but it is built to run as two:
 
 - **Server** — runs FastAPI and the PWA, Redis, and the scraper. It is the only process that writes the SQLite database. It serves audio and text from `server.data_dir`. It needs no GPU.
-- **Worker** — runs the Celery worker with the GPU (translation and TTS). It pulls work from the server's Redis broker and reports results through the server's `/internal/*` endpoints. It writes chapter text and audio files into `server.data_dir`.
+- **Worker** — runs on the GPU machine (translation with vLLM in WSL, narration with Kokoro). It asks the server for work and reports results through the server's `/internal/v1` endpoints. It writes audio files into `server.data_dir`. Start it with `python start_worker.py`. Ctrl+C finishes the chapters in progress (up to a minute) and shuts vLLM down; a second Ctrl+C stops at once, and closing the window also shuts vLLM down. Unfinished chapters go back to the queue.
 
 Each machine uses its own config file, selected with `READ_ALOUD_CONFIG`. By convention these are `config.server.yaml` and `config.worker.yaml`. `start_worker.py` sets the worker's file for you.
 
 What has to line up between the two:
 
 - `server.data_dir` must point at the same storage on both machines (for example an NFS or SMB share). The worker writes files there and the server serves them. The database path should stay on the server only.
-- `celery.broker_url` and `celery.result_backend` on the worker must point at the server's Redis. The server's Redis must be reachable from the worker.
-- `internal_api.base_url` on the worker must be the server's address, for example `http://<server>:8800`. These endpoints are not authenticated, so only expose them on a trusted network such as Tailscale.
+- `internal_api.base_url` on the worker must be the server's address as the worker reaches it, for example its `tailscale serve` URL. `internal_api.token` must be the same on both.
 - `scraper` settings only matter on the server. `translation` and `tts` settings only matter on the worker.
 
 On the server, the service can be run with `uvicorn app.main:app --host 0.0.0.0 --port 8800` and `READ_ALOUD_CONFIG=config.server.yaml`. Running `python start.py` instead starts Redis, a local Celery worker, and FastAPI together on one machine.
