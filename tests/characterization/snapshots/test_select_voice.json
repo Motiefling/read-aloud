@@ -136,6 +136,13 @@
             "grade": "C"
           },
           {
+            "id": "am_onyx",
+            "name": "Onyx",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
             "id": "bf_emma",
             "name": "Emma",
             "accent": "British",
@@ -190,13 +197,6 @@
             "accent": "British",
             "gender": "Male",
             "grade": "C+"
-          },
-          {
-            "id": "bm_onyx",
-            "name": "Onyx",
-            "accent": "British",
-            "gender": "Male",
-            "grade": "C"
           }
         ]
       }
