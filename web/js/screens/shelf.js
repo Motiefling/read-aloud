@@ -8,6 +8,8 @@ import { icon } from "../parts/icons.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
 import { player } from "../player/player.js";
+import { showPlayer } from "../navigate.js";
+import { wide } from "../wide.js";
 import { current, filters, inOrder, matches, note, place } from "../shelf-model.js";
 
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
@@ -41,9 +43,9 @@ function full(books, reload, signal) {
 
   const show = () => {
     const searching = view.words.trim() !== "" || view.filter !== "All";
-    const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now));
+    const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now || wide.matches));
     list.replaceChildren(...[
-      !searching && hero,
+      !searching && !wide.matches && hero, // on a wide window it is in the player already
       (found.length > 0 || !searching) && h("ul", { class: "books" }, found.map(smallBook), !searching && h("li", {}, addBook(reload))),
       !found.length && searching && h("p", { class: "muted", role: "status" }, "No books on your shelf match. ",
         h("button", { class: "link", type: "button", onclick: reset }, "Clear the search")),
@@ -66,6 +68,7 @@ function full(books, reload, signal) {
   }, { "aria-expanded": "false" });
 
   show();
+  wide.addEventListener("change", show, { signal });
   return [top(toggle), search, list];
 }
 
@@ -80,7 +83,7 @@ function currentBook(b, signal) {
         if (found === false) toast("That chapter isn’t ready to play");
         if (!found) return;
       }
-      location.hash = "#/player";
+      showPlayer();
     } catch (error) { toast(explain(error)); }
   };
   const [chapter, left] = place(b).map((text) => h("span", { class: "muted" }, text));

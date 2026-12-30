@@ -1,5 +1,6 @@
 /** Picks the screen from the address: #/shelf, #/book/<id>, ... */
 import { wentTo } from "./navigate.js";
+import { dock } from "./parts/dock.js";
 import { miniPlayer } from "./parts/mini-player.js";
 import { TABS, tabs } from "./parts/tabs.js";
 import { toast } from "./parts/toast.js";
@@ -13,6 +14,7 @@ import { queue } from "./screens/queue.js";
 import { shelf } from "./screens/shelf.js";
 import { unbuilt } from "./screens/unbuilt.js";
 import { apply } from "./theme.js";
+import { wide } from "./wide.js";
 
 const SCREENS = {
   shelf,
@@ -27,6 +29,10 @@ const SCREENS = {
   read: unbuilt("Read along"),
 };
 const WITH_MINI = new Set(["catalog", "queue", "you", "book"]); // the shelf has its own Resume
+const FULL = new Set(["player", "driving"]); // these fill the window
+
+const app = document.getElementById("app");
+const beside = dock();
 
 let leave = new AbortController();
 
@@ -36,15 +42,20 @@ function route() {
   leave = new AbortController();
   const { signal } = leave;
   const [name, ...args] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (name === "player" && wide.matches) { location.replace("#/shelf"); return; } // it is beside the shelf
   const screen = Object.hasOwn(SCREENS, name) ? name : "shelf";
   document.querySelector("dialog.sheet[open]")?.close();
-  document.getElementById("app").replaceChildren(...[
-    SCREENS[screen]({ args, signal }), WITH_MINI.has(screen) && miniPlayer(signal), screen in TABS && tabs(screen),
+  for (const el of [...app.children]) if (el !== beside) el.remove(); // the player beside the screens stays as it is
+  beside.hidden = FULL.has(screen);
+  beside.before(...[
+    SCREENS[screen]({ args, signal }), WITH_MINI.has(screen) && miniPlayer(signal), !FULL.has(screen) && tabs(screen),
   ].filter(Boolean));
 }
 
 apply();
 connect(player);
 player.addEventListener("message", (e) => toast(e.detail));
+wide.addEventListener("change", () => { if (location.hash === "#/player") route(); });
+app.append(beside);
 window.addEventListener("hashchange", () => { wentTo(); route(); });
 route();

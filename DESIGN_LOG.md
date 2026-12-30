@@ -60,6 +60,8 @@ renumbered.
   frontend in `web/`. Built: shared parts, shelf, book page, player. Not served by the server yet.
 - **D22:** in progress ([entry](#d22-2026-12-30-the-new-frontends-catalog-adding-a-book-and-queue)): the new
   frontend's catalog, adding a book by link, and queue.
+- **D23:** in progress ([entry](#d23-2026-12-30-the-new-frontend-on-wide-windows)): the new frontend on
+  tablets and desktops. Later screens need to fit it too.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -875,3 +877,29 @@ failed before):
 
 **Tests:** `tests/web/test_catalog.py` (8), `tests/web/test_queue.py` (13) and three in
 `tests/compat/test_api_v2.py`. No test fetches from a real site.
+
+### D23 (2026-12-30): the new frontend on wide windows
+
+**Why:** on a desktop browser the new app was a phone-sized column in the middle of the page. Port chose
+this layout from pictures of a working draft.
+
+**What was built** (`css/wide.css`, `js/parts/dock.js`; phones are unchanged):
+- **From 720 px:** the tabs become a menu on the left, and books and catalog rows fill the width. The
+  small player stays at the bottom.
+- **From 1100 px:** the whole player stays open on the right of every screen. After a reload the last book
+  waits there, paused, so the shelf leaves out its own Resume. Playing something no longer changes the
+  screen. Lock and Driving are left out: they are for a phone.
+- **From 1320 px:** the book page puts the book beside its chapters.
+
+**Choices:**
+- The player on the right outlives the screens, so moving around never redraws it. On a narrower window it
+  is empty: a phone doesn't load audio for a player nobody sees.
+- **A paused player follows a newer place from another device** when its window is used again. A desktop
+  tab can stay open for days; pressing Play would have gone on from the old place and saved it over the
+  phone's newer one. A player that is playing, or has a place of its own to save, is left alone.
+
+**Limits:** no keyboard shortcuts yet (space to pause, arrows to skip). Checked in Chromium from 720 to
+1920 px, not in other browsers.
+A phone on its side is wide enough for the menu on the left too.
+
+**Tests:** `tests/web/test_wide.py` (44; 35 of them check that nothing is cut off, 5 screens at 7 widths).

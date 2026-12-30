@@ -81,6 +81,7 @@ export const removeFromShelf = (workId) => call(`${V2}/library/${id(workId)}`, "
 export const setTags = (workId, tags) => call(`${V2}/library/${id(workId)}/tags`, "PUT", { tags });
 export const markReadThrough = (workId, ordinal) => call(`${V2}/library/${id(workId)}/listened-through`, "POST", { ordinal });
 
+export const progress = (workId) => call(`${V2}/library/${id(workId)}/progress`);
 /** `keepalive` lets the last save finish while the page is closing. */
 export const saveProgress = (workId, progress) =>
   call(`${V2}/library/${id(workId)}/progress`, "PUT", progress, { keepalive: true });

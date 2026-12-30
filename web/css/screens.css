@@ -19,6 +19,7 @@
 .shelf .cover { width: 100%; height: auto; aspect-ratio: 100 / 142; }
 .shelf .current .cover { width: var(--w); }
 .shelf .add {
+  width: 100%;
   aspect-ratio: 100 / 142; border: 1.5px dashed var(--control); border-radius: 2px; font-size: 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
 }
@@ -64,6 +65,7 @@
 .player .stage { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
 /* the cover gives way on short screens: the controls need about 430px */
 .player .stage .cover { --w: clamp(48px, calc((100dvh - 490px) / 1.42), 176px) !important; box-shadow: 0 0 0 1px var(--stitch); }
+@media (max-height: 480px) { .player .stage > button { display: none; } } /* a phone on its side: no room for it */
 .player .trouble { padding: 0 32px; max-width: 40ch; }
 .player .trouble p { padding: 8px 0 16px; }
 .player .trouble .btn { border-color: var(--on-hero); }
