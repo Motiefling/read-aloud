@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from . import catalog, library, queue, works
+from . import catalog, library, queue, sources, worker, works
 from .schemas import ApiIndex
 
 VERSION = "2.0.0-skeleton"
@@ -36,7 +36,8 @@ def index(http: Request):
             "resources": {"catalog": "/api/v2/catalog", "works": "/api/v2/works",
                           "sections": "/api/v2/works/{work_id}/sections",
                           "section": "/api/v2/sections/{section_id}", "library": "/api/v2/library",
-                          "queue": "/api/v2/queue", "docs": "/docs#/v2"},
+                          "queue": "/api/v2/queue", "worker": "/api/v2/worker",
+                          "sources": "/api/v2/sources", "docs": "/docs#/v2"},
             "unfinished": UNFINISHED}
 
 
@@ -44,3 +45,5 @@ router.include_router(catalog.router)
 router.include_router(works.router)
 router.include_router(library.router)
 router.include_router(queue.router)
+router.include_router(worker.router)
+router.include_router(sources.router)

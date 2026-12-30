@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from readaloud.adapters.identity.tailscale import TailscaleIdentity
 from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.routes.v2 import UNFINISHED
+from readaloud.base.clock import FakeClock
 
 from .test_worker_end_to_end import _server
 
@@ -16,7 +17,8 @@ ALAN = {"Tailscale-User-Login": "alan@example.com"}
 V2_PATHS = ["/api/v2", "/api/v2/works", "/api/v2/works/{work_id}", "/api/v2/works/{work_id}/sections",
             "/api/v2/sections/{section_id}", "/api/v2/sections/{section_id}/render",
             "/api/v2/sections/{section_id}/audio", "/api/v2/sections/{section_id}/alignment", "/api/v2/library",
-            "/api/v2/library/{work_id}", "/api/v2/library/{work_id}/progress", "/api/v2/queue"]
+            "/api/v2/library/{work_id}", "/api/v2/library/{work_id}/progress", "/api/v2/queue",
+            "/api/v2/worker", "/api/v2/sources"]
 
 
 @pytest.fixture
@@ -160,6 +162,46 @@ def test_queue_matches_the_compat_queue_order(api):
     old = api.get("/api/queue", headers=PORT).json()
     assert [q["work_id"] for q in v2] == [q["novel_id"] for q in old]
     assert [q["position"] for q in v2] == [q["queue_position"] for q in old]
+
+
+def test_queue_items_carry_what_a_cover_needs(api):
+    works = {w["id"]: w for w in api.get("/api/v2/works", headers=PORT).json()}
+    queue = api.get("/api/v2/queue", headers=PORT).json()
+    assert queue
+    for q in queue:
+        assert (q["original_title"], q["source_lang"]) == tuple(works[q["work_id"]][k] for k in ("original_title", "source_lang"))
+
+
+def test_worker_goes_offline_when_its_reports_stop(api):
+    clock = api.deps.clock = FakeClock()
+
+    def report(worker_id="pc", **status):
+        body = {"contract": "v1", "worker_id": worker_id, **status}
+        assert api.post("/internal/v1/control", json=body).status_code == 200
+
+    def state():
+        return api.get("/api/v2/worker", headers=PORT).json()
+
+    assert state() == {"state": "unknown", "reason": "", "last_seen_s": None}
+    report(active_leases=2)
+    assert state()["state"] == "working"
+    report()
+    assert state()["state"] == "idle"
+    report(paused=True, reason="manual", active_leases=1)
+    assert state() == {"state": "paused", "reason": "manual", "last_seen_s": 0}
+    clock.advance(api.deps.worker_offline_after_s)
+    assert state()["state"] == "paused"
+    clock.advance(1)
+    assert state() == {"state": "offline", "reason": "", "last_seen_s": api.deps.worker_offline_after_s + 1}
+    report("laptop", active_leases=1)                 # another worker still counts
+    assert state()["state"] == "working"
+
+
+def test_sources_lists_the_configured_sites(api):
+    assert api.get("/api/v2/sources", headers=PORT).json() == []
+    api.deps.sites, api.deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
+    assert api.get("/api/v2/sources", headers=PORT).json() == [
+        {"site": "funs.me", "aliases": ["fun8.us"]}, {"site": "dxmwx.org", "aliases": []}]
 
 
 def test_v2_refuses_requests_without_a_login_in_production(tmp_path):

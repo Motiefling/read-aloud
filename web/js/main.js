@@ -6,8 +6,10 @@ import { toast } from "./parts/toast.js";
 import { connect } from "./player/media-session.js";
 import { player } from "./player/player.js";
 import { book } from "./screens/book.js";
+import { catalog } from "./screens/catalog.js";
 import { driving } from "./screens/driving.js";
 import { playerScreen } from "./screens/player.js";
+import { queue } from "./screens/queue.js";
 import { shelf } from "./screens/shelf.js";
 import { unbuilt } from "./screens/unbuilt.js";
 import { apply } from "./theme.js";
@@ -17,10 +19,9 @@ const SCREENS = {
   book,
   player: playerScreen,
   driving,
-  catalog: unbuilt("The catalog"),
-  queue: unbuilt("The queue"),
+  catalog,
+  queue,
   you: unbuilt("This page"),
-  add: unbuilt("Adding a book"),
   notes: unbuilt("The notes page"),
   words: unbuilt("The word fixes page"),
   read: unbuilt("Read along"),

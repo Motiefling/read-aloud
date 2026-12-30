@@ -64,6 +64,18 @@ export const work = (workId) => call(`${V2}/works/${id(workId)}`);
 export const section = (sectionId) => call(`${V2}/sections/${id(sectionId)}`);
 export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
 
+/** One page of every book the caller may see: {total, works}. `book` parts want a work_id, so it gets one. */
+export async function catalog(words, offset, limit = 60) {
+  const page = await call(`${V2}/catalog?q=${id(words)}&offset=${offset}&limit=${limit}`);
+  return { ...page, works: page.works.map((w) => ({ ...w, work_id: w.id })) };
+}
+
+/** The sites a book can be added from: [{site, aliases}]. */
+export const sites = () => call(`${V2}/sources`);
+export const queue = () => call(`${V2}/queue`);
+/** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
+export const worker = () => call(`${V2}/worker`);
+
 export const addToShelf = (workId) => call(`${V2}/library/${id(workId)}`, "PUT");
 export const removeFromShelf = (workId) => call(`${V2}/library/${id(workId)}`, "DELETE");
 export const setTags = (workId, tags) => call(`${V2}/library/${id(workId)}/tags`, "PUT", { tags });
@@ -89,6 +101,25 @@ export async function audioProblem(url) {
 export const me = () => call(`${OLD}/me`);
 export const setRead = (workId, number, read) => call(`${OLD}/me/listened/${id(workId)}/${number}`, read ? "PUT" : "DELETE");
 export const saveSetting = (key, value) => call(`${OLD}/me/settings/${key}`, "PUT", { value });
+
+/** A book the catalog already has only goes on the shelf. A new one is also fetched and queued.
+ *  Resolves to {workId, known}. */
+export async function addByLink(url, chapters) {
+  try {
+    const entry = await call(`${V2}/library`, "POST", { url });
+    if (entry.sections) return { workId: entry.work_id, known: true };
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
+  const { novel_id: workId } = await call(`${OLD}/novels`, "POST", { url, max_chapters: chapters });
+  return { workId, known: false };
+}
+
+export const enqueue = (workId) => call(`${OLD}/queue/${id(workId)}`, "POST");
+export const dequeue = (workId) => call(`${OLD}/queue/${id(workId)}`, "DELETE");
+export const pauseBook = (workId, paused) => call(`${OLD}/queue/${id(workId)}/${paused ? "pause" : "resume"}`, "PUT");
+/** These go first, in this order; the rest of the queue follows as it was. */
+export const putFirst = (workIds) => call(`${OLD}/queue/reorder`, "PUT", { novel_ids: workIds });
 
 export const renameBook = (workId, title) => call(`${OLD}/novels/${id(workId)}`, "PATCH", { title });
 export const renameChapter = (workId, number, title) => call(`${OLD}/novels/${id(workId)}/chapters/${number}`, "PATCH", { title });

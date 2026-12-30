@@ -26,6 +26,8 @@ LOGIN = {"Tailscale-User-Login": USER_A}
 def site(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("web")
     deps, _ = _server(tmp)
+    deps.sites, deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
+    deps.acquire_source = lambda url: None      # new books are asked for, but nothing goes to a website
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

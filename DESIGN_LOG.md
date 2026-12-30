@@ -58,6 +58,8 @@ renumbered.
   Task Manager still leaves vLLM running until it is stopped by hand.
 - **D21:** in progress ([entry](#d21-2026-12-30-the-redesigned-frontend-shelf-book-page-and-player)): the redesigned
   frontend in `web/`. Built: shared parts, shelf, book page, player. Not served by the server yet.
+- **D22:** in progress ([entry](#d22-2026-12-30-the-new-frontends-catalog-adding-a-book-and-queue)): the new
+  frontend's catalog, adding a book by link, and queue.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -836,3 +838,40 @@ failed before):
   view again when they changed. Rows added while scrolling up are now in reading order for the keyboard.
 
 **Tests:** `tests/web/` (39) and two in `tests/compat/test_api_v2.py`. The browser tests run in Chromium against the real server on the migrated fixture.
+
+### D22 (2026-12-30): the new frontend's catalog, adding a book and queue
+
+**What and why:** the next screens of D21, in the settled layout.
+- **Catalog:** every book the listener may see, with the server's own search. One tap puts a book on
+  the shelf. Long catalogs come 60 at a time.
+- **Add a book:** a link and, if wanted, how many chapters. A link the catalog already has only goes on
+  the shelf, with nothing fetched. The sheet names the sites that work and refuses others right away;
+  before, an unsupported link became an empty book that failed later.
+- **Queue:** order, progress, move up and down, pause, and remove with Undo (back to its old place, still
+  paused if it was). It refreshes every 10 s while it is on screen.
+- **Whether the worker is on**, asked for on Trello: working, idle, paused (and whether that is gaming
+  mode), or off and since when.
+- A book page can put a book back in the queue, and a book whose chapters couldn't be fetched says so
+  instead of "Getting chapters" forever.
+
+**Server additions**, all read only, with no migration and no change to the server-worker contract:
+- `GET /api/v2/worker`. `GET /api/worker` repeats the last report for as long as the server runs, so a
+  PC that is switched off looked busy. The server now notes in memory when each report arrives; after
+  `queue.worker_offline_after_s` (60; the worker reports every 10) it counts as off. After a server
+  restart it can't tell "off" from "not reported yet", and the screen says so.
+- `GET /api/v2/sources`: the configured sites, so the app doesn't keep its own list.
+- `GET /api/v2/queue` also gives `original_title` and `source_lang`, for the covers.
+
+**Limits:**
+- Adding a file isn't offered: the server can't take one yet. The prototype's File tab comes with it.
+- Changes to the queue still use the current API, which puts the books it is given first. Someone else's
+  private book in the queue isn't shown and can slip down when others are moved. Uploads would make
+  that matter; a v2 route that swaps two places would fix it.
+- Undo can't put back a book that had no chapters waiting to be translated; the server refuses it, and
+  the app shows its message.
+- The live server lacks the two new routes until it is updated. Until then the queue leaves out the
+  worker's line, and the add sheet leaves out the list of sites.
+- Checked in Chromium at 390 and 320 px, light and dark, not on a real phone.
+
+**Tests:** `tests/web/test_catalog.py` (8), `tests/web/test_queue.py` (13) and three in
+`tests/compat/test_api_v2.py`. No test fetches from a real site.

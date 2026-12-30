@@ -8,6 +8,8 @@ const STATES = {
 };
 
 const ready = (b) => b.status_counts.audio_ready ?? 0;
+/** What a book without any chapters yet says. */
+export const fetching = (b) => (b.acquire_state === "failed" ? "Couldn’t get the chapters" : "Getting chapters");
 const heard = (b) => b.progress?.updated_at ?? "";
 
 /** Most recently played first, then the newest additions. */
@@ -29,9 +31,12 @@ export function matches(book, words, filter) {
   return inFilter && text.includes(words.trim().toLowerCase());
 }
 
+/** The line in the catalog. */
+export const size = (b) => (b.sections ? `${count(b.sections)} ${b.sections === 1 ? "chapter" : "chapters"}` : fetching(b));
+
 /** The line under a small cover. */
 export function note(b) {
-  if (!b.sections) return "Getting chapters";
+  if (!b.sections) return fetching(b);
   if (b.progress?.number) return b.progress.number > b.sections ? `Chapter ${count(b.progress.number)}` : `${count(b.progress.number)} of ${count(b.sections)}`;
   if (ready(b) < b.sections) return `${count(ready(b))} of ${count(b.sections)} ready`;
   return `${count(b.sections)}, not started`;
@@ -45,7 +50,7 @@ function chapterOf(number, total) {
 
 /** The line under the title on the book page. */
 export function summary(b) {
-  if (!b.sections) return "Getting chapters";
+  if (!b.sections) return fetching(b);
   const lines = [chapterOf(b.progress?.number, b.sections)];
   if (ready(b) < b.sections) lines.push(`${count(ready(b))} ready to play`);
   if (b.visibility === "private") lines.push("Only you can see this");

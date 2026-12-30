@@ -171,4 +171,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
                       internal_token=settings.internal_api.token or None,
-                      site_aliases=settings.scraper.alias_map())
+                      worker_offline_after_s=settings.queue.worker_offline_after_s,
+                      site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites))
