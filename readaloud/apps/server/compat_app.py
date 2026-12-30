@@ -4,8 +4,9 @@
     build_deps(settings)   real dependencies from config
 
 Routes: /api/* and the old /internal/* reimplemented on the repository (routes/compat),
-plus /internal/v1 (step 8). Voice settings and the websocket touch no database, so the old
-routers are mounted unchanged until their own step (the voice-select bug 7 stays with them).
+plus /internal/v1 (step 8). The voice list, voice selection and the websocket touch no database, so
+the old routers are mounted unchanged until their own step (the voice-select bug 7 stays with them);
+voice previews are already new (routes/compat/voices.py).
 Not deployed yet: production still runs ``app/``. Background scraping arrives with the
 acquire pool (step 9); until then ``scrape_and_store`` is not wired.
 """
@@ -32,7 +33,7 @@ from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
 from .deps import ServerDeps
 from .routes import internal_v1, v2, worker_control
-from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements
+from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements, voices
 
 log = logging.getLogger(__name__)
 RESTART_STEP = "Server restarted — waiting for you to resume"
@@ -118,6 +119,8 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(chapters.router, prefix="/api/novels", tags=["chapters"])
     app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"])
     app.include_router(replacements.router, prefix="/api", tags=["replacements"])
+    # Before the old settings router, whose preview route needs Kokoro in this process (D20).
+    app.include_router(voices.router, prefix="/api/settings", tags=["settings"])
     app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
     app.include_router(queue.router, prefix="/api/queue", tags=["queue"])
     app.include_router(me.router, prefix="/api/me", tags=["me"])

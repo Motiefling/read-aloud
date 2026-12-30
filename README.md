@@ -119,6 +119,16 @@ On the server, the service can be run with `uvicorn app.main:app --host 0.0.0.0 
 
 If `data_dir` is a network mount and audio requests fail with permission errors, remount the share. A mount that went stale after the file server rebooted can look like this.
 
+### Voice previews
+
+The play buttons in Settings play clips made ahead of time, because the server has no TTS engine. Make them once on the worker's machine:
+
+```bash
+python -m readaloud.apps.cli.voice_previews --config config.worker.yaml
+```
+
+It writes one MP3 per voice to `previews/` in `server.data_dir`. It runs on the CPU, so the worker can keep running. Run it again after adding a voice; add `--force` after changing `tts.speed` or the preview text.
+
 ## Previewing frontend changes
 
 `dev_proxy.py` serves the `pwa/` folder from your checkout and forwards `/api` and `/ws` to a deployed server, so frontend changes show up in the browser on a refresh without deploying. It only needs a few packages, not the full `requirements.txt`:
@@ -178,7 +188,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   engine manager, control loop;
                            #   python -m readaloud.apps.worker
     cli/                   # migrate (--create), backfill_urls, migration_report, db_digest,
-                           #   verify_legacy_text, gaming
+                           #   verify_legacy_text, gaming, voice_previews
 scripts/                   # recover_orphan_chapters.py (current app), gaming.bat, older one-offs
 bench/                     # regress/ (regression runner), rehearsal/ (dress rehearsal, gaming test,
                            #   render loops, Kokoro threads, PWA reorder check), sources/ (fixture
@@ -194,7 +204,7 @@ app/                       # the current app (production)
     chapters.py        # Chapter listing, audio streaming, re-process-TTS
     jobs.py            # Job status and progress
     replacements.py    # User find/replace rules (pre + post translation)
-    settings.py        # Voice list, preview, and selection
+    settings.py        # Voice list and selection (its preview route is replaced in readaloud/)
     websocket.py       # Real-time job updates
   pipeline/
     scraper.py         # Multi-site web scraper

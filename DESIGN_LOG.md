@@ -56,6 +56,8 @@ renumbered.
   CUTOVER.md section 9; not part of the cutover.
 - **D19:** built ([entry](#d19-2026-12-30-starting-and-stopping-the-worker)). Open: a worker killed from
   Task Manager still leaves vLLM running until it is stopped by hand.
+- **D20:** built, not deployed ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
+  voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -730,3 +732,29 @@ could leave vLLM holding ~18 GB of VRAM.
 **Limits:** a chapter cut off by closing the window, by a second Ctrl+C or by a cancelled vLLM start
 uses one of its 3 attempts, so Ctrl+C is the gentler way to stop. The ffmpeg fix was tested on
 real encodes, not yet in a full worker run.
+
+### D20 (2026-12-30): voice previews are made ahead of time
+
+**Why:** the play buttons in Settings failed on the live site. The preview route ran Kokoro inside
+the server process, and the server has no audio packages (they belong to the worker). The cutover
+didn't cause it: the route came over from the old app unchanged.
+
+**What changed:**
+- `python -m readaloud.apps.cli.voice_previews`, run on the worker's machine, makes one MP3 per
+  voice at `previews/<engine>/<voice>.mp3` in the data dir. It uses the CPU, so it doesn't take
+  GPU memory from a running worker.
+- The server's preview route (`routes/compat/voices.py`) only sends that file. If it is missing,
+  the route answers 404 and names the command.
+- The clips use the same engine adapter, sentence-by-sentence rendering, speed and `lang_code` as
+  chapters, so a preview sounds like the narration. The old route gave British voices British
+  pronunciation, which chapters never had.
+
+**Alternatives:** installing Kokoro and PyTorch on the server (gigabytes on a small disk, for
+25 short clips); asking the worker for a preview on demand (a new message type, and no preview
+while the worker is off or paused).
+
+**Limits:** the clips don't follow a changed `tts.speed` by themselves; run the command with
+`--force`.
+
+**Tests:** `tests/compat/test_voice_previews.py`; the `test_voice_preview` compat snapshot changed
+on purpose (`tests/compat/README.md`).
