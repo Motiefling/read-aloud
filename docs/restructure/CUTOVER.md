@@ -220,17 +220,26 @@ PC. Times are rough estimates.
    Then: `systemctl daemon-reload` (don't start it yet).
    Check: `systemctl cat read-aloud` shows the new `ExecStart`; `systemctl is-active read-aloud`
    still prints `inactive`.
-5. **Worker config on the PC** (`config.worker.yaml`, gitignored). Port:
+5. **Code and worker config on the PC.** Port, with the old worker stopped (step 2.1): check out
+   `<new-tag>` in the PC's clone and run `pip install -r requirements.txt` in its venv. Then edit
+   `config.worker.yaml` (gitignored):
+   - `translation_models` and `translate_stage`: copy both sections from `config.yaml.example`. The
+     worker builds its vLLM command from the active profile and exits at startup without one.
+   - `worker.vllm.hf_cache` and `worker.vllm.token_block_file`: the values the dress rehearsal's
+     config used (`dev-data/work/<rehearsal>/config.yaml`). vLLM starts offline, so the model must
+     already be in that cache. Without the token block file the worker still runs, but Chinese
+     leaks are only caught by validation.
+   - `server.data_dir`: the shared drive as the PC sees it, unchanged from today.
    - `internal_api.base_url`: **the serve URL `<site>`**. Serve forwards every path, `/internal`
      included (Alan, answer 2). Direct access to `http://<server>:8800` over the server's
      Tailscale IP **stops working after the cutover, by design**: only localhost reaches port 8800.
-   - `internal_api.token`: the same token as the server's (step 3.2). `scripts\gaming.bat` reads
-     it from this file too.
+   - `internal_api.token`: the same token as the server's (step 3.2). `scripts\gaming.bat`
+     needs it too, and reads `config.yaml` unless it gets `--config config.worker.yaml`.
    - `worker.vllm`: vLLM listens on `127.0.0.1` only. This is fixed in the adapter, not a setting.
    - `worker.render_loops: 2` (PERF_LOG, phase 2b).
 
-   Check: `python -c "from readaloud.base.config import load_settings as L; s = L('config.worker.yaml'); print(s.internal_api.base_url, s.worker.render_loops, len(s.internal_api.token or ''))"` (token length 43), and the
-   token matches the server's: `scripts\gaming.bat status` answers instead of 401 once the server runs (step 6).
+   Check: `python -c "from readaloud.base.config import load_settings as L; s = L('config.worker.yaml'); print(s.internal_api.base_url, s.worker.render_loops, len(s.internal_api.token or ''), s.data_dir(), s.active_model().model_id, s.worker.vllm.hf_cache, s.worker.vllm.token_block_file)"` (token length 43, nothing empty), and the
+   token matches the server's: `scripts\gaming.bat status --config config.worker.yaml` answers instead of 401 once the server runs (step 6).
 
 ## 4. Migrate (about 5 min)
 
@@ -340,8 +349,9 @@ the `--toc-cache` the dry run filled. Allow 5 minutes for both runs plus reading
    `audio_ready` in the PWA; vLLM starts (about 1-2 minutes the first time) and narration follows.
    Play the new chapter.
    Check: it plays, and its `.align.json` exists next to the MP3 under `/data/audio/`.
-3. **Gaming mode:** `scripts\gaming.bat on`. Then `scripts\gaming.bat status` shows paused,
-   vLLM sleeps and VRAM drops by about 17 GB. Then `scripts\gaming.bat auto`, and work resumes.
+3. **Gaming mode:** `scripts\gaming.bat on --config config.worker.yaml`. Then the same command
+   with `status` shows paused, vLLM sleeps and VRAM drops by about 17 GB. Then the same with
+   `auto`, and work resumes.
 
 ## 7. Alan checks his library on his phone
 
