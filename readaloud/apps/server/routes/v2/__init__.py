@@ -19,7 +19,7 @@ UNFINISHED = [
     "adding new works (by URL or file upload) and fetching more chapters; a URL already in the catalog works",
     "queue changes: add, remove, reorder, pause",
     "retry, re-translate and re-narrate a section",
-    "listened marks, tags, notes, replacement rules, user settings",
+    "reading listened marks and marking single sections; notes, replacement rules, user settings",
     "voice presets: list them, pick one per library entry; renders for more than the latest preset",
     "section text (source and translation) for read-along",
     "events (a websocket or server-sent events) instead of polling",

@@ -1,0 +1,148 @@
+"""The book page: the long chapter list (requirements: one continuous scroll, Jump to, number box),
+its menus, and the same page against the real API."""
+
+import re
+
+import pytest
+
+from .made_up import TOTAL, Server, number
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+ON_SCREEN = """() => { const box = document.querySelector('.chapters').getBoundingClientRect();
+  return [...document.querySelectorAll('.chapter')].filter((r) => { const b = r.getBoundingClientRect();
+    return b.bottom > box.top + 1 && b.top < box.bottom - 1; })
+    .sort((a, b) => a.offsetTop - b.offsetTop).map((r) => ({ at: +r.getAttribute('aria-posinset'), number: r.querySelector('.number')?.textContent.replace(',', '') })); }"""
+
+
+def _open(page, site, **kw):
+    server = Server(page, **kw)
+    page.goto(f"{site}/#/book/say")
+    page.wait_for_function("document.querySelectorAll('.chapter .number').length > 5")
+    return server
+
+
+def _top(page):
+    page.wait_for_function(f"({ON_SCREEN})().every((r) => r.number)")
+    return page.evaluate(ON_SCREEN)[0]["at"]
+
+
+def test_opens_at_the_current_chapter_with_the_one_before_above_it(page, site):
+    _open(page, site)
+    assert _top(page) == 1125
+    now = page.locator(".chapter.now")
+    expect(now).to_contain_text("1,127")            # its number: the site skipped one before it
+    expect(now).to_contain_text("Lantern 1126")
+    expect(now).to_contain_text("Now")
+    expect(page.locator(".head")).to_contain_text("Chapter 1,127 of 2,384. 1,308 ready to play.")
+
+
+def test_jumps_land_on_the_first_chapter_of_a_range_and_can_repeat(page, site):
+    _open(page, site)
+    jump = page.get_by_role("combobox", name="Jump to chapters")
+    for start in (1101, 1, 2301, 1101, 1101):
+        jump.select_option(str(start))
+        page.wait_for_function(f"({ON_SCREEN})()[0].number === '{start}'")
+        assert jump.input_value() == ""
+        page.locator(".chapters").evaluate("(el) => { el.scrollTop += 700; }")
+
+
+def test_typing_a_number_goes_to_that_chapter_or_the_next_that_exists(page, site):
+    _open(page, site)
+    box = page.get_by_role("textbox", name="Jump to chapter number")
+    for typed, lands in (("1305", 1305), ("500", 501), ("2", 2), ("2001", 2001)):
+        box.fill(typed)
+        page.wait_for_function(f"({ON_SCREEN})()[0].number === '{lands}'")
+    box.fill("99999")
+    page.wait_for_function(f"({ON_SCREEN})().at(-1).at === {TOTAL}")
+
+
+def test_long_scrolls_never_show_a_hole_and_draw_few_rows(page, site):
+    server = _open(page, site)
+    server.sent.clear()
+    worst = page.evaluate("""async () => { const el = document.querySelector('.chapters'); let holes = 0, most = 0;
+      for (const by of [900, -1500]) for (let i = 0; i < 60; i++) { el.scrollTop += by; await new Promise(requestAnimationFrame);
+        const rows = [...document.querySelectorAll('.chapter')].map((r) => r.offsetTop).sort((a, b) => a - b); most = Math.max(most, rows.length);
+        if (rows[0] > el.scrollTop || rows.at(-1) + 58 < Math.min(el.scrollTop + el.clientHeight, el.scrollHeight - 20)) holes++;
+        if (rows.some((y, j) => j && y - rows[j - 1] !== 58)) holes++; }
+      return { holes, most }; }""")
+    assert worst["holes"] == 0 and worst["most"] < 60
+    _top(page)
+    assert len(server.sent) < 12                    # not one request per page flown past
+
+
+def test_a_failed_chapter_offers_another_try_and_a_waiting_one_cannot_play(page, site):
+    server = _open(page, site)
+    row = page.locator(".chapter", has_text="Lantern 1130")
+    expect(row).to_contain_text("Failed")
+    row.locator(".open").click()
+    page.get_by_role("button", name="Try this chapter again").click()
+    expect(page.locator(".toast")).to_contain_text("will be translated and narrated again")
+    assert ("POST", f"/api/novels/say/chapters/{number(1130)}/retry", None) in server.sent
+    waiting = page.locator(".chapter", has_text="Lantern 1131")
+    expect(waiting).to_contain_text("Not ready")
+    expect(waiting.locator(".open")).to_be_disabled()
+
+
+def test_marking_read_and_everything_before(page, site):
+    server = _open(page, site)
+    row = page.locator(".chapter", has_text="Lantern 1128")
+    row.get_by_role("button", name="More for chapter").click()
+    page.get_by_role("button", name="Mark as read").click()
+    expect(row).to_contain_text("Read")
+    server.read = [number(o) for o in range(1, 1128)]
+    row.get_by_role("button", name="More for chapter").click()
+    page.get_by_role("button", name="Mark everything before this as read").click()
+    expect(page.locator(".chapter", has_text="Lantern 1127")).to_contain_text("Read")
+    assert server.writes("listened-through") == [{"ordinal": 1127}]
+
+
+def test_a_server_error_offers_another_try(page, site):
+    page.route("**/api/**", lambda r: r.abort())
+    page.goto(f"{site}/#/book/say")
+    expect(page.get_by_role("alert")).to_contain_text("Can’t reach the server")
+    page.unroute("**/api/**")
+    Server(page)
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(".chapter.now")).to_be_visible()
+
+
+def test_the_book_page_and_its_menus_work_on_the_real_api(page, site):
+    api = page.request
+    page.goto(site)
+    works = api.get(f"{site}/api/v2/library").json()
+    work = max(works, key=lambda w: w["sections"])["work_id"]
+    page.goto(f"{site}/#/book/{work}")
+    rows = page.locator(".chapter .number")
+    expect(rows.first).to_be_visible()
+
+    def choose(name):
+        page.get_by_role("button", name="More for this book").click()
+        page.get_by_role("button", name=name, exact=True).click()
+
+    choose("Tags")
+    page.get_by_role("textbox", name="New tag").fill("Slow  Burn")
+    page.get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_role("button", name="slow burn", pressed=True)).to_be_visible()
+    page.keyboard.press("Escape")
+
+    choose("Rename book")
+    page.get_by_role("textbox", name="Title").fill("A New Name")
+    page.get_by_role("button", name="Rename", exact=True).click()
+    expect(page.get_by_role("heading", name="A New Name")).to_be_visible()
+
+    page.get_by_role("combobox", name="Jump to chapters").select_option("21")
+    menu = page.get_by_role("button", name=re.compile("More for chapter 21$"))
+    menu.click()
+    page.get_by_role("button", name="Mark everything before this as read").click()
+    expect(page.locator(".toast")).to_contain_text("Everything before chapter 21")
+    assert set(range(1, 21)) & set(api.get(f"{site}/api/me").json()["listened"][work])
+
+    choose("Remove from shelf")
+    expect(page.locator(".toast")).to_contain_text("Removed. Your place is saved.")
+    assert work not in [w["work_id"] for w in api.get(f"{site}/api/v2/library").json()]
+    page.get_by_role("button", name="Undo").click()
+    expect(page.get_by_role("heading", name="A New Name")).to_be_visible()
+    entry = next(w for w in api.get(f"{site}/api/v2/library").json() if w["work_id"] == work)
+    assert "slow burn" in entry["tags"]

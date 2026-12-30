@@ -14,14 +14,12 @@ from .....base.models import Work, WorkSource
 from .....base.vocab import AcquireState, WorkKind
 from .....core.catalog import default_visibility
 from .....core.sources.identity import canonical_url, source_of
+from .....core.tags import clean_tags
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
 from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
 
 log = logging.getLogger(__name__)
 router = APIRouter()
-
-MAX_TAGS = 20
-MAX_TAG_LENGTH = 40
 
 
 def _job(job_id: str, novel_id: str, job_type: str, status: str, step: str, now: str) -> dict:
@@ -94,16 +92,10 @@ def get_novel(novel_id: str, http: Request):
 def set_novel_tags(novel_id: str, update: TagsUpdate, http: Request):
     """Replace a novel's tags (trimmed, lowercased, de-duplicated). Tags are still shared by
     everyone through the old API: they live on one user's library entry (bug 13, kept)."""
-    tags: list[str] = []
-    for raw in update.tags:
-        tag = " ".join(raw.split()).lower()
-        if not tag or tag in tags:
-            continue
-        if len(tag) > MAX_TAG_LENGTH:
-            raise HTTPException(400, f"Tags can be at most {MAX_TAG_LENGTH} characters")
-        tags.append(tag)
-    if len(tags) > MAX_TAGS:
-        raise HTTPException(400, f"A novel can have at most {MAX_TAGS} tags")
+    try:
+        tags = clean_tags(update.tags)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
     d = deps(http)
     with d.store.session() as s:
         if s.works.get_work(novel_id) is None:

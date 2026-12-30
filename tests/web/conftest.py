@@ -8,10 +8,14 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+from fastapi.responses import FileResponse
+from fastapi.routing import APIRoute
 
 from readaloud.apps.server.compat_app import create_app
 from tests.characterization.fixture_data import USER_A
 from tests.compat.test_worker_end_to_end import _server
+
+from .made_up import silence
 
 sync_api = pytest.importorskip("playwright.sync_api")
 WEB = Path(__file__).resolve().parents[2] / "web"
@@ -25,8 +29,17 @@ def site(tmp_path_factory):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
+    app = create_app(deps, run_startup_hook=False, pwa_dir=WEB, run_acquire_pool=False)
+
+    def silent(seconds: int):
+        path = tmp / f"{seconds}.wav"
+        if not path.exists():
+            path.write_bytes(silence(seconds))
+        return FileResponse(path, media_type="audio/wav")
+
+    app.router.routes.insert(0, APIRoute("/silence/{seconds}.wav", silent))
     server = uvicorn.Server(uvicorn.Config(
-        create_app(deps, run_startup_hook=False, pwa_dir=WEB, run_acquire_pool=False),
+        app,
         host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

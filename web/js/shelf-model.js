@@ -32,9 +32,24 @@ export function matches(book, words, filter) {
 /** The line under a small cover. */
 export function note(b) {
   if (!b.sections) return "Getting chapters";
-  if (b.progress?.number) return `${count(b.progress.number)} of ${count(b.sections)}`;
+  if (b.progress?.number) return b.progress.number > b.sections ? `Chapter ${count(b.progress.number)}` : `${count(b.progress.number)} of ${count(b.sections)}`;
   if (ready(b) < b.sections) return `${count(ready(b))} of ${count(b.sections)} ready`;
   return `${count(b.sections)}, not started`;
+}
+
+/** "Chapter 12 of 100". Sites skip numbers, so the last chapters can be numbered past the total. */
+function chapterOf(number, total) {
+  if (!number) return `${count(total)} chapters`;
+  return `Chapter ${count(number)}${number <= total ? ` of ${count(total)}` : ""}`;
+}
+
+/** The line under the title on the book page. */
+export function summary(b) {
+  if (!b.sections) return "Getting chapters";
+  const lines = [chapterOf(b.progress?.number, b.sections)];
+  if (ready(b) < b.sections) lines.push(`${count(ready(b))} ready to play`);
+  if (b.visibility === "private") lines.push("Only you can see this");
+  return `${lines.join(". ")}.`;
 }
 
 /** The lines beside the big cover. `section` arrives later, or never: the book still shows. */
@@ -42,7 +57,7 @@ export function place(b, section) {
   const { number, position_s: at, speed: rate } = b.progress;
   const duration = section?.render?.duration_s;
   return [
-    number ? `Chapter ${count(number)} of ${count(b.sections)}` : `${count(b.sections)} chapters`,
+    chapterOf(number, b.sections),
     duration ? `${timeLeft(duration, at, rate)} at ${speed(rate)}` : "",
   ];
 }

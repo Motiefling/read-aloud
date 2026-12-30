@@ -128,6 +128,18 @@ class ProgressIn(BaseModel):
     block_id: str | None = Field(None, description="the paragraph being heard (read-along)")
 
 
+class TagsIn(BaseModel):
+    tags: list[str] = Field(description="replaces the entry's tags; trimmed, lowercased, without repeats")
+
+
+class ListenedThroughIn(BaseModel):
+    ordinal: int = Field(ge=1, description="mark every section up to and including this one (reading order)")
+
+
+class ListenedThroughOut(BaseModel):
+    marked: int = Field(description="how many sections weren't marked before")
+
+
 class LibraryEntryOut(BaseModel):
     work_id: str
     title: str

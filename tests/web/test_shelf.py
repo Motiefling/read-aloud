@@ -67,7 +67,7 @@ def test_resume_is_for_the_last_book_played(page, site):
     expect(now).to_contain_text("Strongest Abandoned Young Master")
     expect(now).to_contain_text("Chapter 1,126 of 2,384")
     expect(now).to_contain_text("7 min left at 2x")
-    expect(now.get_by_role("link", name="Resume")).to_have_attribute("href", "#/player/say")
+    expect(now.get_by_role("button", name="Resume")).to_be_visible()
     assert _titles(page) == ["Journey to the West", "Investiture of the Gods", "On Liberty"]
     assert page.locator(".books .muted").all_text_contents() == ["40 of 100", "38 of 100 ready", "5, not started"]
 
@@ -79,7 +79,7 @@ def test_resume_still_works_without_the_time_left(page, site):
     _answer(page, "/library", [BOOKS[1][1]])
     page.goto(site)
     expect(page.locator(".current")).to_contain_text("Chapter 1,126 of 2,384")
-    expect(page.get_by_role("link", name="Resume")).to_be_visible()
+    expect(page.get_by_role("button", name="Resume")).to_be_visible()
 
 
 def test_search_and_filters(page, site):

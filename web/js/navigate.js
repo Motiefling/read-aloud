@@ -1,0 +1,9 @@
+/** Back goes to the screen before, or to the shelf when the app was opened right here. */
+let steps = 0;
+
+export const wentTo = () => { steps += 1; };
+
+export function back() {
+  if (steps > 0) { steps -= 2; history.back(); } // going back is a change of screen too, which adds one again
+  else location.replace("#/shelf");
+}

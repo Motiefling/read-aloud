@@ -31,6 +31,7 @@
   --hero: #22406b;
   --on-hero: #f6f5ef;
   --toast: #17243a;
+  --locked: #0c1524;    /* the water lock: dark, to spare the battery */
 
   /* Book covers. Cloth and stitching don't change with the theme; the title slip dims. */
   --cloth-1: #22406b;

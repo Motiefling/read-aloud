@@ -1,0 +1,86 @@
+/** What the three dots offer, for a book and for a chapter. */
+import { act } from "../actions.js";
+import * as api from "../api.js";
+import { isReady, numberOf, titleOf } from "../chapters.js";
+import { h } from "../dom.js";
+import { count } from "../format.js";
+import { pill } from "../parts/buttons.js";
+import { ask, menu, sheet } from "../parts/sheet.js";
+import { toast } from "../parts/toast.js";
+import { player } from "../player/player.js";
+
+const goTo = (hash) => () => { location.hash = hash; };
+
+export function bookMenu(b, reload) {
+  const id = b.work_id;
+  const more = () => ask("Get more chapters", { label: "How many more", placeholder: "All of them", button: "Get chapters", numeric: true, optional: true },
+    (text) => act(api.getMoreChapters(id, parseInt(text, 10) || null), "Getting more chapters. New ones show up here as they arrive."));
+  menu(b.title, [
+    { name: "Notes", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
+    b.on_shelf && { name: "Tags", go: () => tagSheet(b) },
+    { name: "Word fixes", go: goTo("#/words") },
+    { name: "Get more chapters", go: more },
+    { name: "Check for new chapters", go: () => {
+      toast("Checking for new chapters");
+      act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more }) : toast("No new chapters yet")));
+    } },
+    { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
+      async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
+    b.on_shelf
+      ? { name: "Remove from shelf", danger: true, go: async () => {
+        if (player.book?.work_id === id) player.close(); // or its next save would put the book back
+        if (await act(api.removeFromShelf(id))) {
+          location.hash = "#/shelf";
+          const undo = async () => { if (await act(api.addToShelf(id), "Back on your shelf")) location.hash = `#/book/${encodeURIComponent(id)}`; };
+          setTimeout(() => toast("Removed. Your place is saved.", { name: "Undo", go: undo }));
+        }
+      } }
+      : { name: "Add to shelf", go: async () => { if (await act(api.addToShelf(id), "Added to your shelf")) reload(); } },
+  ].filter(Boolean));
+}
+
+/** Tags are the person's own. Tapping one takes effect at once. */
+async function tagSheet(b) {
+  const known = new Set(b.tags);
+  api.shelf().then((books) => { books.flatMap((x) => x.tags).forEach((t) => known.add(t)); show(); }, () => {});
+  const pills = h("div", { class: "choices start" });
+  const input = h("input", { "aria-label": "New tag", placeholder: "New tag", maxlength: 40 });
+  const set = async (tags) => { await act(api.setTags(b.work_id, tags), (entry) => { b.tags = entry.tags; b.tags.forEach((t) => known.add(t)); }); show(); };
+  const show = () => pills.replaceChildren(...[...known].sort((x, y) => x.localeCompare(y)).map((t) =>
+    pill(t, b.tags.includes(t), () => set(b.tags.includes(t) ? b.tags.filter((x) => x !== t) : [...b.tags, t]))));
+  show();
+  sheet("Tags", pills, h("form", {
+    class: "add-tag",
+    onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) set([...b.tags, input.value]); input.value = ""; },
+  }, input, h("button", { class: "btn" }, "Add")));
+}
+
+/** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list. */
+export function chapterMenu({ book: b, section, index, chapters, read, changed, play }) {
+  const n = section.number;
+  const id = b.work_id;
+  const name = `Chapter ${count(numberOf(section))}`;
+  const ready = isReady(section);
+  const done = read.has(n);
+  const setRead = async (on) => {
+    if (await act(api.setRead(id, n, on))) { if (on) read.add(n); else read.delete(n); changed(); }
+  };
+  const readBefore = async () => {
+    const before = chapters.at(index - 1) ?? await chapters.load(index - 1);
+    if (await act(api.markReadThrough(id, before.ordinal), `Everything before chapter ${count(numberOf(section))} is marked as read`)) {
+      (await api.me()).listened[id]?.forEach((x) => read.add(x));
+      changed();
+    }
+  };
+  menu(name, [
+    ready && { name: "Play", go: play },
+    n !== null && { name: done ? "Mark as unread" : "Mark as read", go: () => setRead(!done) },
+    index > 0 && { name: "Mark everything before this as read", go: readBefore },
+    { name: "Add a note", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
+    n !== null && { name: "Rename chapter", go: () => ask("Rename chapter", { label: "Title", value: titleOf(section), button: "Rename" },
+      async (title) => { if (await act(api.renameChapter(id, n, title), "Renamed")) changed(index); }) },
+    n !== null && ready && { name: "Narrate again", go: async () => { if (await act(api.narrateAgain(id, n), `${name} will be narrated again`)) changed(index); } },
+    n !== null && (ready || section.status === "error") && { name: ready ? "Translate and narrate again" : "Try this chapter again",
+      go: async () => { if (await act(api.redo(id, n), `${name} will be translated and narrated again`)) changed(index); } },
+  ].filter(Boolean));
+}

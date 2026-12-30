@@ -225,7 +225,7 @@ app/                       # the current app (production)
     replacements.py    # Apply pre/post rules + stable rule-set hash
 web/                   # The redesigned frontend, in progress (plain ES modules, no build step)
   css/                 # tokens.css (all colors and type), base, parts, screens
-  js/                  # api.js (the only file that calls the server), parts/, screens/
+  js/                  # api.js (the only file that calls the server), player/, parts/, screens/
 pwa/                   # Vanilla PWA frontend (HTML/CSS/JS, Service Worker)
 data/                  # Runtime data (novels, SQLite DB)
 config.yaml

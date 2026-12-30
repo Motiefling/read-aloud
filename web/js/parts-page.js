@@ -26,7 +26,7 @@ document.getElementById("app").append(
       cover(book("c", "Long title", "二十年目睹之怪現狀"), 102), cover(book("d", "Journey to the West", "西遊記"), 52)),
     row("Sheet and message",
       button("Open a menu", { onclick: () => menu("Chapter 12", [{ name: "Play", go: nothing }, { name: "Add a note", go: nothing }, { name: "Remove", go: nothing, danger: true }]) }),
-      button("Show a message", { onclick: () => toast("Removed. Your place is saved.", nothing) })),
+      button("Show a message", { onclick: () => toast("Removed. Your place is saved.", { name: "Undo", go: nothing }) })),
     row("Nothing to show", notice("Nothing here yet", "Pick something from the catalog.")),
     ...["unreachable", "login", "server"].map((kind) => row(`Problem: ${kind}`, problem(new ApiError(kind), nothing)))),
   tabs("shelf"));

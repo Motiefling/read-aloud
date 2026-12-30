@@ -1,9 +1,12 @@
+import { explain } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
 import { button, iconButton, pill } from "../parts/buttons.js";
 import { cover } from "../parts/cover.js";
 import { icon } from "../parts/icons.js";
 import { loading, notice, problem } from "../parts/notice.js";
+import { toast } from "../parts/toast.js";
+import { player } from "../player/player.js";
 import { current, filters, inOrder, matches, note, place } from "../shelf-model.js";
 
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
@@ -66,16 +69,25 @@ function full(books) {
 }
 
 function currentBook(b) {
+  let known;
+  const resume = async () => {
+    try {
+      const same = player.book?.work_id === b.work_id;
+      if (same) player.play();
+      else if (!await player.resume(b, { section: known })) { toast("That chapter isn’t ready to play"); return; }
+      location.hash = "#/player";
+    } catch (error) { toast(explain(error)); }
+  };
   const [chapter, left] = place(b).map((text) => h("span", { class: "muted" }, text));
   api.section(b.progress.section_id).then(
-    (section) => { left.textContent = place(b, section)[1]; },
+    (section) => { known = section; left.textContent = place(b, section)[1]; },
     () => {}, // only the time left is missing; the book still resumes
   );
   return h("section", { class: "current", "aria-label": "Listening now" },
     h("a", { href: bookUrl(b), tabindex: "-1", "aria-hidden": "true" }, cover(b, 140)),
     h("div", { class: "about" },
       h("a", { class: "words", href: bookUrl(b) }, h("h2", {}, b.title), chapter, left),
-      button("Resume", { main: true, icon: "play", href: `#/player/${encodeURIComponent(b.work_id)}` })));
+      button("Resume", { main: true, icon: "play", onclick: resume })));
 }
 
 const smallBook = (b) => h("li", {}, h("a", { class: "book", href: bookUrl(b) },

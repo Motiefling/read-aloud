@@ -8,7 +8,9 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from .....base.models import Progress
 from .....core.catalog import can_see
 from .....core.sources.identity import canonical_url, source_of
-from .schemas import AddToLibraryIn, LibraryEntryOut, ProgressIn, ProgressOut
+from .....core.tags import clean_tags
+from .schemas import (AddToLibraryIn, LibraryEntryOut, ListenedThroughIn, ListenedThroughOut, ProgressIn, ProgressOut,
+                      TagsIn)
 from .works import deps, user
 
 router = APIRouter()
@@ -89,6 +91,41 @@ def remove_from_library(work_id: str, http: Request):
         if not s.library.remove_entry(uid, work_id, d.now()):
             raise HTTPException(404, "this work is not in your library")
     return Response(status_code=204)
+
+
+@router.put("/library/{work_id}/tags", response_model=LibraryEntryOut, summary="Replace the user's tags on a work",
+            description="Each user has their own tags. (The old API keeps one shared set, on one user's entry.)")
+def set_tags(work_id: str, body: TagsIn, http: Request):
+    d, uid = deps(http), user(http)
+    try:
+        tags = clean_tags(body.tags)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    with d.store.session() as s:
+        entry = _live_entry(s, uid, work_id)
+        work = s.works.get_work(work_id)
+        if not can_see(work, uid):
+            raise HTTPException(404, "work not found")
+        s.library.set_tags(entry.id, tags)
+        return entry_out(s.library.entry(uid, work_id), work, s.library.progress(uid, work_id),
+                         s.works.status_counts([work_id]).get(work_id, {}))
+
+
+@router.post("/library/{work_id}/listened-through", response_model=ListenedThroughOut,
+             summary="Mark every section up to one as listened",
+             description="For someone who read the start elsewhere. Sections already marked keep their date.")
+def mark_listened_through(work_id: str, body: ListenedThroughIn, http: Request):
+    d, uid = deps(http), user(http)
+    now = d.now()
+    with d.store.session() as s:
+        work = s.works.get_work(work_id)
+        if work is None or not can_see(work, uid):
+            raise HTTPException(404, "work not found")
+        already = {m.section_id for m in s.library.listened(uid) if m.work_id == work_id}
+        new = [x.id for x in s.works.sections(work_id) if x.ordinal <= body.ordinal and x.id not in already]
+        for section_id in new:
+            s.library.mark_listened(uid, work_id, section_id, now)
+        return {"marked": len(new)}
 
 
 @router.get("/library/{work_id}/progress", response_model=ProgressOut | None, summary="Where the user is in a work")
