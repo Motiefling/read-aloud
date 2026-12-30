@@ -1,0 +1,100 @@
+"""A made-up long novel for the browser tests: 2,384 chapters whose numbers skip a few, as real
+sites do, answered page by page. Its audio is silence of a real length, so playback really runs.
+The audio comes from the test server (conftest) as a file, in parts, like
+the real one, so seeking behaves as it does there."""
+
+import io
+import json
+import re
+import wave
+from urllib.parse import parse_qs, urlparse
+
+WORK, TOTAL, READY = "say", 2384, 1310
+GAPS = (500, 1200, 2000)      # numbers the site skipped
+STATUS = {1130: "error", 1131: "scraped"}
+CHAPTER_S = 1696
+
+
+def number(ordinal):
+    n = ordinal
+    for gap in GAPS:
+        n += n >= gap
+    return n
+
+
+def section(ordinal, audio_s=CHAPTER_S):
+    status = STATUS.get(ordinal, "audio_ready" if ordinal <= READY else "pending")
+    render = {"duration_s": CHAPTER_S, "audio_url": f"/silence/{audio_s}.wav?{ordinal}", "alignment": "none"}
+    return {"id": f"s{ordinal}", "work_id": WORK, "ordinal": ordinal, "number": number(ordinal), "title": "第一章",
+            "title_translated": f"Chapter {number(ordinal)}: Lantern {ordinal}", "status": status,
+            "render": render if status == "audio_ready" else None, "stages": {}}
+
+
+def silence(seconds):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(1), w.setframerate(8000)
+        w.writeframes(b"\x80" * int(8000 * seconds))
+    return out.getvalue()
+
+
+class Server:
+    """Answers /api for one book and remembers what was sent."""
+
+    def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
+        self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
+        self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
+        self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
+                                "block_id": None, "updated_at": "2026-12-30"}
+        page.route(re.compile(r"/api/"), self.answer)
+
+    def writes(self, part):
+        return [body for method, path, body in self.sent if part in path and method != "GET"]
+
+    def answer(self, route):
+        req = route.request
+        self.sent.append((req.method, urlparse(req.url).path, json.loads(req.post_data) if req.post_data else None))
+        if self.hold and re.search(self.hold, req.url):
+            self.held.append(route)
+            return None
+        return self.reply(route)
+
+    def release(self):
+        """Answer what was held back, in order."""
+        self.hold = None
+        while self.held:
+            self.reply(self.held.pop(0))
+
+    def section(self, ordinal):
+        s = section(ordinal, self.audio_s)
+        return s if ordinal not in self.ready else {**section(1, self.audio_s), **{
+            k: s[k] for k in ("id", "ordinal", "number", "title_translated")}, "status": "audio_ready"}
+
+    def reply(self, route):
+        req, url = route.request, urlparse(route.request.url)
+        path = url.path
+        body = json.loads(req.post_data) if req.post_data else None
+        counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "pending": TOTAL - READY + len(STATUS) - len(self.ready)}
+        work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
+                "sections": TOTAL, "status_counts": counts, "visibility": "catalog"}
+        entry = {"work_id": WORK, "title": work["title"], "added_at": "2026-11-01", "tags": self.tags, "preset_hash": None,
+                 "progress": self.progress, "sections": TOTAL, "status_counts": counts}
+        if path.endswith("/sections"):
+            q = parse_qs(url.query)
+            offset, limit = int(q["offset"][0]), int(q["limit"][0])
+            found = [self.section(o) for o in range(offset + 1, min(TOTAL, offset + limit) + 1)]
+            return route.fulfill(json={"work_id": WORK, "total": TOTAL, "offset": offset, "limit": limit, "sections": found})
+        if m := re.search(r"/sections/s(\d+)$", path):
+            return route.fulfill(json=self.section(int(m[1])))
+        if path.endswith("/tags"):
+            self.tags = body["tags"]
+            return route.fulfill(json={**entry, "tags": self.tags})
+        if path == "/api/v2/library":
+            return route.fulfill(json=[entry])
+        if path == "/api/v2/catalog":
+            return route.fulfill(json={"total": 1, "offset": 0, "limit": 500, "works": [work]})
+        if path == f"/api/v2/works/{WORK}":
+            return route.fulfill(json=work)
+        if path == "/api/me":
+            return route.fulfill(json={"settings": {"playback_speed": 2.0}, "listened": {WORK: self.read}})
+        return route.fulfill(json={})

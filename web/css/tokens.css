@@ -1,0 +1,72 @@
+/* Every color, typeface and shared size. Nothing else in web/ names a raw color. */
+
+@font-face {
+  font-family: Literata;
+  src: url("../fonts/literata.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("../fonts/hanken-grotesk.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #dfe7e6;        /* the shelf behind the books */
+  --panel: #f6f5ef;     /* paper: lists, sheets, the tab bar */
+  --ink: #17243a;
+  --muted: #445366;
+  --accent: #22406b;    /* the one main action on a screen */
+  --on-accent: #fff;
+  --line: #b9c5ca;      /* dividers */
+  --control: #66768a;   /* outlines of things you can press */
+  --highlight: #bfd6f2; /* the current chapter or sentence */
+  --danger: #8c2f1c;
+  --scrim: rgb(10 18 32 / .55);
+
+  /* The player, the mini player and messages: always light text on blue. */
+  --hero: #22406b;
+  --on-hero: #f6f5ef;
+  --toast: #17243a;
+  --locked: #0c1524;    /* the water lock: dark, to spare the battery */
+
+  /* Book covers. Cloth and stitching don't change with the theme; the title slip dims. */
+  --cloth-1: #22406b;
+  --cloth-2: #5b3350;
+  --cloth-3: #3f5a45;
+  --cloth-4: #7a4a1e;
+  --cloth-5: #4a545e;
+  --cloth-6: #7a2f35;
+  --cloth-7: #2d5560;
+  --stitch: rgb(244 243 236 / .75);
+  --slip: #f6f5ef;
+  --on-slip: #17243a;
+
+  --serif: Literata, Georgia, serif;
+  --sans: "Hanken Grotesk", system-ui, sans-serif;
+  /* The phone's own Chinese serif: a bundled one would be several megabytes. */
+  --cjk: "Noto Serif TC", "Noto Serif CJK TC", "Noto Serif SC", "Noto Serif CJK SC", "Songti TC", "Songti SC", serif;
+
+  --radius: 4px;
+  --gutter: 20px;
+  --touch: 48px;        /* smallest thing a finger should have to hit */
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1826;
+  --panel: #19263a;
+  --ink: #e6e8e3;
+  --muted: #a5b2c2;
+  --accent: #a9c6ee;
+  --on-accent: #12203a;
+  --line: #33435a;
+  --control: #7d8da3;
+  --highlight: #2c5183;
+  --danger: #f0a08c;
+  --hero: #152741;
+  --slip: #d6d5cc;
+}

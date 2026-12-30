@@ -146,6 +146,14 @@ Then open `http://localhost:8801` (change the port with `--port`). The upstream 
 - The proxy listens on `127.0.0.1` only. Backend (Python) changes still need a deploy.
 - `localhost` registers its own service worker and cache, separate from the deployed site's.
 
+The redesigned frontend is being built in `web/` (DESIGN_LOG D21). Preview it the same way, on another port, because the current app's service worker keeps answering on 8801:
+
+```bash
+python dev_proxy.py --upstream https://your-server.example.ts.net --dir web --port 8802
+```
+
+`http://localhost:8802/parts.html` shows every shared part on one page. Its browser tests are `python -m pytest tests/web` (skipped when Playwright or its Chromium is missing).
+
 ## Project Structure
 
 The code is being restructured into ports and adapters
@@ -215,6 +223,9 @@ app/                       # the current app (production)
   utils/
     chinese_detect.py
     replacements.py    # Apply pre/post rules + stable rule-set hash
+web/                   # The redesigned frontend, in progress (plain ES modules, no build step)
+  css/                 # tokens.css (all colors and type), base, parts, screens
+  js/                  # api.js (the only file that calls the server), player/, parts/, screens/
 pwa/                   # Vanilla PWA frontend (HTML/CSS/JS, Service Worker)
 data/                  # Runtime data (novels, SQLite DB)
 config.yaml

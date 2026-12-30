@@ -56,7 +56,9 @@ renumbered.
   CUTOVER.md section 9; not part of the cutover.
 - **D19:** built ([entry](#d19-2026-12-30-starting-and-stopping-the-worker)). Open: a worker killed from
   Task Manager still leaves vLLM running until it is stopped by hand.
-- **D20:** built, not deployed ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
+- **D21:** in progress ([entry](#d21-2026-12-30-the-redesigned-frontend-shelf-book-page-and-player)): the redesigned
+  frontend in `web/`. Built: shared parts, shelf, book page, player. Not served by the server yet.
+- **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
@@ -764,3 +766,73 @@ the voices.
 
 **Tests:** `tests/compat/test_voice_previews.py`; the `test_voice_preview` compat snapshot changed
 on purpose (`tests/compat/README.md`).
+
+### D21 (2026-12-30): the redesigned frontend: shelf, book page and player
+
+**Why:** the current app looks stitched together (every button the same weight, rare tools crowding
+the chapter list, no jump in long novels). Port and Alan picked the "Bound books" direction and
+tried a clickable prototype of the whole app; its layout is settled. This is the first piece of
+the real one: shared parts first, then one screen at a time.
+
+**What was built** in `web/`:
+- **Shared parts:** all colors, type and sizes in `css/tokens.css` (light and dark); buttons,
+  covers, tab bar, bottom sheet, message with Undo, empty and problem screens in `js/parts/`.
+  `parts.html` shows them all on one page.
+- **Shelf:** resume the last book played in one tap, with chapter and time left; the other books
+  with progress; search by title, original title or tag; filters for state and tags.
+- **Book page:** every chapter in one scroll, opening at the current one, with Alan's "Jump to" menu
+  and a number box. Chapters load 100 at a time, and only the rows near the screen are drawn.
+  Reading marks, tags, renaming, redoing a chapter and fetching more are behind the three dots.
+- **Player:** speed, sleep timer (minutes or chapters), water lock, lock-screen buttons, and the
+  Driving screen with three big buttons (side by side when the phone is on its side). It keeps
+  playing across screens, with a small player at the bottom of the others.
+- **Problem screens**, the same on every screen: server unreachable, no Tailscale login, server
+  error. Each has Try again. The player also says when the server is up but the audio file is missing.
+- The other screens say they aren't built yet.
+
+**Choices:**
+- **Plain ES modules, no framework and no build step**, as in `pwa/`: no new dependencies, and
+  the server can serve the folder as it is. `js/dom.js` (21 lines) builds elements and only ever
+  inserts text, so a title or tag from a website can't become markup.
+- **`/api/v2` first, through `js/api.js`.** What v2 can't do yet (read marks one at a time, renaming,
+  redoing a chapter, fetching more) uses the current API, grouped at the end of that file.
+- **Two new v2 routes:** `PUT /library/{id}/tags`, because the old API keeps one set of tags for
+  everybody, and `POST /library/{id}/listened-through`, because marking 1,125 chapters as read
+  one by one is 1,125 requests. The rules for a tag moved to `core/tags.py`, used by both APIs.
+- **Carried over from the current player**, since they came from real use: 15-second skips on the
+  lock screen's track buttons, a Web Lock while playing, saving every 10 s, "read" at 90%, and the
+  next chapter downloading ahead. Skipped chapters that aren't ready stay skipped.
+- **Opening the player doesn't save.** Only listening, seeking or a new speed does, so a phone left
+  open can't undo the place another device saved.
+- **Fonts are in the repo** (Literata and Hanken Grotesk, OFL, 162 KB): no request to Google.
+  Chinese titles use the phone's own font, since a bundled one is over 1 MB.
+- **Previewed through `dev_proxy.py --dir web`.** The server doesn't serve it, so merging changes
+  nothing on the live site.
+
+**Found on the way:** `/catalog` allows at most 500 works per page and answers 422 above that. The
+test against the real server caught it; tests with made-up answers had passed.
+Chromium sometimes answers the first seek after loading by starting at 0 (3 of 48 tries, with a real
+file server), which would lose the listener's place. The player now checks where it landed and seeks
+again (0 of 64 after).
+
+**Limits:**
+- Notes, word fixes, read-along, a choice of sort order (now: last played first) and offline use
+  come with later screens.
+- The live server (2.0.1) doesn't have the two new routes. Previewing against it, tags and "Mark
+  everything before this as read" answer with an error until this is deployed.
+- Checked in Chromium at 390 and 320 px, not on a real phone. Background playback
+  and the lock-screen buttons can only be judged there.
+- When it replaces `pwa/`, the old service worker has to be retired, or it keeps serving the old app.
+
+**Fixed after GitHub's automatic review of the pull request** (8 findings, all real; each has a test that
+failed before):
+- An answer that came late could put a chapter of one book in the player under another book's name, or
+  replace the book just opened with the last one played. Late answers are now dropped.
+- A place that couldn't be saved while paused was lost silently. The app now says so and tries again for
+  10 minutes; after that it could undo a newer place from another device.
+- The sleep timer didn't save the chapter it stopped at. Two tags tapped quickly kept only one. Near the
+  end of a chapter, a slow answer about the next one was asked for again and again.
+- The book page asks for the book's counts every 15 s while it is on screen, and fetches the chapters in
+  view again when they changed. Rows added while scrolling up are now in reading order for the keyboard.
+
+**Tests:** `tests/web/` (39) and two in `tests/compat/test_api_v2.py`. The browser tests run in Chromium against the real server on the migrated fixture.

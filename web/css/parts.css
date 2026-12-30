@@ -1,0 +1,124 @@
+/* Shared parts. Each block matches one file in js/parts/. */
+
+/* buttons.js */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 0 22px; border-radius: 26px;
+  border: 1.5px solid var(--control); font-weight: 600;
+}
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.icon-btn { width: var(--touch); height: var(--touch); display: grid; place-items: center; flex-shrink: 0; }
+.pill {
+  min-height: 44px; padding: 0 15px; border-radius: 22px; flex-shrink: 0;
+  border: 1.5px solid var(--control); font-weight: 600; font-size: 15px; white-space: nowrap;
+}
+.pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pills { display: flex; gap: 8px; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 3px var(--gutter); scrollbar-width: none; }
+
+/* cover.js: a stitched book. Everything scales from --w, the cover's width. */
+.cover {
+  display: block; position: relative; flex-shrink: 0;
+  width: var(--w); height: calc(var(--w) * 1.42);
+  background: var(--cloth); border-radius: 2px;
+}
+.cover svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--stitch); stroke-width: .9; fill: none; }
+.cover .slip {
+  position: absolute; left: calc(var(--w) * .09); top: calc(var(--w) * .09);
+  max-height: 86%; min-height: 65%; padding: calc(var(--w) * .06) calc(var(--w) * .04);
+  background: var(--slip); color: var(--on-slip);
+  writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 600 calc(var(--w) * .17 * var(--fit, 1))/1.15 var(--serif);
+}
+.cover .slip:lang(zh) { font-family: var(--cjk); }
+
+/* tabs.js */
+.tabs { display: flex; flex-shrink: 0; background: var(--panel); padding: 4px 8px calc(12px + env(safe-area-inset-bottom)); }
+.tabs a {
+  flex: 1; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 13px; font-weight: 500; color: var(--muted);
+}
+.tabs a[aria-current] { font-weight: 700; color: var(--accent); }
+
+/* sheet.js: a panel from the bottom, for menus and short choices */
+.sheet {
+  position: fixed; inset: auto 0 0; width: 100%; max-width: 480px; max-height: 88%; margin: 0 auto;
+  border: 0; border-radius: 14px 14px 0 0; background: var(--panel); color: var(--ink);
+  padding: 10px var(--gutter) calc(24px + env(safe-area-inset-bottom)); overflow-y: auto;
+}
+.sheet[open] { animation: rise .18s ease-out; }
+.sheet::backdrop { background: var(--scrim); }
+.sheet header { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+.menu-item { display: flex; align-items: center; width: 100%; min-height: 54px; font-size: 17px; }
+.menu-item.danger { color: var(--danger); }
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+
+/* toast.js: at the top, so it never covers the player's buttons */
+.toast {
+  position: absolute; z-index: 5; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 56px; padding: 4px 8px 4px 18px; border-radius: var(--radius);
+  border: 1px solid var(--control); background: var(--toast); color: var(--on-hero);
+}
+.toast button { min-height: var(--touch); padding: 0 12px; font-weight: 700; }
+
+/* notice.js: a whole screen that has nothing to show, and why */
+.notice { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 40px 0; max-width: 34ch; }
+.notice .actions { display: flex; flex-direction: column; gap: 12px; align-self: stretch; padding-top: 12px; }
+.loading { color: var(--muted); padding: 40px 0; animation: appear .2s .4s both; }
+@keyframes appear { from { opacity: 0; } }
+.ask { display: flex; flex-direction: column; gap: 16px; }
+.ask input { margin-top: 6px; }
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.choices.start { justify-content: flex-start; padding: 6px 0 16px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-top: 10px; }
+
+/* bars with a back button and tools */
+.bar { display: flex; justify-content: space-between; padding: 8px 8px 0; }
+
+/* chapter-list.js: ROW there and --row here are the same number */
+.chapters { --row: 58px; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.chapters .space { position: relative; margin-bottom: 20px; }
+.chapter { position: absolute; left: 0; right: 0; height: var(--row); overflow: hidden; display: flex; align-items: center; padding: 0 8px 0 var(--gutter); }
+.chapter .open { flex: 1; min-width: 0; min-height: var(--row); display: flex; align-items: center; gap: 14px; }
+.chapter .open:disabled { opacity: 1; }
+.chapter .open:focus-visible, .chapter .icon-btn:focus-visible { outline-offset: -3px; }
+.chapter .number { width: 42px; flex-shrink: 0; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.chapter .title {
+  flex: 1; min-width: 0; font-weight: 500;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.chapter .muted { flex-shrink: 0; }
+.chapter.read .title, .chapter.waiting .title { color: var(--muted); }
+.chapter.waiting .title { font-weight: 400; }
+.chapter.now { background: var(--highlight); }
+.chapter.now .title { font-weight: 700; color: var(--ink); }
+.chapter.now .number, .chapter.now .muted { color: var(--ink); }
+
+/* mini-player.js */
+.mini { display: flex; align-items: center; gap: 12px; flex-shrink: 0; padding: 6px 8px 6px var(--gutter); background: var(--hero); color: var(--on-hero); }
+.mini:last-child { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+.mini a { flex: 1; min-width: 0; min-height: var(--touch); }
+.mini .title { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .place { display: block; font-size: 14px; }
+.mini, .player .hero, .driving, .water-lock { --accent: var(--on-hero); } /* the focus ring, on blue */
+
+/* player-sheets.js */
+.speed { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 6px 0 18px; }
+.speed-now { font: 600 38px/1.2 var(--serif); min-width: 110px; text-align: center; }
+.round { width: 60px; height: 60px; border-radius: 50%; border: 1.5px solid var(--control); text-align: center; font-size: 26px; }
+
+/* water-lock.js */
+.water-lock {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: calc(72px + env(safe-area-inset-top)) 28px calc(44px + env(safe-area-inset-bottom));
+  background: var(--locked); color: var(--on-hero); touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.water-lock[open] { display: flex; flex-direction: column; justify-content: space-between; }
+.water-lock .title { font: 600 28px/1.2 var(--serif); padding: 10px 0; }
+.water-lock .place, .water-lock .slide { font-size: 18px; }
+.water-lock .slide { text-align: center; }
+.water-lock .track { position: relative; height: 72px; margin-top: 12px; border-radius: 36px; border: 1.5px solid var(--on-hero); }
+.water-lock .knob {
+  position: absolute; left: 6px; top: 6px; width: 57px; height: 57px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--on-hero); color: var(--locked); touch-action: none;
+}

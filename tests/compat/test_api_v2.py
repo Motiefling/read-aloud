@@ -115,6 +115,34 @@ def test_library_add_remove_restore_is_per_user_and_keeps_progress(api):
         assert s.works.get_work(wid) is not None                                         # the work is untouched
 
 
+def test_tags_are_each_users_own_and_cleaned(api):
+    wid = api.get("/api/v2/works", headers=PORT).json()[0]["id"]
+    for who in (PORT, ALAN):
+        api.put(f"/api/v2/library/{wid}", headers=who)
+    before = next(e for e in api.get("/api/v2/library", headers=PORT).json() if e["work_id"] == wid)["tags"]
+    r = api.put(f"/api/v2/library/{wid}/tags", headers=ALAN, json={"tags": ["  Slow   Burn ", "slow burn", "", "xianxia"]})
+    assert r.status_code == 200 and sorted(r.json()["tags"]) == ["slow burn", "xianxia"]
+    after = next(e for e in api.get("/api/v2/library", headers=PORT).json() if e["work_id"] == wid)["tags"]
+    assert after == before
+    assert api.put(f"/api/v2/library/{wid}/tags", headers=ALAN, json={"tags": ["x" * 41]}).status_code == 400
+    api.delete(f"/api/v2/library/{wid}", headers=ALAN)
+    assert api.put(f"/api/v2/library/{wid}/tags", headers=ALAN, json={"tags": []}).status_code == 404
+
+
+def test_listened_through_marks_the_start_of_a_work_for_one_user(api):
+    work = max(api.get("/api/v2/works", headers=PORT).json(), key=lambda w: w["sections"])
+    wid, url = work["id"], f"/api/v2/library/{work['id']}/listened-through"
+    secs = api.get(f"/api/v2/works/{wid}/sections?limit=5", headers=PORT).json()["sections"]
+    ports = api.get("/api/me", headers=PORT).json()["listened"].get(wid)
+    api.put(f"/api/me/listened/{wid}/{secs[1]['number']}", headers=ALAN)
+    assert api.post(url, headers=ALAN, json={"ordinal": secs[3]["ordinal"]}).json() == {"marked": 3}
+    assert api.post(url, headers=ALAN, json={"ordinal": secs[3]["ordinal"]}).json() == {"marked": 0}
+    assert api.get("/api/me", headers=ALAN).json()["listened"][wid] == [x["number"] for x in secs[:4]]
+    assert api.get("/api/me", headers=PORT).json()["listened"].get(wid) == ports
+    assert api.post(url, headers=ALAN, json={"ordinal": 0}).status_code == 422
+    assert api.post("/api/v2/library/nope/listened-through", headers=ALAN, json={"ordinal": 1}).status_code == 404
+
+
 def test_progress_rejects_a_section_of_another_work_and_unknown_works(api):
     works = api.get("/api/v2/works", headers=PORT).json()
     a, b = works[0]["id"], works[1]["id"]
