@@ -756,5 +756,11 @@ while the worker is off or paused).
 **Limits:** the clips don't follow a changed `tts.speed` by themselves; run the command with
 `--force`.
 
+**Results:** on the worker PC, 24 of 25 clips in 100 s on the CPU with the worker running: 9.4 to
+14.0 s each, 2.1 MB in all. The 25th showed that the voice list had a voice Kokoro doesn't have:
+British Onyx (`bm_onyx`). Choosing it would have broken narration. It is now the American
+`am_onyx`, grade D in Kokoro's own list, in `app/api/settings.py` and the two snapshots that list
+the voices.
+
 **Tests:** `tests/compat/test_voice_previews.py`; the `test_voice_preview` compat snapshot changed
 on purpose (`tests/compat/README.md`).

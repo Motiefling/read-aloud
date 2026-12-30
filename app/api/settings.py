@@ -26,6 +26,7 @@ VOICES = [
     {"id": "am_fenrir", "name": "Fenrir", "accent": "American", "gender": "Male", "grade": "C+"},
     {"id": "am_puck", "name": "Puck", "accent": "American", "gender": "Male", "grade": "C+"},
     {"id": "am_echo", "name": "Echo", "accent": "American", "gender": "Male", "grade": "C"},
+    {"id": "am_onyx", "name": "Onyx", "accent": "American", "gender": "Male", "grade": "D"},
     {"id": "bf_emma", "name": "Emma", "accent": "British", "gender": "Female", "grade": "B-"},
     {"id": "bf_isabella", "name": "Isabella", "accent": "British", "gender": "Female", "grade": "C"},
     {"id": "bf_alice", "name": "Alice", "accent": "British", "gender": "Female", "grade": "D"},
@@ -34,7 +35,6 @@ VOICES = [
     {"id": "bm_lewis", "name": "Lewis", "accent": "British", "gender": "Male", "grade": "B-"},
     {"id": "bm_daniel", "name": "Daniel", "accent": "British", "gender": "Male", "grade": "C+"},
     {"id": "bm_fable", "name": "Fable", "accent": "British", "gender": "Male", "grade": "C+"},
-    {"id": "bm_onyx", "name": "Onyx", "accent": "British", "gender": "Male", "grade": "C"},
 ]
 
 PREVIEW_TEXT = (
