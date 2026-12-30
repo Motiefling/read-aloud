@@ -22,7 +22,7 @@ PC. Times are rough estimates.
 
 | | Old (today) | New |
 |---|---|---|
-| Code | tag `1.0.0` (= `main` today) | `<new-tag>` (the restructure branch, merged and tagged) |
+| Code | tag `pre-cutover-<date>` (`ff52593`; step 1.3) | `<new-tag>` (the restructure branch, merged and tagged) |
 | Database | `/opt/read-aloud/data/audiobooks.db`, local disk | same file, migrated in place |
 | Data folder | `/data` (shared drive): chapter text and MP3s | same; new audio and section files are added beside the old ones, none changed |
 | Server | `uvicorn app.main:app`, port 8800 on all interfaces | `python -m readaloud.apps.server`, port 8800 on **localhost only** |
@@ -51,9 +51,13 @@ PC. Times are rough estimates.
 
        cd /opt/read-aloud && git describe --tags --always && git status --short
 
-   Check: it prints `1.0.0` and no tracked file is modified (`config.server.yaml` and
-   `data/audiobooks.db` are gitignored and don't show). If it isn't `1.0.0`, tag the running
-   commit: `git tag pre-cutover-<date>` and use that tag in section 8.
+   **Found on 2026-12-30:** production is not on `1.0.0` but two commits past it (`ff52593`, the
+   offline banner, now merged into the new code too). So tag it: `git tag pre-cutover-<date>`, and
+   use that tag in section 8.
+   Check: the tag points at the running commit and no tracked file is modified (`config.server.yaml` and
+   `data/audiobooks.db` are gitignored and don't show).
+   Never run `git clean` or `git add -A` in this folder: it holds untracked files that
+   the running site needs and git doesn't ignore.
 4. **Not during the share's weekly restart:** the file server behind `/data` restarts around
    **Sunday midnight**, and a cron job then restarts read-aloud. Do the cutover **any evening
    except Sunday**; on a Saturday, finish (including a rollback, if one is needed) well before
@@ -378,7 +382,7 @@ on `/data` but nothing points at them.) The old database comes back exactly as i
 4. The old code, config and unit file:
 
        cd /opt/read-aloud
-       git reset --hard 1.0.0
+       git reset --hard pre-cutover-<date>
        venv/bin/pip install -r requirements.txt
        cp /root/config.server.yaml.orig-<date> /opt/read-aloud/config.server.yaml
        cp /root/read-aloud.service.orig-<date> /etc/systemd/system/read-aloud.service
