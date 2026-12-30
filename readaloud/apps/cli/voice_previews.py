@@ -11,6 +11,7 @@ preview text. Runs on the CPU by default, so it doesn't compete with a running w
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from ...adapters.audio.assemble import concat, encode_mp3
@@ -54,6 +55,8 @@ def main(argv=None) -> int:
     ap.add_argument("--force", action="store_true", help="remake clips that exist")
     ap.add_argument("--device", default="cpu")
     a = ap.parse_args(argv)
+    if a.config:                             # the old app reads its config when imported
+        os.environ["READ_ALOUD_CONFIG"] = str(a.config.resolve())
     from app.api.settings import VOICES      # the voice list moves out of app/ with voice settings
     known = [v["id"] for v in VOICES]
     voices = [v.strip() for v in a.voices.split(",") if v.strip()] if a.voices else known
