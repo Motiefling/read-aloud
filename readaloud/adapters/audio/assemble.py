@@ -13,6 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
+# Windows only (0 elsewhere): Ctrl+C in the worker's window would otherwise kill ffmpeg mid-chapter.
+NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+
 
 def concat(samples: list[np.ndarray], gaps_s: list[float], sample_rate: int) -> np.ndarray:
     parts: list[np.ndarray] = []
@@ -34,7 +37,8 @@ def encode_mp3(audio: np.ndarray, sample_rate: int, out_path: Path, quality: int
         sf.write(str(wav), audio, sample_rate)
         tmp_mp3 = out_path.with_suffix(".part.mp3")
         r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-codec:a", "libmp3lame",
-                            "-qscale:a", str(quality), "-vn", str(tmp_mp3)], capture_output=True, text=True, timeout=600)
+                            "-qscale:a", str(quality), "-vn", str(tmp_mp3)], capture_output=True, text=True, timeout=600,
+                           creationflags=NEW_GROUP)
         if r.returncode != 0:
             raise RuntimeError(f"ffmpeg failed (exit {r.returncode}): {r.stderr[:500]}")
         tmp_mp3.replace(out_path)

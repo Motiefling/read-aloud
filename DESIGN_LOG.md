@@ -711,7 +711,22 @@ could leave vLLM holding ~18 GB of VRAM.
 - **Closing the window:** Windows allows about 5 s, so a console handler launches the vLLM stop
   command as a separate process that outlives the worker. The chapters in progress are lost and
   leased again after 10 minutes.
+- **Narration got in the way twice**, found by testing with the real Kokoro. The Intel Fortran
+  runtime it loads installs its own close handler, which ended the process before our cleanup ran;
+  `FOR_DISABLE_CONSOLE_CTRL_HANDLER=1` turns that off. And Ctrl+C reached ffmpeg and cut off the MP3
+  being written; it now has its own process group too (2 of 2 encodes failed before, 2 of 2 finish now).
 - **Only our vLLM is stopped:** the stop command matches our port as well as `vllm serve`.
 - `scripts/gaming.bat` uses `config.worker.yaml` by default when it exists.
 
-**Limits:** a stopped chapter counts as one of its 3 attempts, as any expired lease does.
+**Results** on the worker PC with the real vLLM and Kokoro (one or two runs per case):
+
+| Case | Result |
+|---|---|
+| Ctrl+C while translating and narrating (before the ffmpeg fix) | exit in 15 s, VRAM freed; one narration cut off |
+| Ctrl+C while vLLM loads | exit in 39.5 s, after 2 narrations finished |
+| Closing a console window | vLLM gone in 0.5 s, VRAM freed in 0.7 s |
+| Closing a Windows Terminal window | vLLM gone in 1.2 s, VRAM freed in 1.4 s |
+
+**Limits:** a chapter cut off by closing the window, by a second Ctrl+C or by a cancelled vLLM start
+uses one of its 3 attempts, so Ctrl+C is the gentler way to stop. The ffmpeg fix was tested on
+real encodes, not yet in a full worker run.

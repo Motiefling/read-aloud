@@ -65,7 +65,11 @@ def main(argv=None) -> int:
     worker = build(load_settings(a.config), tuple(p for p in a.pools.split(",") if p))
     stop = StopRequest()
     stop.install()
-    on_window_close(worker.engines.server.stop_detached)
+
+    def window_closed():
+        worker.stop.set()           # lease nothing more: without vLLM, each chapter would lose an attempt
+        worker.engines.server.stop_detached()
+    on_window_close(window_closed)
     worker.run()
     log.info("worker running; press Ctrl+C to stop")
     stop.wait()

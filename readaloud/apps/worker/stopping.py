@@ -12,6 +12,7 @@ Windows needs two special cases:
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import sys
 import threading
@@ -50,6 +51,9 @@ def on_window_close(cleanup: Callable[[], None]) -> bool:
     within a few seconds. Does nothing (False) outside Windows."""
     if sys.platform != "win32":
         return False
+    # The Intel Fortran runtime in narration's libraries (loaded later, with the first chapter) installs
+    # its own close handler, which aborts the process before ours runs. This turns it off.
+    os.environ.setdefault("FOR_DISABLE_CONSOLE_CTRL_HANDLER", "1")
     import ctypes
     from ctypes import wintypes
 
