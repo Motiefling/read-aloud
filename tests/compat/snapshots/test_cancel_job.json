@@ -1,0 +1,120 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/jobs/{job_id}",
+      "url": "/api/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "note": "running job on queued novel",
+      "status": 200,
+      "body": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "route": "DELETE /api/jobs/{job_id}",
+      "url": "/api/jobs/job-long-scrape-done",
+      "as": "anonymous",
+      "note": "already completed",
+      "status": 400,
+      "body": {
+        "detail": "Job already completed"
+      }
+    },
+    {
+      "route": "DELETE /api/jobs/{job_id}",
+      "url": "/api/jobs/job-short-check-failed",
+      "as": "anonymous",
+      "note": "already failed",
+      "status": 400,
+      "body": {
+        "detail": "Job already failed"
+      }
+    },
+    {
+      "route": "DELETE /api/jobs/{job_id}",
+      "url": "/api/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "note": "cancelled job can be cancelled again",
+      "status": 200,
+      "body": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "route": "DELETE /api/jobs/{job_id}",
+      "url": "/api/jobs/missing-job",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Job not found"
+      }
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "changed": {
+        "job-long-processing-running": {
+          "status": [
+            "running",
+            "cancelled"
+          ],
+          "current_step": [
+            "Processing",
+            "Cancelled by user"
+          ],
+          "updated_at": [
+            "2025-01-09 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-long": {
+          "total_chapters": [
+            45,
+            28
+          ],
+          "processed_chapters": [
+            20,
+            28
+          ],
+          "status": [
+            "processing",
+            "completed"
+          ],
+          "queue_position": [
+            1,
+            null
+          ],
+          "queue_status": [
+            "active",
+            null
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 2,
+  "background_tasks": []
+}

@@ -1,0 +1,133 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "叶默",
+            "replace_text": "Ye Mo"
+          },
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          }
+        ],
+        "hash": "f01826f70957e1bf5a0910fd9106d3fb38b67659"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Ye Mo",
+            "replace_text": "Yeh Mo"
+          },
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "9fe9dff1f32c2495769ed9aa21723af28fccdb4f"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-short/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          }
+        ],
+        "hash": "a0907af1ae027614e41e51dc3a187b2e414e577c"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-short/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Lin",
+            "replace_text": "Linn"
+          },
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "06c8d9a05478dafd77d642323fe79ea89d4b0190"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/missing-novel/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          }
+        ],
+        "hash": "a0907af1ae027614e41e51dc3a187b2e414e577c"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/missing-novel/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "5e38c14de6d2fd56160faf7e78969eabe87f9aee"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/mid",
+      "as": "anonymous",
+      "note": "unknown kind",
+      "status": 404,
+      "body": {
+        "detail": "Unknown replacement kind 'mid'"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

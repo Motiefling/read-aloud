@@ -19,6 +19,7 @@ from celery import Celery
 
 from app.config import settings, get_data_dir
 from app.pipeline import api_client
+from app.utils import metrics
 from app.utils.error_log import record_error
 from app.utils.replacements import apply_pre_replacements, apply_post_replacements
 
@@ -29,6 +30,15 @@ celery_app = Celery(
     broker=settings.celery.broker_url,
     backend=settings.celery.result_backend,
 )
+
+
+from celery.signals import after_setup_logger  # noqa: E402
+
+
+@after_setup_logger.connect
+def _mirror_worker_log(logger=None, format=None, **kwargs):
+    """Also write the worker's log output to data/metrics/worker.log."""
+    metrics.setup_file_logging(logger, format)
 
 
 def _run_tts_phase(
@@ -52,6 +62,7 @@ def _run_tts_phase(
     from app.pipeline.audio_processing import get_audio_duration
 
     english_for_tts = apply_post_replacements(english_text, post_rules)
+    metrics.note(en_chars=len(english_text))
 
     try:
         tts_start = time.time()
@@ -63,17 +74,20 @@ def _run_tts_phase(
             chapter_number=chapter_number,
         )
         relative_path = str(audio_path.relative_to(get_data_dir())).replace("\\", "/")
-        duration = get_audio_duration(audio_path)
-        file_size = audio_path.stat().st_size
+        with metrics.phase("api_report_s", sync=False):
+            duration = get_audio_duration(audio_path)
+            file_size = audio_path.stat().st_size
+        metrics.note(audio_duration_s=round(duration, 2), mp3_bytes=file_size)
         tts_elapsed = time.time() - tts_start
         logger.info(
             "TIMING: TTS chapter #%d done in %.1fs (%.1fs audio, %.1f MB)",
             chapter_number, tts_elapsed, duration, file_size / 1024 / 1024,
         )
-        api_client.mark_chapter_audio_ready(
-            chapter_id, relative_path, duration, file_size,
-            post_replacements_hash=post_hash,
-        )
+        with metrics.phase("api_report_s", sync=False):
+            api_client.mark_chapter_audio_ready(
+                chapter_id, relative_path, duration, file_size,
+                post_replacements_hash=post_hash,
+            )
         return True
     except (TTSError, RuntimeError) as exc:
         logger.error(
@@ -123,24 +137,27 @@ def _translate_and_tts_chapter(
     # Apply pre-translation rules (e.g. inject English placeholders so Qwen
     # passes them through verbatim).
     chinese_for_translation = apply_pre_replacements(chinese_text, pre_rules)
+    metrics.note(zh_chars=len(chinese_text))
 
     # --- Translate ---
     try:
         translate_start = time.time()
         english_text = translator.translate_chapter(chinese_for_translation)
-        title_english = (
-            translator.translate_title(title) if title else None
-        )
+        with metrics.phase("title_s", "translate"):
+            title_english = (
+                translator.translate_title(title) if title else None
+            )
         translate_elapsed = time.time() - translate_start
         logger.info(
             "TIMING: Translation chapter #%d done in %.1fs (%d chars -> %d chars)",
             chapter_number, translate_elapsed,
             len(chinese_text), len(english_text),
         )
-        write_en(novel_id, chapter_number, english_text)
-        api_client.mark_chapter_translated(
-            chapter_id, title_english, pre_replacements_hash=pre_hash,
-        )
+        with metrics.phase("api_report_s", sync=False):
+            write_en(novel_id, chapter_number, english_text)
+            api_client.mark_chapter_translated(
+                chapter_id, title_english, pre_replacements_hash=pre_hash,
+            )
     except TranslationError as exc:
         logger.error(
             "SKIPPED chapter #%d (translate failed): %s", chapter_number, exc,
@@ -221,8 +238,45 @@ def dispatcher_loop(self):
     logger.info("Error log: %s", get_error_log_path())
     logger.info("=" * 60)
 
+    sampler_phase = metrics.set_phase("load")
+    t0 = time.perf_counter()
     translator = get_translator()
+    metrics.cuda_sync()
+    qwen_load_s = time.perf_counter() - t0
+    qwen_mem = metrics.cuda_memory()
+
+    t0 = time.perf_counter()
     tts_engine = get_tts_engine()
+    metrics.cuda_sync()
+    kokoro_load_s = time.perf_counter() - t0
+    kokoro_mem = metrics.cuda_memory()
+    metrics.set_phase(sampler_phase)
+
+    metrics.write_record(
+        "model_load",
+        qwen={
+            "model_id": translator.config.model_path,
+            "dtype": str(getattr(translator._model, "dtype", "")).replace("torch.", ""),
+            "device": translator.config.device,
+            "load_s": round(qwen_load_s, 2),
+            **qwen_mem,
+        },
+        kokoro={
+            "voice": settings.tts.voice,
+            "device": settings.tts.device,
+            "load_s": round(kokoro_load_s, 2),
+            **kokoro_mem,
+        },
+        generation={
+            "temperature": translator.config.temperature,
+            "max_new_tokens": translator.config.max_new_tokens,
+        },
+    )
+    logger.info(
+        "METRICS: run %s — Qwen loaded in %.1fs, Kokoro in %.1fs (%s)",
+        metrics.RUN_ID, qwen_load_s, kokoro_load_s, metrics.METRICS_FILE,
+    )
+    metrics.sampler.start()
     output_dir = get_data_dir() / "novels"
 
     # Per-novel state cached across chapters
@@ -264,12 +318,20 @@ def dispatcher_loop(self):
             chapter_url = chapter.get("source_url")
             novel_url = novel.get("source_url")
 
+            metrics.begin_chapter(
+                novel_id=novel_id,
+                chapter_id=chapter_id,
+                chapter_number=chapter_number,
+                path="tts_only" if chapter_status == "translated" else "full",
+            )
+
             # Refresh replacement rules whenever we switch novels.  We always
             # refetch on novel switch (not cached forever) so the rules match
             # what the user has saved most recently.
             if novel_id != cached_novel_id:
-                cached_pre_rules, cached_pre_hash = api_client.get_replacements(novel_id, "pre")
-                cached_post_rules, cached_post_hash = api_client.get_replacements(novel_id, "post")
+                with metrics.phase("api_report_s", sync=False):
+                    cached_pre_rules, cached_pre_hash = api_client.get_replacements(novel_id, "pre")
+                    cached_post_rules, cached_post_hash = api_client.get_replacements(novel_id, "post")
                 cached_novel_id = novel_id
 
             # Translate novel title once per novel if it contains Chinese
@@ -277,7 +339,8 @@ def dispatcher_loop(self):
                 title = novel.get("title")
                 if title and contains_chinese(title):
                     try:
-                        translated = translator.translate_title(title)
+                        with metrics.phase("title_s", "translate"):
+                            translated = translator.translate_title(title)
                         if translated and translated != title:
                             logger.info("Novel title translated: %s -> %s", title, translated)
                             api_client.update_novel_title(novel_id, translated)
@@ -287,14 +350,15 @@ def dispatcher_loop(self):
 
             ready = progress["ready"]
             total = progress["total"]
-            api_client.update_job(
-                job_id,
-                status="running",
-                current_step=(
-                    f"Processing chapter {chapter_number} ({ready}/{total})"
-                ),
-                progress_percent=(ready / total * 100) if total else 0.0,
-            )
+            with metrics.phase("api_report_s", sync=False):
+                api_client.update_job(
+                    job_id,
+                    status="running",
+                    current_step=(
+                        f"Processing chapter {chapter_number} ({ready}/{total})"
+                    ),
+                    progress_percent=(ready / total * 100) if total else 0.0,
+                )
 
             logger.info(
                 "Dispatcher: processing novel %s chapter #%d (%d/%d ready, status=%s)",
@@ -361,6 +425,8 @@ def dispatcher_loop(self):
                     chapter_url=chapter_url,
                     novel_url=novel_url,
                 )
+
+            metrics.end_chapter("ok" if success else "error")
 
             if success:
                 logger.info(

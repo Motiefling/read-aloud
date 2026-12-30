@@ -1,0 +1,62 @@
+"""The acquire pool's to-do list (``acquire_requests``, migration 0005)."""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AcquireRequest:
+    work_id: str
+    remaining: int | None
+    start_url: str | None
+    state: str
+    fetched: int
+    failures: int
+    last_error: str | None
+    compat_job_id: str | None
+
+
+class SqliteAcquireRepository:
+    def __init__(self, con: sqlite3.Connection) -> None:
+        self.con = con
+
+    def request(self, work_id: str, *, remaining: int | None, start_url: str | None, requested_by: str | None,
+                now: str, compat_job_id: str | None = None) -> None:
+        """Ask for (more) chapters of a work; replaces an unfinished request for the same work."""
+        self.con.execute(
+            "INSERT INTO acquire_requests (work_id, remaining, start_url, requested_by, state, fetched, failures, "
+            "last_error, compat_job_id, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, 0, NULL, ?, ?, ?) "
+            "ON CONFLICT(work_id) DO UPDATE SET remaining = excluded.remaining, start_url = excluded.start_url, "
+            "requested_by = excluded.requested_by, state = 'pending', fetched = 0, failures = 0, last_error = NULL, "
+            "compat_job_id = excluded.compat_job_id, updated_at = excluded.updated_at",
+            (work_id, remaining, start_url, requested_by, compat_job_id, now, now))
+
+    def next_pending(self) -> AcquireRequest | None:
+        r = self.con.execute("SELECT * FROM acquire_requests WHERE state = 'pending' ORDER BY updated_at, work_id "
+                             "LIMIT 1").fetchone()
+        return self._row(r) if r else None
+
+    def get(self, work_id: str) -> AcquireRequest | None:
+        r = self.con.execute("SELECT * FROM acquire_requests WHERE work_id = ?", (work_id,)).fetchone()
+        return self._row(r) if r else None
+
+    def fetched_one(self, work_id: str, now: str) -> None:
+        self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, "
+                         "remaining = CASE WHEN remaining IS NULL THEN NULL ELSE remaining - 1 END, updated_at = ? "
+                         "WHERE work_id = ?", (now, work_id))
+
+    def finish(self, work_id: str, state: str, now: str, error: str | None = None) -> None:
+        self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
+                         (state, error, now, work_id))
+
+    def failed_attempt(self, work_id: str, error: str, now: str) -> int:
+        self.con.execute("UPDATE acquire_requests SET failures = failures + 1, last_error = ?, updated_at = ? "
+                         "WHERE work_id = ?", (error, now, work_id))
+        return self.con.execute("SELECT failures FROM acquire_requests WHERE work_id = ?", (work_id,)).fetchone()[0]
+
+    @staticmethod
+    def _row(r) -> AcquireRequest:
+        return AcquireRequest(r["work_id"], r["remaining"], r["start_url"], r["state"], r["fetched"], r["failures"],
+                              r["last_error"], r["compat_job_id"])

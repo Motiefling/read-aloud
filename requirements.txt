@@ -16,3 +16,4 @@ pydantic
 websockets
 pyyaml
 playwright
+nvidia-ml-py

@@ -1,0 +1,36 @@
+"""Job storage as the queue service sees it. The rules live in core/queue; this port only
+fetches candidates and stores outcomes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from ...base.models import Job
+from ...base.vocab import JobState, Pool, Stage, WorkKind
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """A pending job with what the rules need to know about its work and section."""
+    job_id: str
+    section_id: str
+    work_id: str
+    stage: Stage
+    attempts: int
+    created_at: str
+    position: int
+    paused: bool
+    work_kind: WorkKind
+    ordinal: int
+    first_section_done: bool
+    priority_hint: int = 0
+
+
+class JobStore(Protocol):
+    def lease_candidates(self, pool: Pool) -> list[Candidate]: ...
+    def expired_leases(self, now: str) -> list[Job]: ...
+    def mark_leased(self, job_id: str, lease_id: str, worker_id: str, expires_at: str, now: str) -> None: ...
+    def extend_lease(self, lease_id: str, expires_at: str, now: str) -> None: ...
+    def job_by_lease(self, lease_id: str) -> Job | None: ...
+    def set_state(self, job_id: str, state: JobState, attempts: int, now: str, *, error: str | None = None) -> None: ...

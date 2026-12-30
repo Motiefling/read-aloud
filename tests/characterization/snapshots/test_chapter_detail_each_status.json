@@ -1,0 +1,146 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/1",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0001",
+        "novel_id": "novel-long",
+        "chapter_number": 1,
+        "title": "第1章",
+        "title_english": "Chapter 1",
+        "status": "audio_ready",
+        "audio_duration_seconds": 601.0,
+        "audio_file_size_bytes": 100001,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/16",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0016",
+        "novel_id": "novel-long",
+        "chapter_number": 16,
+        "title": "第16章",
+        "title_english": "Chapter 16",
+        "status": "audio_ready",
+        "audio_duration_seconds": 616.0,
+        "audio_file_size_bytes": 100016,
+        "translation_stale": true,
+        "audio_stale": true
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/19",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0019",
+        "novel_id": "novel-long",
+        "chapter_number": 19,
+        "title": "第19章",
+        "title_english": "Chapter 19",
+        "status": "audio_ready",
+        "audio_duration_seconds": 619.0,
+        "audio_file_size_bytes": 100019,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/21",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0021",
+        "novel_id": "novel-long",
+        "chapter_number": 21,
+        "title": "第21章",
+        "title_english": "Chapter 21",
+        "status": "translated",
+        "audio_duration_seconds": null,
+        "audio_file_size_bytes": null,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/30",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0030",
+        "novel_id": "novel-long",
+        "chapter_number": 30,
+        "title": "第30章",
+        "title_english": null,
+        "status": "scraped",
+        "audio_duration_seconds": null,
+        "audio_file_size_bytes": null,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/42",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0042",
+        "novel_id": "novel-long",
+        "chapter_number": 42,
+        "title": "第42章",
+        "title_english": null,
+        "status": "error",
+        "audio_duration_seconds": null,
+        "audio_file_size_bytes": null,
+        "translation_stale": false,
+        "audio_stale": false
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/99",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/abc",
+      "as": "anonymous",
+      "note": "non-integer chapter",
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "int_parsing",
+            "loc": [
+              "path",
+              "chapter_num"
+            ],
+            "msg": "Input should be a valid integer, unable to parse string as an integer",
+            "input": "abc"
+          }
+        ]
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

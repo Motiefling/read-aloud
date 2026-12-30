@@ -1,0 +1,42 @@
+"""What the server needs from the outside world, gathered in one object so tests can swap
+any of it. Built by ``compat_app.build_deps`` from config; tests pass their own."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable
+
+from ...adapters.identity.tailscale import TailscaleIdentity
+from ...adapters.persistence.sqlite import SqliteStore
+from ...adapters.storage.datadir import DataDirStore
+from ...base.clock import Clock, SystemClock, format_ts
+from ...base.models import VoicePreset
+from ...core.validation import ValidationConfig
+
+
+@dataclass
+class ServerDeps:
+    store: SqliteStore
+    files: DataDirStore
+    render_preset: Callable[[], VoicePreset]          # preset recorded for renders the old worker reports
+    wake: Callable[[], None] = lambda: None           # nudge the (old) worker that the queue changed
+    scrape_and_store: Callable[..., Awaitable[Any]] | None = None
+    scrape_additional_chapters: Callable[..., Awaitable[Any]] | None = None
+    check_for_updates: Callable[[str], Awaitable[bool]] | None = None
+    identity: TailscaleIdentity = field(default_factory=TailscaleIdentity)   # dev default: no login -> 'local'
+    clock: Clock = SystemClock()
+    legacy_source_lang: str = "zh"                    # the old API only adds Chinese web novels
+    lease_seconds: dict[str, int] = field(default_factory=lambda: {"acquire": 300, "translate": 600, "render": 600})
+    max_attempts: int = 3
+    long_poll_max_seconds: int = 30
+    translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
+    validation: ValidationConfig = field(default_factory=ValidationConfig)
+    acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
+    acquire_delay_s: float = 1.5
+    acquire_wake: Callable[[], None] = lambda: None
+    control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
+    internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
+    site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
+
+    def now(self) -> str:
+        return format_ts(self.clock.now())

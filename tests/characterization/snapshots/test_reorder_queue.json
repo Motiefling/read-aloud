@@ -1,0 +1,148 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/queue/reorder",
+      "url": "/api/queue/reorder",
+      "as": "anonymous",
+      "request": {
+        "novel_ids": [
+          "novel-paused",
+          "novel-long"
+        ]
+      },
+      "status": 200,
+      "body": {
+        "status": "reordered"
+      }
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 1,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        },
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 2,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        }
+      ]
+    },
+    {
+      "route": "PUT /api/queue/reorder",
+      "url": "/api/queue/reorder",
+      "as": "anonymous",
+      "note": "partial list leaves duplicate positions",
+      "request": {
+        "novel_ids": [
+          "novel-long"
+        ]
+      },
+      "status": 200,
+      "body": {
+        "status": "reordered"
+      }
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 1,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        },
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 1,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    },
+    {
+      "route": "PUT /api/queue/reorder",
+      "url": "/api/queue/reorder",
+      "as": "anonymous",
+      "note": "novel not in queue",
+      "request": {
+        "novel_ids": [
+          "novel-long",
+          "novel-short"
+        ]
+      },
+      "status": 400,
+      "body": {
+        "detail": "Novel novel-short is not in the queue"
+      }
+    },
+    {
+      "route": "GET /api/queue",
+      "url": "/api/queue",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "novel_id": "novel-long",
+          "title": "Long Novel",
+          "queue_position": 1,
+          "queue_status": "active",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "scraped_chapters": 13
+        },
+        {
+          "novel_id": "novel-paused",
+          "title": "第三本小说",
+          "queue_position": 1,
+          "queue_status": "paused",
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "scraped_chapters": 3
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "queue_position": [
+            2,
+            1
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 2,
+  "background_tasks": []
+}

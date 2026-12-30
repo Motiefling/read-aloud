@@ -15,6 +15,10 @@ venv/
 .vscode/
 .idea/
 .claude/
+# Personal Claude Code notes. CLAUDE.md (the shared project rules) is tracked on purpose;
+# personal preferences belong in your user-level ~/.claude/CLAUDE.md or a local file below.
+CLAUDE.local.md
+*.local.md
 *.swp
 *.swo
 
@@ -44,6 +48,7 @@ data/*.db-wal
 data/*.db-shm
 data/novels/
 data/dictionaries/
+data/metrics/
 
 # ML models (large, downloaded at runtime)
 nllb-1.3b-ct2/
@@ -53,6 +58,16 @@ nllb-1.3b-ct2-fp16/
 xtts_test.wav
 *.wav
 *.mp3
+
+# Local performance reports
+perf_*.md
+# ...but the performance log is tracked (the pattern matches it on case-insensitive filesystems)
+!PERF_LOG.md
+
+# Engine benchmark: copyrighted source text, model outputs, blind review
+bench/chapters/
+bench/results/
+blind_review*/
 
 # Logs (runtime-generated)
 error_log.txt
@@ -68,3 +83,11 @@ dump.rdb
 
 # Celery
 celerybeat-schedule*
+
+# Restructure phase 0: local dev data and outputs
+dev-data/
+config.dev.yaml
+bench/results/corpus_baseline/
+
+# recorded site pages for the source adapter tests (novel text: never in git)
+tests/fixtures/sources/

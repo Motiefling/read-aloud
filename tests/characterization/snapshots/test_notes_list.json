@@ -1,0 +1,186 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-ch3-shared",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "Ch 3",
+          "body": "The auction starts here.",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "2025-01-06T11:00:00",
+          "updated_at": "2025-01-06T11:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-book-private",
+          "novel_id": "novel-long",
+          "chapter_number": null,
+          "title": "Names",
+          "body": "Ye Mo is the lead.",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-06T10:00:00",
+          "updated_at": "2025-01-06T10:00:00"
+        },
+        {
+          "id": "note-a-ch3-shared",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "Ch 3",
+          "body": "The auction starts here.",
+          "shared": true,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-06T11:00:00",
+          "updated_at": "2025-01-06T11:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-long/notes",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-a-ch3-shared",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "Ch 3",
+          "body": "The auction starts here.",
+          "shared": true,
+          "mine": false,
+          "author": "user-a@example.com",
+          "created_at": "2025-01-06T11:00:00",
+          "updated_at": "2025-01-06T11:00:00"
+        },
+        {
+          "id": "note-b-ch3-private",
+          "novel_id": "novel-long",
+          "chapter_number": 3,
+          "title": "",
+          "body": "B's private thought",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-07T10:00:00",
+          "updated_at": "2025-01-07T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": false,
+          "author": "user-b@example.com",
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        },
+        {
+          "id": "note-local-private",
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "title": "Local",
+          "body": "100% sure_thing",
+          "shared": false,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-08T10:00:00",
+          "updated_at": "2025-01-08T10:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": false,
+          "author": "user-b@example.com",
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-short/notes",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "note-b-book-shared",
+          "novel_id": "novel-short",
+          "chapter_number": null,
+          "title": "Shared by B",
+          "body": "Worth reading",
+          "shared": true,
+          "mine": true,
+          "author": null,
+          "created_at": "2025-01-07T11:00:00",
+          "updated_at": "2025-01-07T11:00:00"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-paused/notes",
+      "as": "anonymous",
+      "status": 200,
+      "body": []
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-paused/notes",
+      "as": "user_a",
+      "status": 200,
+      "body": []
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/notes",
+      "url": "/api/novels/novel-paused/notes",
+      "as": "user_b",
+      "status": 200,
+      "body": []
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

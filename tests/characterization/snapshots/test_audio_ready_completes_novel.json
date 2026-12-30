@@ -1,0 +1,130 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/audio-ready",
+      "url": "/internal/chapters/ch-novel-paused-0001/audio-ready",
+      "as": "anonymous",
+      "request": {
+        "audio_path": "novels/novel-paused/chapter_0001.mp3",
+        "duration_seconds": 10,
+        "file_size_bytes": 10
+      },
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "novel_completed": false,
+        "processed_chapters": 2
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/audio-ready",
+      "url": "/internal/chapters/ch-novel-paused-0002/audio-ready",
+      "as": "anonymous",
+      "request": {
+        "audio_path": "novels/novel-paused/chapter_0002.mp3",
+        "duration_seconds": 10,
+        "file_size_bytes": 10
+      },
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "novel_completed": true,
+        "processed_chapters": 3
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-paused-0001": {
+          "audio_path": [
+            null,
+            "novels/novel-paused/chapter_0001.mp3"
+          ],
+          "audio_duration_seconds": [
+            null,
+            10.0
+          ],
+          "audio_file_size_bytes": [
+            null,
+            10
+          ],
+          "status": [
+            "translated",
+            "audio_ready"
+          ]
+        },
+        "ch-novel-paused-0002": {
+          "audio_path": [
+            null,
+            "novels/novel-paused/chapter_0002.mp3"
+          ],
+          "audio_duration_seconds": [
+            null,
+            10.0
+          ],
+          "audio_file_size_bytes": [
+            null,
+            10
+          ],
+          "status": [
+            "translated",
+            "audio_ready"
+          ]
+        }
+      }
+    },
+    "jobs": {
+      "changed": {
+        "job-paused-processing-running": {
+          "status": [
+            "running",
+            "completed"
+          ],
+          "progress_percent": [
+            0.0,
+            100.0
+          ],
+          "current_step": [
+            null,
+            "Done"
+          ],
+          "updated_at": [
+            "2025-01-09 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "processed_chapters": [
+            0,
+            3
+          ],
+          "status": [
+            "pending",
+            "completed"
+          ],
+          "queue_position": [
+            2,
+            null
+          ],
+          "queue_status": [
+            "paused",
+            null
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

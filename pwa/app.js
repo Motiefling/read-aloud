@@ -78,6 +78,36 @@ const playerDuration = document.getElementById("player-duration");
 const playerNovelTitle = document.getElementById("player-novel-title");
 const playerChapterTitle = document.getElementById("player-chapter-title");
 
+// ===================== Server Reachability =====================
+
+const offlineBanner = document.getElementById("offline-banner");
+
+async function apiGet(url) {
+    try {
+        const res = await fetch(url);
+        offlineBanner.classList.toggle("hidden", !res.headers.has("X-Server-Unreachable"));
+        return res;
+    } catch (e) {
+        offlineBanner.classList.remove("hidden");
+        throw e;
+    }
+}
+
+document.getElementById("btn-retry-connection").addEventListener("click", async () => {
+    await loadUserState();
+    await loadNovels();
+    if (document.getElementById("queue-view").classList.contains("active")) {
+        await loadQueue();
+    }
+    if (currentNovel && chaptersView.classList.contains("active")) {
+        await Promise.all([
+            loadChapters(currentNovel.id),
+            loadNovelJobs(currentNovel.id),
+            loadNotes(currentNovel.id),
+        ]);
+    }
+});
+
 // ===================== Navigation =====================
 
 function isDesktop() {
@@ -393,8 +423,8 @@ function updateSortButtonLabels() {
 async function loadNovels() {
     try {
         const [novelsRes, jobsRes] = await Promise.all([
-            fetch(`${API_BASE}/novels`),
-            fetch(`${API_BASE}/jobs`),
+            apiGet(`${API_BASE}/novels`),
+            apiGet(`${API_BASE}/jobs`),
         ]);
         if (!novelsRes.ok) return;
         novels = await novelsRes.json();
@@ -555,6 +585,9 @@ async function openNovel(novel) {
     showView("chapters-view");
     renderNovelList(); // Update active highlight in sidebar
     notes = [];
+    chapters = [];
+    chapterList.innerHTML = "";
+    renderJobStatus([]);
     hideNovelResumeBanner();
     await Promise.all([loadChapters(novel.id), loadNovelJobs(novel.id), loadNotes(novel.id)]);
     await showNovelResumeBanner(novel);
@@ -577,7 +610,7 @@ function startJobPolling() {
 
 async function refreshNovelMetadata(novelId) {
     try {
-        const res = await fetch(`${API_BASE}/novels/${novelId}`);
+        const res = await apiGet(`${API_BASE}/novels/${novelId}`);
         if (!res.ok) return;
         const novel = await res.json();
         if (novel.title && novel.title !== currentNovel.title) {
@@ -997,8 +1030,11 @@ notesModal.addEventListener("click", (e) => {
 
 async function loadChapters(novelId) {
     try {
-        const res = await fetch(`${API_BASE}/novels/${novelId}/chapters`);
-        if (!res.ok) return;
+        const res = await apiGet(`${API_BASE}/novels/${novelId}/chapters`);
+        if (!res.ok) {
+            showChaptersUnavailable(novelId);
+            return;
+        }
         chapters = await res.json();
         // Keep the playing playlist in sync so newly-ready chapters become
         // eligible for autoplay if we're refreshing the currently-playing novel.
@@ -1008,7 +1044,15 @@ async function loadChapters(novelId) {
         renderChapterList();
     } catch (e) {
         console.error("Failed to load chapters:", e);
+        showChaptersUnavailable(novelId);
     }
+}
+
+function showChaptersUnavailable(novelId) {
+    if (currentNovel?.id !== novelId || chapters.length > 0) return;
+    chapterList.innerHTML =
+        '<p style="color: var(--text-secondary); text-align: center; padding: 2rem;">' +
+        "Couldn't load chapters.</p>";
 }
 
 function renderChapterList() {
@@ -1285,7 +1329,7 @@ const jobStatus = document.getElementById("job-status");
 async function loadNovelJobs(novelId) {
     if (!jobStatus) return;
     try {
-        const res = await fetch(`${API_BASE}/jobs`);
+        const res = await apiGet(`${API_BASE}/jobs`);
         if (!res.ok) return;
         const allJobs = await res.json();
         const activeJobs = allJobs.filter(
@@ -1408,7 +1452,7 @@ let queueSortable = null;
 
 async function loadQueue() {
     try {
-        const res = await fetch(`${API_BASE}/queue`);
+        const res = await apiGet(`${API_BASE}/queue`);
         if (!res.ok) return;
         const queueItems = await res.json();
         renderQueue(queueItems);
@@ -3070,7 +3114,7 @@ function applyUserState(me) {
 async function loadUserState() {
     try {
         await migrateLegacyState();
-        const res = await fetch(`${API_BASE}/me`);
+        const res = await apiGet(`${API_BASE}/me`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         applyUserState(await res.json());
     } catch (e) {

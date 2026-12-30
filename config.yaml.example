@@ -16,11 +16,12 @@ scraper:
       title_selector: h1
       toc_url_pattern: /book/{book_id}.html
     funs.me:
+      aliases: [fun8.us]            # same site under another domain (its full chapter list redirects there)
       chapter_url_pattern: /mtext/{book_id}/{chapter_id}.html
       content_selector: '#ChSize'
       next_page_selector: null
       notes: 'Content in #ChSize. Nav links are bare <a> with relative hrefs.
-        TOC lists all chapters on one page as <a> tags under a <b> header.'
+        The book page lists 30 chapters; the full list is /book/showall.html, fetched with the book as referrer.'
       title_selector: null
       toc_url_pattern: /book/{book_id}.html
     ixdzs8.com:
@@ -43,6 +44,7 @@ scraper:
       toc_url_pattern: /html/{group}/{book_id}/
       use_browser: true
     ttkan.co:
+      aliases: [tw.ttkan.co, cn.ttkan.co, wa01.com]
       browser_wait_time: 5000
       chapter_url_pattern: /novel/pagea/{slug}_{number}.html
       content_selector: .content
@@ -52,10 +54,22 @@ scraper:
       toc_url_pattern: /novel/chapters/{slug}
       use_browser: true
   user_agent: Mozilla/5.0 (compatible; personal audiobook project)
+database:          # new server only (readaloud/); the old app ignores it
+  cache_mb: 256    # SQLite page cache per connection
+  mmap_mb: 1024    # memory-mapped reads; 0 if the database file is on a network drive
 server:
-  data_dir: ./data
-  database_path: ./data/audiobooks.db
-  host: 0.0.0.0
+  # Production layout (the home server). Paths are generic examples; put the real ones in your
+  # own config.yaml / config.server.yaml (gitignored).
+  # - database_path: on the server's LOCAL disk. SQLite over a network share risks corruption.
+  # - data_dir: the shared drive. Chapter text and audio live here; the worker writes audio too.
+  # Both must be absolute in production (require_login on): the new server refuses relative paths
+  # there, and refuses to start if the database file is missing or not migrated (it never creates
+  # one; make a new one on purpose with python -m readaloud.apps.cli.migrate --db PATH --create).
+  # A dev config sets require_login: false and points both at a copy under dev-data/.
+  require_login: true   # new server only: refuse /api calls without a Tailscale login
+  data_dir: /data                                     # shared storage
+  database_path: /opt/read-aloud/data/audiobooks.db   # local disk
+  host: 127.0.0.1       # Tailscale serve proxies to localhost; never bind a public interface
   port: 8800
 translation:
   device: cuda
@@ -74,3 +88,36 @@ tts:
 internal_api:
   base_url: http://localhost:8800
   request_timeout_seconds: 30.0
+  # New server and worker: every /internal request carries this shared secret; the same value goes in
+  # the server's and the worker's (gitignored) config, and production refuses to start without it.
+  # Generate one: python -c "import secrets; print(secrets.token_urlsafe(32))"
+  token: "<generate-a-token>"
+
+# --- New core (readaloud/), read only by the restructured code ---
+# Everything model-specific lives in a profile; translate_stage names the active one.
+translation_models:
+  qwen2.5-7b-awq:
+    engine: vllm
+    model_id: Qwen/Qwen2.5-7B-Instruct-AWQ
+    quantization: awq
+    prompt_template: numbered_v1
+    chunk_chars: 800
+    sampling:
+      temperature: 0.3
+      top_p: 0.9
+      top_k: 20
+      repetition_penalty: 1.15
+      max_new_tokens: 4096
+    token_block:
+      cjk: true
+translate_stage:
+  model_profile: qwen2.5-7b-awq
+  numbered_chunks: true
+  min_words_per_cjk: 0.3
+  min_cjk_for_length_check: 40
+  retry_temperatures: [0.3, 0.9]
+queue:
+  lease_seconds: {acquire: 300, translate: 600, render: 600}
+  heartbeat_seconds: 30
+  max_attempts: 3
+  long_poll_max_seconds: 30

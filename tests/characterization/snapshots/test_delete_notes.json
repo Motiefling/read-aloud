@@ -1,0 +1,54 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/notes/{note_id}",
+      "url": "/api/notes/note-a-ch3-shared",
+      "as": "user_b",
+      "note": "someone else's shared note",
+      "status": 403,
+      "body": {
+        "detail": "Only the author can change a shared note"
+      }
+    },
+    {
+      "route": "DELETE /api/notes/{note_id}",
+      "url": "/api/notes/note-b-ch3-private",
+      "as": "user_a",
+      "note": "someone else's private note",
+      "status": 404,
+      "body": {
+        "detail": "Note not found"
+      }
+    },
+    {
+      "route": "DELETE /api/notes/{note_id}",
+      "url": "/api/notes/note-b-ch3-private",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "DELETE /api/notes/{note_id}",
+      "url": "/api/notes/note-b-ch3-private",
+      "as": "user_b",
+      "note": "already deleted",
+      "status": 404,
+      "body": {
+        "detail": "Note not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "notes": {
+      "removed": [
+        "note-b-ch3-private"
+      ]
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

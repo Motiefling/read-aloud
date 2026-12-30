@@ -1,0 +1,63 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "DELETE /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/pre/pre-global-1",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "deleted"
+      }
+    },
+    {
+      "route": "DELETE /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/pre/pre-global-1",
+      "as": "anonymous",
+      "note": "already deleted",
+      "status": 404,
+      "body": {
+        "detail": "Replacement not found"
+      }
+    },
+    {
+      "route": "DELETE /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/mid/pre-long-1",
+      "as": "anonymous",
+      "note": "unknown kind",
+      "status": 404,
+      "body": {
+        "detail": "Unknown replacement kind 'mid'"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/chapters/{chapter_num}",
+      "url": "/api/novels/novel-long/chapters/1",
+      "as": "anonymous",
+      "note": "removing a rule also makes chapters stale",
+      "status": 200,
+      "body": {
+        "id": "ch-novel-long-0001",
+        "novel_id": "novel-long",
+        "chapter_number": 1,
+        "title": "第1章",
+        "title_english": "Chapter 1",
+        "status": "audio_ready",
+        "audio_duration_seconds": 601.0,
+        "audio_file_size_bytes": 100001,
+        "translation_stale": true,
+        "audio_stale": false
+      }
+    }
+  ],
+  "db_changes": {
+    "pre_translation_replacements": {
+      "removed": [
+        "pre-global-1"
+      ]
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

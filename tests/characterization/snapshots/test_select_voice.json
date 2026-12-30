@@ -1,0 +1,225 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/settings/voices/select",
+      "url": "/api/settings/voices/select",
+      "as": "user_b",
+      "note": "global, not per user",
+      "request": {
+        "voice": "am_adam"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "voice": "am_adam"
+      }
+    },
+    {
+      "route": "GET /api/settings/voices",
+      "url": "/api/settings/voices",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "current_voice": "am_adam",
+        "voices": [
+          {
+            "id": "af_heart",
+            "name": "Heart",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "A"
+          },
+          {
+            "id": "af_bella",
+            "name": "Bella",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "A-"
+          },
+          {
+            "id": "af_nicole",
+            "name": "Nicole",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "B-"
+          },
+          {
+            "id": "af_aoede",
+            "name": "Aoede",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "af_kore",
+            "name": "Kore",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "af_sarah",
+            "name": "Sarah",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "af_alloy",
+            "name": "Alloy",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "af_nova",
+            "name": "Nova",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "af_sky",
+            "name": "Sky",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "C-"
+          },
+          {
+            "id": "af_river",
+            "name": "River",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "af_jessica",
+            "name": "Jessica",
+            "accent": "American",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "am_adam",
+            "name": "Adam",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "A"
+          },
+          {
+            "id": "am_michael",
+            "name": "Michael",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "B-"
+          },
+          {
+            "id": "am_fenrir",
+            "name": "Fenrir",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "C+"
+          },
+          {
+            "id": "am_puck",
+            "name": "Puck",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "C+"
+          },
+          {
+            "id": "am_echo",
+            "name": "Echo",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "bf_emma",
+            "name": "Emma",
+            "accent": "British",
+            "gender": "Female",
+            "grade": "B-"
+          },
+          {
+            "id": "bf_isabella",
+            "name": "Isabella",
+            "accent": "British",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "bf_alice",
+            "name": "Alice",
+            "accent": "British",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "bf_lily",
+            "name": "Lily",
+            "accent": "British",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "bm_george",
+            "name": "George",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "B-"
+          },
+          {
+            "id": "bm_lewis",
+            "name": "Lewis",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "B-"
+          },
+          {
+            "id": "bm_daniel",
+            "name": "Daniel",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "C+"
+          },
+          {
+            "id": "bm_fable",
+            "name": "Fable",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "C+"
+          },
+          {
+            "id": "bm_onyx",
+            "name": "Onyx",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "C"
+          }
+        ]
+      }
+    },
+    {
+      "route": "PUT /api/settings/voices/select",
+      "url": "/api/settings/voices/select",
+      "as": "anonymous",
+      "request": {
+        "voice": "xx_nobody"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Unknown voice: xx_nobody"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [],
+  "extra": {
+    "in_memory_voice": "am_adam",
+    "config_yaml_after": "server:\n  port: 8800\ntts:\n  speed: 1.0\n  voice: am_adam\n"
+  }
+}

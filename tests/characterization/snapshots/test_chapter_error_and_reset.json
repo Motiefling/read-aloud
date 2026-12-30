@@ -1,0 +1,107 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/error",
+      "url": "/internal/chapters/ch-novel-long-0030/error",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/chapters/{chapter_id}/error",
+      "url": "/internal/chapters/missing-chapter/error",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    },
+    {
+      "route": "POST /internal/chapters/{chapter_id}/reset-for-tts",
+      "url": "/internal/chapters/ch-novel-short-0001/reset-for-tts",
+      "as": "anonymous",
+      "note": "audio_ready, novel not queued",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "POST /internal/chapters/{chapter_id}/reset-for-tts",
+      "url": "/internal/chapters/ch-novel-long-0031/reset-for-tts",
+      "as": "anonymous",
+      "note": "scraped: refused",
+      "status": 400,
+      "body": {
+        "detail": "Chapter is scraped, can only re-TTS translated/audio_ready/error"
+      }
+    },
+    {
+      "route": "POST /internal/chapters/{chapter_id}/reset-for-tts",
+      "url": "/internal/chapters/ch-novel-long-0042/reset-for-tts",
+      "as": "anonymous",
+      "note": "error is allowed",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "POST /internal/chapters/{chapter_id}/reset-for-tts",
+      "url": "/internal/chapters/missing-chapter/reset-for-tts",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0030": {
+          "status": [
+            "scraped",
+            "error"
+          ]
+        },
+        "ch-novel-long-0042": {
+          "status": [
+            "error",
+            "translated"
+          ]
+        },
+        "ch-novel-short-0001": {
+          "status": [
+            "audio_ready",
+            "translated"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-short": {
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "queued"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 2,
+  "background_tasks": []
+}

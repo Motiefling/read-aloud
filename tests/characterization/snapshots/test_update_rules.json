@@ -1,0 +1,156 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/post/post-long-1",
+      "as": "anonymous",
+      "request": {
+        "replace_text": "Yay Mo"
+      },
+      "status": 200,
+      "body": {
+        "id": "post-long-1",
+        "novel_id": "novel-long",
+        "is_global": false,
+        "find_text": "Ye Mo",
+        "replace_text": "Yay Mo"
+      }
+    },
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/post/post-short-1",
+      "as": "anonymous",
+      "note": "promote to global",
+      "request": {
+        "is_global": true
+      },
+      "status": 200,
+      "body": {
+        "id": "post-short-1",
+        "novel_id": null,
+        "is_global": true,
+        "find_text": "Lin",
+        "replace_text": "Linn"
+      }
+    },
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/post/post-global-1",
+      "as": "anonymous",
+      "note": "demote a global: refused",
+      "request": {
+        "is_global": false
+      },
+      "status": 400,
+      "body": {
+        "detail": "Cannot demote a global rule without a target novel; delete and recreate it scoped to the novel instead."
+      }
+    },
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/pre/pre-long-1",
+      "as": "anonymous",
+      "note": "no fields",
+      "request": {},
+      "status": 200,
+      "body": {
+        "id": "pre-long-1",
+        "novel_id": "novel-long",
+        "is_global": false,
+        "find_text": "叶默",
+        "replace_text": "Ye Mo"
+      }
+    },
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/pre/post-long-1",
+      "as": "anonymous",
+      "note": "wrong kind for this id",
+      "request": {
+        "replace_text": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Replacement not found"
+      }
+    },
+    {
+      "route": "PATCH /api/replacements/{kind}/{rule_id}",
+      "url": "/api/replacements/post/missing-rule",
+      "as": "anonymous",
+      "request": {
+        "replace_text": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Replacement not found"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/replacements/{kind}",
+      "url": "/api/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "post-long-1",
+          "novel_id": "novel-long",
+          "is_global": false,
+          "find_text": "Ye Mo",
+          "replace_text": "Yay Mo"
+        },
+        {
+          "id": "post-global-2",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Dao",
+          "replace_text": "Dow"
+        },
+        {
+          "id": "post-short-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Lin",
+          "replace_text": "Linn"
+        },
+        {
+          "id": "post-global-1",
+          "novel_id": null,
+          "is_global": true,
+          "find_text": "Qi",
+          "replace_text": "Chee"
+        }
+      ]
+    }
+  ],
+  "db_changes": {
+    "post_translation_replacements": {
+      "changed": {
+        "post-long-1": {
+          "replace_text": [
+            "Yeh Mo",
+            "Yay Mo"
+          ],
+          "updated_at": [
+            "2025-01-05 10:00:00",
+            "<now>"
+          ]
+        },
+        "post-short-1": {
+          "novel_id": [
+            "novel-short",
+            null
+          ],
+          "updated_at": [
+            "2025-01-05 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

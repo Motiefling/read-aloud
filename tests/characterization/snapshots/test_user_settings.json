@@ -1,0 +1,229 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/novel_sort",
+      "as": "user_a",
+      "request": {
+        "value": "title"
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/novel_tags",
+      "as": "user_b",
+      "request": {
+        "value": [
+          "chinese",
+          "done"
+        ]
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/hide_read",
+      "as": "anonymous",
+      "request": {
+        "value": false
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/novel_filter",
+      "as": "user_a",
+      "note": "null value",
+      "request": {
+        "value": null
+      },
+      "status": 200,
+      "body": {
+        "status": "saved"
+      }
+    },
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/theme",
+      "as": "anonymous",
+      "note": "unknown key",
+      "request": {
+        "value": "dark"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Unknown setting 'theme'"
+      }
+    },
+    {
+      "route": "PUT /api/me/settings/{key}",
+      "url": "/api/me/settings/hide_read",
+      "as": "anonymous",
+      "note": "missing value",
+      "request": {},
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "value"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "user_id": "local",
+        "settings": {
+          "hide_read": false
+        },
+        "listened": {
+          "novel-short": [
+            2
+          ]
+        },
+        "resume": null,
+        "played": {},
+        "progress": {}
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "user_id": "user-a@example.com",
+        "settings": {
+          "hide_read": true,
+          "novel_filter": null,
+          "novel_sort": "title",
+          "playback_speed": 2.5
+        },
+        "listened": {
+          "novel-long": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "novel-short": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-long",
+          "chapter_number": 6,
+          "position_seconds": 123.5,
+          "playback_speed": 2.5,
+          "updated_at": "2025-01-08 10:00:00"
+        },
+        "played": {
+          "novel-long": "2025-01-08 10:00:00",
+          "novel-short": "2025-01-06 10:00:00"
+        },
+        "progress": {
+          "novel-long": 6,
+          "novel-short": 5
+        }
+      }
+    },
+    {
+      "route": "GET /api/me",
+      "url": "/api/me",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "user_id": "user-b@example.com",
+        "settings": {
+          "chapter_sort": "desc",
+          "novel_tags": [
+            "chinese",
+            "done"
+          ]
+        },
+        "listened": {
+          "novel-short": [
+            1
+          ]
+        },
+        "resume": {
+          "novel_id": "novel-short",
+          "chapter_number": 2,
+          "position_seconds": 0.0,
+          "playback_speed": 1.5,
+          "updated_at": "2025-01-07 10:00:00"
+        },
+        "played": {
+          "novel-short": "2025-01-07 10:00:00"
+        },
+        "progress": {
+          "novel-short": 2
+        }
+      }
+    }
+  ],
+  "db_changes": {
+    "user_settings": {
+      "added": {
+        "local|hide_read": {
+          "user_id": "local",
+          "key": "hide_read",
+          "value": "false",
+          "updated_at": "<now>"
+        },
+        "user-a@example.com|novel_filter": {
+          "user_id": "user-a@example.com",
+          "key": "novel_filter",
+          "value": "null",
+          "updated_at": "<now>"
+        },
+        "user-b@example.com|novel_tags": {
+          "user_id": "user-b@example.com",
+          "key": "novel_tags",
+          "value": "[\"chinese\", \"done\"]",
+          "updated_at": "<now>"
+        }
+      },
+      "changed": {
+        "user-a@example.com|novel_sort": {
+          "value": [
+            "\"recent\"",
+            "\"title\""
+          ],
+          "updated_at": [
+            "2025-01-05 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

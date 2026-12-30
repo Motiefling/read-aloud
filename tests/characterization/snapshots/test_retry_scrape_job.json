@@ -1,0 +1,131 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-short-scrape-failed/retry",
+      "as": "anonymous",
+      "note": "novel not queued",
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-1>",
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-paused-scrape-queued/retry",
+      "as": "anonymous",
+      "note": "novel already queued",
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-2>",
+        "status": "queued"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — retrying scrape",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": "novel-paused",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — retrying scrape",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      },
+      "changed": {
+        "job-paused-scrape-queued": {
+          "status": [
+            "interrupted",
+            "cancelled"
+          ],
+          "current_step": [
+            "Server restarted — waiting for you to resume",
+            "Superseded by retry"
+          ]
+        },
+        "job-short-scrape-failed": {
+          "status": [
+            "failed",
+            "cancelled"
+          ],
+          "current_step": [
+            null,
+            "Superseded by retry"
+          ],
+          "updated_at": [
+            "2025-01-02 11:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "queue_status": [
+            "paused",
+            "scraping"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        },
+        "novel-short": {
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "scraping"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [
+    {
+      "task": "scrape_and_store",
+      "args": [
+        "novel-short",
+        "<uuid-1>",
+        "https://funs.me/book/1234.html"
+      ],
+      "kwargs": {}
+    },
+    {
+      "task": "scrape_and_store",
+      "args": [
+        "novel-paused",
+        "<uuid-2>",
+        "https://www.dxmwx.org/book/999.html"
+      ],
+      "kwargs": {}
+    }
+  ]
+}

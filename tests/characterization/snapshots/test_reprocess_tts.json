@@ -1,0 +1,103 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-long/chapters/1/reprocess-tts",
+      "as": "anonymous",
+      "note": "audio_ready",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-long/chapters/21/reprocess-tts",
+      "as": "anonymous",
+      "note": "translated",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-long/chapters/42/reprocess-tts",
+      "as": "anonymous",
+      "note": "error, no .en.txt",
+      "status": 400,
+      "body": {
+        "detail": "No English text on disk for this chapter; use the regular Re-process to re-translate."
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-long/chapters/30/reprocess-tts",
+      "as": "anonymous",
+      "note": "scraped",
+      "status": 400,
+      "body": {
+        "detail": "Chapter is scraped, cannot re-TTS"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-short/chapters/1/reprocess-tts",
+      "as": "anonymous",
+      "note": "novel not queued",
+      "status": 200,
+      "body": {
+        "status": "queued"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/chapters/{chapter_num}/reprocess-tts",
+      "url": "/api/novels/novel-long/chapters/99/reprocess-tts",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Chapter not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "chapters": {
+      "changed": {
+        "ch-novel-long-0001": {
+          "status": [
+            "audio_ready",
+            "translated"
+          ]
+        },
+        "ch-novel-short-0001": {
+          "status": [
+            "audio_ready",
+            "translated"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-short": {
+          "queue_position": [
+            null,
+            3
+          ],
+          "queue_status": [
+            null,
+            "queued"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 3,
+  "background_tasks": []
+}

@@ -1,0 +1,159 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/novel-short/tags",
+      "as": "user_a",
+      "request": {
+        "tags": [
+          "  Slice  of   Life ",
+          "slice of life",
+          "CHINESE",
+          ""
+        ]
+      },
+      "status": 200,
+      "body": {
+        "tags": [
+          "chinese",
+          "slice of life"
+        ]
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/novel-short/tags",
+      "as": "user_b",
+      "note": "tags are per novel, not per user",
+      "request": {
+        "tags": [
+          "mine"
+        ]
+      },
+      "status": 200,
+      "body": {
+        "tags": [
+          "mine"
+        ]
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-short",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "id": "novel-short",
+        "title": "Short Novel",
+        "source_url": "https://funs.me/book/1234.html",
+        "cover_image_path": null,
+        "total_chapters": 5,
+        "processed_chapters": 5,
+        "status": "completed",
+        "queue_position": null,
+        "queue_status": null,
+        "tags": [
+          "mine"
+        ],
+        "created_at": "2025-01-02T10:00:00",
+        "updated_at": "2025-01-03T10:00:00"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/novel-short/tags",
+      "as": "anonymous",
+      "note": "too long",
+      "request": {
+        "tags": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      "status": 400,
+      "body": {
+        "detail": "Tags can be at most 40 characters"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/novel-short/tags",
+      "as": "anonymous",
+      "note": "too many",
+      "request": {
+        "tags": [
+          "t0",
+          "t1",
+          "t2",
+          "t3",
+          "t4",
+          "t5",
+          "t6",
+          "t7",
+          "t8",
+          "t9",
+          "t10",
+          "t11",
+          "t12",
+          "t13",
+          "t14",
+          "t15",
+          "t16",
+          "t17",
+          "t18",
+          "t19",
+          "t20"
+        ]
+      },
+      "status": 400,
+      "body": {
+        "detail": "A novel can have at most 20 tags"
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/novel-long/tags",
+      "as": "anonymous",
+      "note": "empty list clears",
+      "request": {
+        "tags": []
+      },
+      "status": 200,
+      "body": {
+        "tags": []
+      }
+    },
+    {
+      "route": "PUT /api/novels/{novel_id}/tags",
+      "url": "/api/novels/missing-novel/tags",
+      "as": "anonymous",
+      "request": {
+        "tags": [
+          "a"
+        ]
+      },
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "novel_tags": {
+      "added": {
+        "novel-short|mine": {
+          "novel_id": "novel-short",
+          "tag": "mine"
+        }
+      },
+      "removed": [
+        "novel-long|chinese",
+        "novel-long|cultivation",
+        "novel-short|chinese"
+      ]
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

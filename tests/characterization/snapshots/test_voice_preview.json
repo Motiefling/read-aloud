@@ -1,0 +1,27 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/settings/voices/{voice_id}/preview",
+      "url": "/api/settings/voices/bm_george/preview",
+      "as": "anonymous",
+      "status": 200,
+      "content_type": "audio/wav",
+      "bytes": 7244,
+      "sha1": "36629f56037b"
+    },
+    {
+      "route": "GET /api/settings/voices/{voice_id}/preview",
+      "url": "/api/settings/voices/xx_nobody/preview",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Unknown voice: xx_nobody"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

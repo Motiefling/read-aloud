@@ -1,0 +1,16 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "WS /ws/notifications",
+      "status": "accepted"
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [],
+  "extra": {
+    "connections_after_close": 0
+  }
+}

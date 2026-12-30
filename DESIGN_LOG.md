@@ -1,0 +1,691 @@
+# Design log
+
+Decisions about the app and its architecture: structure, API, data model, UI, users,
+deployment, scraping behavior. Speed and translation-quality work goes in
+[PERF_LOG.md](PERF_LOG.md). Items are numbered D1, D2, …; resolved items are marked, never
+renumbered.
+
+## Current state
+
+- **Architecture:** restructure into ports and adapters, built and waiting for cutover.
+  Branches stack `restructure/phase-0` → `phase-1` → `phase-2a` → `phase-2b`
+  ([D1](#d1-2026-12-10-restructure-into-ports-and-adapters),
+  [D2](#d2-2026-12-10-phase-1-approved-decisions-and-schema-changes),
+  [D3](#d3-2026-12-10-importing-the-old-data), [D8](#d8-2026-12-11-phase-2a-the-new-worker-and-the-stages-around-it-steps-913),
+  [D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)). New code lives in
+  `readaloud/`; `app/` is unchanged and still what runs in production. The cutover checklist is
+  `docs/restructure/CUTOVER.md`; the migration dry run on a fresh production backup comes first.
+- **API behavior today** is pinned by golden snapshots in `tests/characterization/`
+  (58 tests, every route).
+
+## Open items
+
+- **D1:** resolved: Port approved the phase 1 proposal (answers in D2).
+- **D3:** the import has only run on copies. Running it for real is part of cutover (step 14).
+- **D4:** resolved (decision A, [D6](#d6-2026-12-10-decisions-for-phase-2a-a-f)): status
+  stays computed, now in SQL. List 75 ms, queue 106 ms (old 41 / 55), PERF_LOG P8.
+
+- **D7:** resolved ([D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)):
+  migration 0006 fills in the source URLs from the site's chapter list (1,251 of 1,251 on a dev
+  copy). Titles are still empty for recovered chapters; the list has them, if wanted.
+
+- **D8:** gaming mode's "others' VRAM" counts everything that isn't measured as ours (a load's
+  CUDA context, Kokoro until its load is measured). Good enough with a GB-sized threshold; a
+  per-process reading would need NVML on Linux or a Windows performance counter.
+- **D9:** resolved ([D10](#d10-2026-12-12-phase-2b-part-1-finishing-before-the-cutover)): with the URLs filled in, the acquire pool continues; for
+  e03116b8 it finds no chapter after 2,392 (the site's finale).
+- **D11:** resolved (2026-12-12, phase 2b part 1b; Port: yes). Playing a work or marking a
+  chapter listened puts it back on the user's shelf, through the compat routes and /api/v2 alike.
+  A hidden entry is unhidden, keeping its listened marks and tags; a missing one is created. It
+  lives in the library repository (`save_progress` and `mark_listened` go through `add_entry`),
+  so every caller gets it. v2's `PUT /library/{id}/progress` now re-adds instead of answering 404
+  (the work must still be visible). Tests: `tests/compat/test_readd_on_play.py`; no snapshot
+  changed.
+- **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
+  the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
+  (private works) exist, which comes with the redesign.
+- **D14 (post-cutover; Port, 2026-12-12):** run narration loops as separate processes (1.8×
+  for two, against 1.2× for two threads, PERF_LOG P3). Not before the cutover: the cutover ships
+  the tested default of 2 threads. When built, **gaming mode must pause every process** and each
+  must unload its Kokoro. Options: the worker starts its render loops as subprocesses and
+  relays pause/resume to them, or a second worker with `--pools render` and its own `worker_id`
+  (works today, but each process runs its own gaming-mode loop and VRAM accounting, and each
+  must see the other's Kokoro as "ours", not as another program). Or batch Kokoro per call.
+- **D15 (post-cutover):** run the service as a dedicated non-root user (e.g. `read-aloud`,
+  owner of `/opt/read-aloud/data`, write access to `/data`, `User=` in the unit file). Listed in
+  CUTOVER.md section 9; not part of the cutover.
+- **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
+  canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
+  to site aliases.
+  - `core/sources/identity.py` (`source_of`, `canonical_url`) takes an alias map, alias host →
+    canonical host. The map is built from config (`ScraperSettings.alias_map()`, the sites'
+    `aliases`), so there's no per-domain code.
+  - The server uses it when adding a URL, in the compat "Add novel" route and in /api/v2
+    `POST /library`. A URL on an alias finds the existing work instead of creating a second
+    copy.
+  - The migrate CLI passes it to the import (option `site_aliases`). Works added through an
+    alias domain that match a canonical work merge with the existing rule: more audio wins,
+    chapters map by URL (aliases included) then by number, listened marks combine, latest
+    progress wins.
+  - The report lists those merges under `alias_domains`, plus alias-domain works with no
+    canonical twin, whose identity and `source` become the canonical domain while `added_url`
+    keeps the address as added.
+  - Domains without aliases are unchanged.
+  - If a site's aliases turn out not to share its book ids, remove the alias from config; the
+    rule follows. (Port is confirming this with Alan.)
+  - Tests: `tests/unit/persistence/test_alias_identity.py`. The real merge count is in
+    `docs/restructure/final_dry_run.md`.
+- **D13:** resolved (2026-12-12, phase 2b part 1b; Port: yes). With the server bound to
+  localhost, the worker reaches `/internal` through `tailscale serve`, so every tailnet device
+  could reach it. Now every `/internal/*` request must carry the worker token
+  (`internal_api.token`, the same value in the server's and the worker's config), sent as
+  `Authorization: Bearer` (`contracts/v1/auth.py`) and checked in constant time; otherwise 401.
+  The worker sends it on every call, long-polls included, and so does the gaming command.
+  Production refuses to start without a token, with the example's placeholder, or with one
+  shorter than 16 characters. Without a token configured (dev, tests), `/internal` stays open.
+  Tests: `tests/compat/test_worker_token.py`. Cutover steps 3.2, 3.3 and 3.5.
+
+## Timeline
+
+### D1 (2026-12-10): restructure into ports and adapters
+
+**What and why.** The current code mixes concerns: raw SQL in route handlers, the
+translator welded to HF Transformers, a scraper with ~20 `if domain == ...` branches,
+Celery and Redis for a queue that the server already owns, and one 3,000-line frontend
+file. The performance work (vLLM, batched translation, TTS as its own stage) needs a
+pipeline that isn't shaped around one chapter at a time, and the planned directions
+(per-user libraries, uploads, read-along, voice presets shared with CALVIN) each need a
+seam that doesn't exist yet. So the code is being rebuilt as a core written against ports,
+with each technology as a swappable adapter.
+
+**Settled decisions** (from Port, phase 0 handoff):
+
+1. **Document model:** Work → Section → Block → Sentence. The DB holds works, sections and
+   per-stage state; block text per stage and alignment live in one JSON file per section
+   next to the audio. Block ids like `s0012.b0037`; stale outputs are caught by hashes.
+2. **Content vs library:** works are stored once, deduplicated by source identity; library
+   entries (user + work) carry tags, progress, listened sections, settings and notes.
+   Identity is a port, Tailscale the first adapter. Renders are keyed by voice-preset hash,
+   so a voice change re-runs only TTS.
+3. **Stages:** acquire → normalize → translate (only when language ≠ target) → speech-prep
+   → validate (no CJK, no tone-marked pinyin, every source block covered; failures go back
+   to translate) → render. Every output records an input hash and a config hash.
+4. **Queue:** jobs per stage per section, priorities from user order (uploads
+   first-section-first), leases with timeouts, two worker pools in one process,
+   reordering applies to the next lease, pause lets in-flight work finish.
+5. **Contract:** versioned message types in `contracts/`; the worker long-polls
+   `/internal`; Celery and Redis are removed.
+6. **Transition:** current endpoints keep working as a compatibility layer on the new core,
+   checked against the phase 0 snapshots; `/api/v2` is built beside them.
+7. **Migration:** numbered migrations + schema-version table. Existing tags, progress and
+   listened chapters go to Alan's library entries; Port's library starts empty. Notes keep
+   their author. Existing MP3s become renders marked "no alignment".
+
+**Phase 0 (done, `restructure/phase-0`):**
+
+- `tests/characterization/`: 58 tests, 45 golden snapshots covering all 54 HTTP routes and
+  the websocket as three identities, including write paths and the resulting DB and file
+  changes. Deterministic over 4 runs. They record 16 current-behavior bugs, listed in
+  `RESTRUCTURE_PROGRESS.md`; the worst: cancelling a job or removing a novel from the queue
+  deletes its scraped and error chapter rows, and startup marks a still-queued novel
+  `completed` if any chapter has audio.
+- Real-data smoke test over three local novels: no route errors; counter drift
+  (`total_chapters` / `processed_chapters`) and chapter-number gaps confirmed in real data.
+- Translation regression runner and corpus baseline: see [PERF_LOG.md](PERF_LOG.md#2026-12-10-regression-baseline-for-the-restructure-p4-p5).
+
+**Phase 1:** proposed in
+[docs/restructure/PHASE1_PROPOSAL.md](docs/restructure/PHASE1_PROPOSAL.md): folder tree,
+port interfaces, contracts, draft schema, migration mapping grounded in the real data
+(e.g. 3 source URLs that were each added twice, 206 gaps in chapter numbering, 261 GB of
+MP3s that must not be copied), the stage/hash model, the queue/lease model, a 15-step
+order of implementation, and 10 open questions with recommendations.
+
+**Problems found:** the production database's real schema has a `term_dictionaries` table
+and a `novels.dictionary_id` column that `app/database.py` no longer creates (both empty).
+
+### D2 (2026-12-10): phase 1 approved: decisions and schema changes
+
+**Port's answers to the proposal's open questions** (now marked resolved in
+[PHASE1_PROPOSAL.md](docs/restructure/PHASE1_PROPOSAL.md#11-open-questions-all-resolved)):
+
+1. New code goes in a fresh `readaloud/` package beside `app/`.
+2. Same SQLite file; old tables renamed `legacy_*`, not deleted.
+3. The 1333.html pair is the same novel (Alan re-added it after the first copy broke; the
+   title was translated differently). All three duplicate pairs merge by one rule: more
+   audio_ready wins, listened marks combined, latest progress wins, the loser's audio fills
+   chapters the winner lacks.
+4. Replacement rules are shared, recording `created_by`; per-user rules stay possible later.
+5. Section JSON for migrated chapters is written lazily; the legacy reader serves the old
+   `.zh.txt`/`.en.txt` files until then.
+6. In phase 1 the worker writes audio straight to the shared drive; the server records the key.
+7. Migrated translations are stored unaligned (`alignment: none`).
+8. Migrated renders get a `legacy-af_bella` voice preset.
+9. Playback speed: both the per-user default and the per-entry speed; the entry wins.
+10. Translate sampling: repetition penalty 1.15 plus the CJK token block, keeping Alan's
+    numbered chunks and retries (config only for now: `translate_stage` and
+    `translation_models` in `config.yaml.example`).
+11. (Asked during the build.) Phase 0 bug 12 (user data for chapters and novels that don't
+    exist) is **fixed, not reproduced**: the new schema's foreign keys can't hold it, and
+    keeping it would mean columns whose only job is to preserve a bug.
+
+**Changes to the proposal made while building** (each marked in the proposal):
+
+- **Migration `0000_legacy_rename` runs before `0001_initial`.** The new schema reuses three
+  old table names (`notes`, `user_settings`, `jobs`). Consequence: the old app must never
+  start on a migrated database (its `init_db` would recreate empty old tables).
+- **Soft delete** (`works.removed_at`, `sections.removed_at`). The old API's delete routes
+  keep listened marks and notes (bug 3) and rules (bug 4); with foreign keys those can only
+  stay if the section or work row stays. Soft delete keeps them anchored without dangling
+  references, and is the better behavior for a shared library anyway.
+- **`sections.number`**: the source's chapter number, unique among live sections. The old
+  routes address chapters by number; `ordinal` stays the gap-free reading order.
+- **`stage_records.output_key`**: where a stage's output lives. For migrated chapters it is
+  the old text file (`legacy/novels/<id>/chapter_NNNN.zh.txt`), so the legacy reader can find
+  it without guessing (merged sections may live in the other copy's folder).
+- **`jobs.render_key` defaults to `''`**, not NULL: SQLite treats NULLs as distinct, so
+  `UNIQUE (section_id, stage, render_key)` would not hold for non-render jobs.
+- **Transitional `compat_*` tables**, used only by the compatibility layer and dropped at
+  cutover: `compat_work_state` (stored `total_chapters`/`processed_chapters`, which the old
+  API exposes with their drift, and `queue_status` active/scraping), `compat_jobs` (the
+  whole-novel jobs `/api/jobs` lists and the old worker updates) and `compat_settings`
+  (which user's entry carries the old shared tags).
+- **Old-vocabulary status is derived** (`readaloud/core/legacy/status.py`): chapter status
+  from jobs, stage records and renders; novel status from the queue and audio. A queued
+  novel is never `completed` (the fix the handoff asked for, bug 5).
+- **`translated` chapters get a render job**, not a speech_prep job: the old worker does
+  speech prep and TTS together.
+
+### D3 (2026-12-10): importing the old data
+
+**What was built.** `readaloud/adapters/persistence/sqlite/legacy_import/` (read, plan,
+write, checks), run as migration `0002_import_legacy` by
+`python -m readaloud.apps.cli.migrate`. It plans every new row from the old data first
+(pure, no writes), inserts them, then runs 11 invariant checks inside the same transaction
+and rolls back if any fails. The strongest check rebuilds the old tables from the new ones
+(`legacy_view.export_rows`) and compares them column by column with the old rows.
+
+**Results on the real data** (two fresh copies of the production backup; full report in
+[docs/restructure/migration_dry_run.md](docs/restructure/migration_dry_run.md)):
+
+| | Before | After |
+|---|---:|---:|
+| Novels → works | 125 | 122 (3 merged) |
+| Chapter rows → sections | 135,701 | 129,619 |
+| Listened marks | 14,708 | 14,681 |
+| Playback rows → progress | 118 | 116 |
+| Audio_ready chapters → renders | 55,667 | 55,467 |
+
+- **Where the differences go:** 3,203 chapter rows belong to 3 novels that no longer exist
+  (dropped, counted); 2,879 chapters of the merged copies map onto their winners' sections;
+  2 listened marks point at missing chapters (dropped, listed); 25 listened marks and 2
+  progress rows existed in both copies of a merged pair (combined; latest progress wins);
+  200 of the losers' MP3s duplicate audio the winners already have (left on disk, unused).
+- **Merges:** 1978 and 2462 map chapter for chapter by URL. 1333's copies share no chapter
+  URLs, so chapters map by number; the loser fills one chapter the winner was missing
+  (its counters go 299→300, 237→238). Two paused queue entries of losers are dropped.
+- **All 11 invariants pass.** All 55,467 renders point at an MP3 that exists (checked by
+  listing `N:\Read-Aloud\novels - Dev Copy`, read only).
+- **Novel status now derived:** 42 novels read differently, all queued or paused ones that
+  were stored as `completed` (41) or `failed` (1); they now read `pending`.
+- **Deterministic:** two runs on fresh copies gave identical reports and identical
+  databases (per-table SHA-256 over every row, `python -m readaloud.apps.cli.db_digest`).
+- **Not found in the proposal's survey:** the 3,203 orphan chapter rows; "first chapter
+  number isn't 1" is 7 novels among live ones (the proposal's 9 included deleted novels).
+
+### D4 (2026-12-11): the compatibility layer and three data-integrity fixes
+
+**What was built.** `readaloud/apps/server/compat_app.py` and `routes/compat/`: every old
+`/api` and `/internal` route reimplemented on the repository (eight routers: novels, chapters,
+jobs, queue, me, notes, replacements, internal). The voice-settings routes and the websocket
+touch no database, so the old routers are mounted unchanged (bug 7, voice selection rewriting
+`config.yaml`, stays with them). Not deployed: production still runs `app/`; background
+scraping arrives with the acquire pool (step 9).
+
+**How it is checked** ([tests/compat/README.md](tests/compat/README.md)): the 58 phase 0
+characterization tests run unchanged against the new app. The fixture is seeded in the old
+schema and migrated by the real import; DB changes are diffed on the legacy export (new tables
+rebuilt in the old shape), so they compare directly with the phase 0 snapshots. **41 match
+their phase 0 snapshot byte for byte; 17 differ on purpose**, each only in the fields of one
+fix. The phase 0 snapshots are untouched (the old app still passes all 58); the regenerated
+ones live in `tests/compat/snapshots/`.
+
+**The fixes the handoff asked for** (each regenerated only its own snapshots):
+
+- **(a) Cancelling a job or removing a novel from the queue keeps its chapters.** Before, every
+  chapter not `audio_ready`/`translated` was deleted (17 rows in the fixture) and the `.zh.txt`
+  files were orphaned; the real data shows the damage: 1,256 such orphan files for one novel.
+  Now pending and leased jobs are cancelled and nothing is deleted. The stored counters are
+  still set to the translated + audio_ready count, as before. (`test_cancel_job`,
+  `test_remove_from_queue`)
+- **(b) A queued novel is never `completed`.** Novel status is derived
+  (`core/legacy/status.py`): queued → `processing` while a worker is on it, else `pending`;
+  not queued → `failed` / `completed` (has audio) / `pending`. Nine snapshots change only in
+  that field. (`test_startup_rewrites_state` and the eight listed in the README)
+- **(c) A partial reorder can't leave two novels at one position.** The listed novels go
+  first in the given order; the others keep their relative order after them;
+  `queue_order.position` is UNIQUE. (`test_reorder_queue`)
+- **Bug 12** (Port, D2): nothing dangling is stored. Five snapshots.
+
+**Behavior decided while building** (not covered by a snapshot):
+
+- Adding a URL whose canonical identity already exists reuses that work (re-scrapes it)
+  instead of creating a duplicate, per settled decision 2. The old API made a second copy;
+  that is how the three duplicate pairs came about.
+- Renders the old worker reports get the preset `legacy-<current voice>`.
+
+**Real data** (`python -m tests.compat.smoke_real_data`: old app on the backup, new app on its
+migrated copy, 54 read calls for the 3 local novels as 3 identities): 46 of 54 responses
+identical. The other 8 differ only in derived status (42 novels), the 3 merged-away copies
+(absent from lists, their jobs and listened marks moved to the merged work), the 2 orphan
+listened marks, and the merged 1333 work's recomputed counters.
+
+**Problem: deriving status is slower.** The old app read a stored `status` column; the new
+one derives it from jobs, renders and stage records. After moving large lookups to
+one-scan-per-table and pinning join orders: the 6,500-chapter list takes 290 ms (old 40 ms),
+`/api/queue` 563 ms (old 62 ms; the PWA polls it every 10 s while the queue view is open),
+`/api/me` 103 ms (old 32 ms); medians of 7 calls, figure and method in [PERF_LOG
+2026-12-11](PERF_LOG.md#2026-12-11-api-latency-of-the-compatibility-layer-p8). Fine for one household; if it matters, the repository can keep a
+derived status per section, updated on every write (open question for Port).
+
+### D5 (2026-12-11): the queue core and /internal/v1
+
+**What was built.** `readaloud/core/queue/`: pure rules (`rules.py`), a `QueueService`
+that applies them through a `JobStore` port (`core/ports/queue.py`), lease inputs
+(`inputs.py`) and result recording (`results.py`). The SQLite adapter implements the port on
+the `jobs` and `queue_order` tables. `/internal/v1` (`apps/server/routes/internal_v1.py`)
+serves `contracts/v1`: `POST leases` (long-polls up to 30 s when idle), `heartbeat`,
+`results`; an unknown contract version gets 409 with the supported list. No worker uses it
+yet; the current worker stays on the old `/internal` until step 11.
+
+**Rules as built** (proposal section 8):
+
+- Priority at lease time, so a reorder or pause applies to the very next lease:
+  `priority_hint` (higher first), then queue position, then section ordinal, then stage,
+  then oldest job. Paused works get no new leases; their leased jobs still finish.
+- **Upload boost:** an uploaded work's first section gets `priority_hint = 1` and jumps the
+  queue; its later sections don't start translating until section 1 has audio.
+- **Leases:** translate and render 10 min, acquire 5 min (config `queue.lease_seconds`),
+  extended by heartbeats. Expired leases are returned on every lease call (no sweeper): back
+  to pending with one more attempt, failed after 3. A result for an expired or re-leased
+  lease is refused (`Ack accepted=false`, reason `lease expired` / `superseded`).
+- **Failures:** `permanent` fails at once; `retryable` and `oom` count as an attempt.
+- Lease inputs: translate leases carry the source blocks with the translate-stage rules
+  applied (`pre_rules_applied`); for migrated chapters the blocks are built from the old
+  `.zh.txt` on the fly (decision 5: section JSON is written the first time a stage stores
+  output). Render leases carry sentences (speech-prep rules applied) and the voice preset.
+- A translate result becomes the section JSON's aligned translation layer and a translate
+  stage record, and queues a render job; a render result becomes a render row
+  (`alignment = full` when timings were sent).
+
+**Verified** with a fake clock on two backends, an in-memory store and SQLite (same
+scenarios, `tests/unit/core/test_queue_service.py`): order, expiry and the 3-attempt limit,
+heartbeats, late results, reorder, pause, the upload boost, failures, separate pools. End to
+end through the app on the migrated fixture (`tests/compat/test_internal_v1.py`): translate
+lease → result → render lease → result, a late result after expiry, an OOM report, the 409,
+and an idle long-poll.
+
+**Deferred:** proposal rule 4 ("render jobs before translate jobs of later sections") is
+met for now by the two pools running side by side; if the translate pool races ahead in
+practice, a per-work lead limit can be added to `rules.eligible`.
+
+### D6 (2026-12-10): decisions for phase 2a (A–F)
+
+Port's decisions on the phase 1 open questions plus two new ones, recorded with the handoff
+for phase 2a (steps 9–13 on `restructure/phase-2a`). Built as noted under each.
+
+- **A. Status speed:** status stays computed (the old app's stored counters drifted, phase
+  0 bugs 2 and 5). Made fast instead: one SQL `CASE` (`legacy_view.STATUS_SQL`) mirrors
+  `core.legacy.status` and is tested against it for every combination of facts. The chapter
+  list is one query. Migration `0003_status_indexes` adds three covering indexes, and the
+  store sets a page cache and mmap per connection (config `database:`; mmap must stay off
+  if the DB file is on a network drive). The status rules now exist twice, in Python (single
+  sections, the facts some write paths need) and in SQL (lists, counts); the equivalence
+  test is what keeps them together. Numbers: PERF_LOG 2026-12-10 (P8). *Built.*
+- **B. Re-adding a URL:** reuse the existing work and fetch only chapters that don't exist
+  yet; never re-scrape existing ones. A second user adding it just gets a library entry,
+  with no scraping or GPU work.
+- **C. Cleanup:** the 200 duplicate loser MP3s are deleted at cutover, after the rollback
+  window. Nothing is deleted in phase 2a.
+- **D. No login:** in production config, requests without a `Tailscale-User-Login` header
+  are refused with a clear error; the `local` user exists only in dev config.
+- **E. vLLM lifecycle:** the worker starts vLLM in WSL when work arrives, health-checks it,
+  puts it to sleep after a few idle minutes and shuts it down after a longer idle period
+  (both in config). Localhost only.
+- **F. Gaming mode:** pause = stop leasing, let in-flight work finish, sleep vLLM, pause
+  narration. Triggers: a manual toggle (API endpoint plus a command on Port's PC) and an
+  automatic one when other programs' VRAM passes a threshold, resuming after it stays below
+  for a set time. Narration on CPU while paused is a setting, off by default.
+
+### D7 (2026-12-10): bug 17, chapters lost after a restart, and their recovery
+
+**Question.** "Strongest Abandoned Young Master" (e03116b8) has rows for chapters 1–1,143,
+but `.zh.txt` files for 1–2,392. Alan says the rows vanished when he restarted the home
+server while the novel was being processed. Why, and can the new design lose rows that way?
+
+**Cause (bug 17), from the old code and the dev DB's job history.**
+1. A restart runs `_mark_stale_jobs_interrupted`: the running "processing" job becomes
+   `interrupted`, but the novel goes from `active` back to `queued`, so the worker carries on.
+2. The worker's next lease (`GET /internal/work/next`) finds no *running* job and creates a
+   new one. The novel now has a stale interrupted job next to a live one.
+3. The PWA shows the interrupted job with **Resume** and **Dismiss**. Dismiss calls
+   `DELETE /api/jobs/{id}` with no confirmation, the same route as Cancel. That removes the
+   novel from the queue and runs `DELETE FROM chapters WHERE status NOT IN ('audio_ready',
+   'translated')` (phase 0 bug 1).
+
+The job history fits: eight "Superseded by retry" jobs on Dec 6 (each a restart then a
+Resume), then at 23:45:08 a Resume and at 23:45:12 a "Cancelled by user" on the second
+interrupted job: two clicks four seconds apart. On Dec 7, chapters 944–1,143 were scraped
+again as new rows ("Scraped 200 chapters"); 1,144–2,392 stayed lost. Two other novels lost
+one chapter each through the same delete (ba2fd56a ch. 5, after "Removed from queue";
+e71cf45b ch. 487).
+
+**Reproduced** in `tests/characterization/test_restart_dismiss.py`: restart → worker lease
+→ Dismiss on the old app deletes the fixture novel's 13 scraped and 4 error chapters.
+
+**Why the new design can't.** The same steps on the new app keep all 45 chapters
+(`tests/compat/test_restart_dismiss.py`): cancel/dismiss only cancel jobs (fix (a));
+startup only releases leases; a chapter delete is a soft delete.
+`tests/unit/persistence/test_no_destructive_sql.py` pins that section rows are hard-deleted
+in exactly one place, `remove_work` (the explicit "delete novel" route), and that
+`remove_work` / `remove_section` are called only from the two delete routes.
+
+**Recovery in the migration** (`0004_recover_orphan_sources`, `legacy_import/recover.py`).
+For every live work, a non-empty `chapter_NNNN.zh.txt` whose number has no section becomes
+a section with acquire + normalize done (old status `scraped`), no title, no source URL,
+and a pending translate job if the work is queued; the work's ordinals are renumbered by
+chapter number. A user deleting a chapter in the old app also deleted its text files, so
+a file without a row was never deliberately deleted. Folders of merged-away copies and
+deleted novels are counted, not recovered. The migration refuses to run without the novels
+folder unless told to skip, so it can't be recorded as done without having looked.
+On a fresh dev copy, listing `novels - Dev Copy` (read only): **1,251 chapters recovered**,
+1,249 of them e03116b8's 1,144–2,392, plus ba2fd56a ch. 5 and e71cf45b ch. 487; 7 empty
+files skipped; e03116b8 now lists 2,384 chapters (935 narrated, 1,449 scraped).
+
+**Repair script for the current app** (`scripts/recover_orphan_chapters.py`, stdlib
+only): dry run by default, `--apply` to insert `scraped` rows, refuses without an existing
+backup copy. On a fresh dev copy it found the same 1,251, a second run found 0, and the old
+app's real-data smoke test ran on the repaired copy with no errors. Instructions for Alan:
+`docs/restructure/recovery_instructions.md`, including "avoid Dismiss/Cancel until cutover".
+Open item D7: recovered chapters have no source URL, so "check for updates" fails on that
+novel in the old app ("scrape more chapters" still works).
+
+### D8 (2026-12-11): phase 2a, the new worker and the stages around it (steps 9–13)
+
+**What was built** (branch `restructure/phase-2a`; numbers in PERF_LOG 2026-12-11):
+
+- **Acquire (step 9):** `apps/server/acquire_pool.py` runs in the server process and works
+  through `acquire_requests` (migration 0005): one row per work with a remaining count, one
+  transaction per chapter, so a crash or restart resumes after the last stored chapter and no
+  path deletes anything (bug 17). Each chapter becomes a section with its section JSON (source
+  layer, normalized into blocks by `core/stages/normalize.py`) and acquire + normalize records,
+  and gets a translate job if its work is queued. Decision B is built here: the add-novel route
+  gives a second user a library entry only, and the pool continues past the last chapter's
+  "next" link without fetching any known chapter again.
+- **Sources (step 10):** `core/ports/source.py` with capabilities (`needs_browser`, `has_toc`,
+  `paginated_chapters`, `has_cover`); `adapters/sources/` has a base class, the fetchers (httpx,
+  Playwright, a recording wrapper for fixtures) and one module per site holding only that site's
+  rules. Selectors stay in config. The old scraper is wrapped (`apps/server/legacy_source.py`) as
+  the fallback; dxmwx.org uses it until one of its real pages has been recorded (the site
+  answered HTTP 520 when the fixtures were taken).
+- **Translate (step 11):** `core/stages/translate/` on a `TranslationEngine` port
+  (`core/ports/translation.py`); the vLLM adapter (`adapters/translation/vllm/`: HTTP client,
+  the WSL server with sleep mode on localhost, the token-block plugin moved from bench).
+- **Validate (step 12):** `core/validation/` (pure checks) and `core/stages/validate.py`, the
+  server's gate between translate and render: speech prep (`core/stages/speech_prep.py`: speech
+  rules, full-width forms made plain, tone marks stripped from names, sentences) then every
+  check; a failure sends the translate job back (failed after `max_attempts`), so nothing reaches
+  TTS without passing.
+- **Render (step 13):** `core/ports/tts.py`, `adapters/tts/kokoro.py` (sentence by sentence,
+  voice mixes), `adapters/audio/assemble.py` (gaps, normalising, MP3), `core/stages/render.py`
+  (layout and the alignment file `audio/<work>/<section>/<preset>.align.json`: sentence and
+  block spans, monotone, contiguous, ending at the audio's end).
+- **The worker:** `python -m readaloud.apps.worker`. `HttpWorkSource` long-polls
+  `/internal/v1`; a translate pool (up to 10 sections at once on vLLM), a render pool (one
+  section at a time) and a control loop (VRAM readings → gaming mode, server control, heartbeats,
+  engine sleep/stop).
+- **Decision E:** `core/worker/lifecycle.py` (start when work arrives, sleep after
+  `sleep_after_idle_s`, stop after `stop_after_idle_s`, sleep at once when paused);
+  `apps/worker/engine_manager.py` carries it out and measures each transition's VRAM change.
+- **Decision F:** `core/worker/gaming.py` (manual setting over auto; pause when others' VRAM
+  passes the threshold, resume after it stays below for the hold time; `VramAccount` = device
+  use − baseline − ours); `/internal/v1/control` (the worker reports and picks up the setting),
+  `/api/worker` (for the redesigned PWA), `python -m readaloud.apps.cli.gaming on|off|auto|status`
+  and `scripts/gaming.bat`. CPU narration while paused is `worker.gaming.cpu_narration_while_paused`.
+- `python -m readaloud.apps.server` runs the new server (localhost by default).
+
+**Changes from the proposal and the phase 1 code:**
+- Acquire runs from a per-work request table, not from jobs in the `acquire` pool. A chapter's
+  URL is only known after fetching the one before it, so a per-section job queue didn't fit; the
+  table is just as restart-safe and needs no leases (one server process).
+- SQLite sessions are now `BEGIN IMMEDIATE`. With the worker's concurrent results, deferred
+  transactions failed with "database is locked" when two tried to upgrade at once (found by the
+  end-to-end test). Sessions now queue on the 30 s busy timeout; reads are serialized with writes,
+  which is fine for one household.
+- The validate gate runs on the server when a translation arrives, rather than as its own leased
+  job: it is cheap (a few ms) and must happen before a render job exists.
+- The gaming toggle lives on the server (in memory: a restart goes back to auto) so the
+  redesigned PWA and the command reach it the same way; the worker polls it.
+- Two validate false positives, found by the gaming-mode run (22–32 of 60 chapters bounced to
+  "error"): full-width separators counted as CJK, and an empty speech block (a speech rule
+  deleting "(To be continued.)") was treated as dropped. Lines without Chinese now skip the
+  translation checks, speech prep makes full-width forms plain and drops CJK punctuation (never
+  Chinese characters), and an empty speech block is allowed. Tests cover both.
+- `GamingMode.settle` sets the ignore-window instead of extending it: after vLLM started,
+  readings were being ignored for the whole 15-minute start timeout.
+
+### D10 (2026-12-12): phase 2b part 1, finishing before the cutover
+
+Branch `restructure/phase-2b` (from `phase-2a`). Nothing in production changed.
+
+**Narration loops.** `worker.render_loops` sets how many render loops the worker runs. Each loop
+has its own TTS engine instance, because `KokoroEngine` holds a lock per instance, so loops sharing
+one engine would take turns. Gaming mode stops every loop from leasing and unloads every engine;
+`test_render_loops_run_side_by_side_and_gaming_mode_pauses_every_loop` checks this with 3 loops.
+Default 2: two threads give 1.2×, two separate worker processes 1.8×.
+`tts.cpu_threads` (default 1) stops PyTorch's idle CPU threads spinning on about 7 cores. Details
+in [PERF_LOG 2026-12-12](PERF_LOG.md#2026-12-12-narration-loops-threads-vs-processes-p3-phase-2b).
+Running the loops as subprocesses is a design question for Port (open item D14).
+
+**Chapter addresses for recovered chapters (D7, D9 resolved).** The 1,251 sections that
+migration 0004 recovered had no `source_ref`, so neither "check for updates" nor the acquire
+pool could continue past them.
+- *Port:* `Source.table_of_contents(url) -> list[TocEntry(url, title)]`, for sources with
+  `has_toc`. The base adapter fetches the book page and follows `full_toc_url` when the page
+  shows only part of the list.
+- *funs.me:* the book page lists only the first 30 chapters. Its "顯示完整章節列表" button goes
+  to `/book/showall.html`, which marks the session "show all" and redirects back to the
+  referring book page, now listing every chapter (sometimes on the alias host `fun8.us`). Sent
+  without a Referer it answers 500. So the fetchers gained an optional `referer`, and the
+  adapter asks for the full list in the same session, with the book page as referrer.
+- *Matching rule* (`core/sources/url_backfill.py`, pure): a missing section takes the list
+  entry at its number plus the offset of the nearest known section. Addresses compare by path,
+  so an alias host still matches. It stays unmatched, with a reason, when there's nothing to
+  line up with, when the known neighbours below and above disagree on the offset, when the
+  position is outside the list or already taken, or when a stored title contradicts the entry's.
+  Titles agree on a prefix, since the old scraper cut long titles short, and "Untitled" counts
+  as no title.
+- *Where it runs:* migration 0006 at cutover (it needs a `toc_lookup` option, which the migrate
+  CLI provides; without one it refuses rather than being recorded as applied, unless
+  `skip_url_backfill` is set). It also runs from `python -m readaloud.apps.cli.backfill_urls`
+  (a dry run by default) at any time. The SQL is in `adapters/persistence/sqlite/url_backfill.py`;
+  the lookup that fetches through the source adapter is in `apps/cli/toc_lookup.py`, with an
+  optional cache so a dry run and the real run see the same lists.
+- *Result on a dev copy:* all 1,251 filled, 0 unmatched. Each of the three works has one
+  consistent offset. Book 1286 (Strongest Abandoned Young Master): 2,393 list entries, 1,135
+  known chapters line up at offset 0, and 1,249 filled. Books 1024 and 2139 have offset −1 (no
+  prologue entry), 1 chapter each. There is **no chapter 2,393**: list entry 2,392 is the last,
+  titled "第二二六六章 你在哪裡（大結局）" (the finale), and its page has no "next" link. A
+  "check for updates" through the acquire pool now finishes `done` with no new chapter; before,
+  it failed with "the last chapter has no source URL".
+- *Live requests:* the chapter lists, then 1 chapter page for the "next" link
+  (`bench/results/phase2b/url_backfill.json`). Lists are cached in `dev-data/work/url_backfill/`.
+
+**Drag-to-reorder.** `pwa/sortable.min.js` (SortableJS 1.15.6) differed from the official build in
+two places. An extra `}` in the drag-over handler (byte 25,322) made it a syntax error, so
+`Sortable` was never defined. A `?` had become `&&` in the shift-select code (byte 42,358). The
+version and path were right; the file itself was corrupt, apparently hand-edited or badly
+copied. It is replaced with the official build, which is now byte-identical (SHA-256 checked).
+The app shell is fetched network-first, so devices get the fixed file without a cache bump.
+Why it seemed to work sometimes: after the error, the page loads SortableJS from the jsDelivr CDN
+as a fallback. `bench/rehearsal/pwa_reorder_check.py` drives the queue in headless Chromium
+against the new server, dragging the last work above the first, then reloading:
+
+| `sortable.min.js` | CDN | Page error | Drag reorders, saved after reload |
+|---|---|---|---|
+| before the fix | blocked | `Unexpected token 'function'` | **no** (`Sortable` undefined) |
+| before the fix | reachable | same | yes, via the CDN copy |
+| fixed | blocked | none | **yes** |
+
+So in production, drag worked only when a device could fetch the CDN copy. The fix makes the
+local file work on its own.
+
+**/api/v2 skeleton** (`apps/server/routes/v2/`, `docs/api/v2.md`): read endpoints for works,
+sections (paged, with stage records, computed status and the latest render), a section's active
+jobs, renders (MP3 and alignment file) and the queue, plus the signed-in user's library: list,
+add, remove, and progress get and put. `GET /api/v2` returns the list of what isn't built yet.
+Removing a library entry hides it: migration 0007 adds `library_entries.removed_at`, and adding
+the work again brings back its progress, marks and tags. This is a **schema change**, a nullable
+column, made because the handoff asked for remove and nothing may be hard-deleted: for Port's
+review. Status values are still the compat API's; the new vocabulary is listed as unfinished.
+Contract tests compare v2 with the compat routes on the same fixture.
+
+**Production config safety.** The live database is on the server's local disk on purpose
+(SQLite over the network share risks corruption), and only `data_dir` is on the shared drive.
+`apps/server/startup_checks.py` makes the new server refuse to start, exit code 78, when:
+- the database file doesn't exist. The check opens it read-only, so it never creates one.
+- it exists but has pending migrations, or isn't a database at all.
+- in production (`require_login` on), `database_path` or `data_dir` is relative.
+
+New databases are made on purpose with `migrate --create`. The unit file in `CUTOVER.md` has
+`RestartPreventExitStatus=78`, so a refused start doesn't loop. `config.yaml.example` shows the
+production layout with generic paths: the database on local disk, `data_dir: /data`, and a bind
+to `127.0.0.1`.
+
+**Cutover plan:** `docs/restructure/CUTOVER.md` has the checklist with a check per step, the new
+unit file in full plus its diff, rollback (about 10 minutes, back to tag `1.0.0`), the cleanup
+after the window, and the open questions for Alan. Machine-specific values go in the gitignored
+`CUTOVER.local.md`. Binding to localhost changes one more thing: the worker can no longer reach
+`/internal` at `http://<server>:8800` and has to go through `tailscale serve` (open question 2
+there, and D13 here).
+
+**Also:** the PC's hostname, used as a worker id in tests and a bench config, was replaced with
+generic ids. The bench scripts now migrate their copies with `skip_url_backfill`.
+
+### D12 (2026-12-12): the catalog model, a refinement of decision 2 (content vs library)
+
+**Decided by Port and Alan:** a model like a household media server. Everyone can browse the
+whole **catalog** of works; each user keeps their own **shelf** (library entries). Decision 2
+already split shared content from per-user library entries. This adds who may *see* a work.
+
+**The rules** (`core/catalog.py`, pure):
+- A work's `visibility` is `catalog` (everyone sees it) or `private` (only `added_by` sees it).
+- **Defaults** (`default_visibility(kind)`): works from web sources go to the catalog; uploads
+  (future: EPUB, PDF, MOBI) are private to whoever added them.
+- `can_see(work, user)`: catalog works, plus the user's own private ones. Every feature uses it;
+  another user's private work answers 404 everywhere, as if it didn't exist.
+- **Sharing** (`visibility_change_refused`): only `added_by` changes a work's visibility. Private
+  → catalog is always allowed. Catalog → private is refused while other users have the work on
+  their shelf, because it would vanish from their libraries.
+
+**Data:** migration 0008 adds `works.visibility` (NOT NULL, default `catalog`, CHECK) and
+`works.added_by` (references `users`), with an index. Migrated works are all `catalog` (all are
+web serials), added by the main listener (Alan). The migration finds him without naming him in
+code: the import already records the user with the most activity as the owner of the old shared
+tags (`compat_settings.tags_owner`). Phase 2b part 1b: that is a guess, so the migrate CLI's
+`--catalog-owner <login>` (option `catalog_owner`) sets it explicitly; the report and the console
+name the chosen login, whether it was given or guessed, and how many works it was applied to, and
+the cutover checks it before continuing. On a fresh dev copy the guess picks the only user left
+after the import (Alan's login), for all 122 works.
+
+**API** (`/api/v2`, `docs/api/v2.md`):
+- `GET /catalog`: what the caller can see, by title, with filters (text in title, original
+  title or author; kind; site; source language; on or off my shelf) and paging.
+- `POST /library` with `work_id` or `url`: a URL already in the catalog, in any spelling,
+  matched by canonical identity, only creates a library entry. No acquire request, no jobs, no
+  queueing, no GPU work; a test checks the job, acquire and queue counts don't move. A URL not in
+  the catalog answers 404 (adding new works isn't in v2 yet).
+- `PUT /works/{id}/visibility`: share or unshare.
+- Every existing v2 route filters by `can_see`: works, sections, renders, audio, the library and
+  the queue.
+- `added_by` is shown to the caller only as `added_by_me`, never as another user's login.
+
+**Compat routes and the current PWA:** unchanged in behavior. A work added through the old "Add
+novel" now records `added_by` = the caller and the default visibility (`catalog`). The compat
+routes don't filter by visibility; that's safe while every work is a web serial (all `catalog`),
+and private works only arrive with uploads, which come with the redesign. (Open item D11 is the
+compat routes ignoring a removed library entry; same reasoning.) The catalog screen comes with
+the frontend redesign.
+
+Tests: `tests/compat/test_catalog.py` covers the rules, 0008 on the fixture, private works
+invisible on every v2 route, the filters, add-by-URL without fetching, sharing, and the compat
+add route.
+
+### D17 (2026-12-12): phase 2b part 1b: Port's and Alan's answers before the cutover
+
+**Port's answers to part 1:**
+- **Narration as processes:** post-cutover (D14).
+- **History:** rewrite the unpushed commits, don't squash.
+- **0007 and 0008:** approved, with an explicit catalog owner.
+- **A removed work comes back when played:** yes (D11).
+- **A worker token on `/internal`:** yes (D13).
+
+What was built for each:
+- **Worker token** (D13): `internal_api.token`, `contracts/v1/auth.py`, middleware on `/internal/*`,
+  sent by the worker and the gaming command; production refuses to start without a proper one.
+- **Re-add on play** (D11): in the library repository, so the compat routes and /api/v2 both do it.
+- **Catalog owner** (D12): `migrate --catalog-owner <login>`. The report and the console name the
+  chosen login, whether it was given or guessed, and how many works it covers. The cutover passes
+  it explicitly and checks the line. On a fresh dev copy the guess is Alan's login (122 works).
+
+**Alan's answers** (CUTOVER.md "Questions for Alan: answered"):
+- `tailscale serve` targets `localhost:8800` and forwards every path, so the worker uses the serve
+  URL, and direct access to port 8800 stops at the cutover by design.
+- `/data` is a network share whose file server restarts around Sunday midnight, and a cron job then
+  restarts read-aloud. So:
+  - `RequiresMountsFor=/data` stays in the unit file;
+  - the cutover is any evening but Sunday, finished well before midnight on a Saturday;
+  - the checklist confirms the cron job still names `read-aloud`;
+  - after the first weekly restart in the rollback window, a check of the service and worker
+    (CUTOVER.md 8b).
+- The real server config has site aliases and `ttkan.co: use_browser: true`. Both are kept and
+  are now in `config.yaml.example`, with a test per alias (`tests/unit/sources/test_aliases.py`).
+  Its relative `database_path`, `0.0.0.0` bind and `celery` section are dropped in the new config.
+  D16 is what aliases don't cover yet.
+
+**The share dropping out.** I checked what happens when `/data` disappears mid-work, and closed two
+gaps (`tests/compat/test_share_outage.py`):
+- The server records a narration only once it can see the MP3 with the size the worker reported,
+  plus its timing file. Before, it recorded whatever the worker said. Otherwise it answers 503
+  and records nothing; the lease stays and is retried.
+- The timing file is now written under a temporary name and renamed, as the MP3 and the section
+  JSON already were. A half-written file never has a final name.
+
+What was already right, now tested:
+- a result whose files can't be written fails as a whole (one transaction, 503), and the lease
+  expires back to pending and is leased again;
+- a failed write on the worker is a retryable failure;
+- the restart after the share returns releases every lease.
+
+### D18 (2026-12-13): phase 2b part 2: alias dedup, reliable tests, final dry run
+
+- **Alias dedup (D16, decided):** a work's identity uses the canonical domain from config; adding
+  by an alias URL finds the existing work, and the import merges alias duplicates with the usual
+  rule and reports them. On the production backup: **0** works were on alias domains, so nothing
+  merged (`final_dry_run.md`).
+- **Gaming-mode tests:** they were flaky because the worker read the real clock
+  (`time.monotonic`) for gaming mode's hold and settle windows, slept for real (2 s after
+  unloading Kokoro, 1–10 s in the loops), and the tests ran the worker's threads against
+  wall-clock waits. Under load (CALVIN on the GPU, a busy CPU) a control tick could land outside
+  a window. Changes:
+  - The worker and the engine manager take an injectable `clock` and `sleep`; production
+    defaults are unchanged.
+  - Each loop's single step is a method (`translate_once`, `render_once`).
+  - The two gaming tests drive the worker step by step on a fake clock: no threads, no real
+    sleeps, no long polls.
+  - They now check the 300 s hold exactly (paused at 299 s, resumed at 301 s), and that no lease
+    is taken while paused.
+  - Results: the full suite passed 5 times in a row (392/392 each) with CALVIN running. The two
+    tests went from about 70 s to about 9 s.
+- **Final dry run:** `docs/restructure/final_dry_run.md`. All migrations on the 2026-12-12
+  production backup in about 50 s; two runs identical; 11/11 invariants and every post-migration
+  check pass; 0 server errors on 2,335 reads. CUTOVER.md has the expected counts.

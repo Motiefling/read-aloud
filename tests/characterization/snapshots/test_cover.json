@@ -1,0 +1,37 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/cover",
+      "url": "/api/novels/novel-long/cover",
+      "as": "anonymous",
+      "status": 200,
+      "content_type": "image/jpeg",
+      "accept-ranges": "bytes",
+      "bytes": 15,
+      "sha1": "54f10f972812"
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/cover",
+      "url": "/api/novels/novel-short/cover",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "No cover image available"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/cover",
+      "url": "/api/novels/missing-novel/cover",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

@@ -1,0 +1,58 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/jobs/{job_id}/retry",
+      "url": "/api/jobs/job-short-check-failed/retry",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-1>",
+        "status": "running"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "New chapters available",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      },
+      "changed": {
+        "job-short-check-failed": {
+          "status": [
+            "failed",
+            "cancelled"
+          ],
+          "current_step": [
+            null,
+            "Superseded by retry"
+          ],
+          "updated_at": [
+            "2025-01-05 11:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [
+    {
+      "task": "check_for_updates",
+      "args": [
+        "https://example.test/novel-short/5.html"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels",
+      "url": "/api/novels",
+      "as": "user_a",
+      "request": {
+        "url": "https://www.ttkan.co/novel/chapters/new-one",
+        "title": "New One",
+        "max_chapters": 10
+      },
+      "status": 200,
+      "body": {
+        "novel_id": "<uuid-1>",
+        "job_id": "<uuid-2>"
+      }
+    },
+    {
+      "route": "POST /api/novels",
+      "url": "/api/novels",
+      "as": "anonymous",
+      "note": "no title, start chapter override",
+      "request": {
+        "url": "https://funs.me/book/42.html",
+        "start_chapter_url": "https://funs.me/mtext/42/7.html"
+      },
+      "status": 200,
+      "body": {
+        "novel_id": "<uuid-3>",
+        "job_id": "<uuid-4>"
+      }
+    },
+    {
+      "route": "POST /api/novels",
+      "url": "/api/novels",
+      "as": "anonymous",
+      "note": "missing url",
+      "request": {
+        "title": "x"
+      },
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "url"
+            ],
+            "msg": "Field required",
+            "input": {
+              "title": "x"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "route": "POST /api/novels",
+      "url": "/api/novels",
+      "as": "anonymous",
+      "note": "unsupported site is accepted here",
+      "request": {
+        "url": "https://unknown.example/novel"
+      },
+      "status": 200,
+      "body": {
+        "novel_id": "<uuid-5>",
+        "job_id": "<uuid-6>"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": "<uuid-1>",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — scraping chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-4>": {
+          "id": "<uuid-4>",
+          "novel_id": "<uuid-3>",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — scraping chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-6>": {
+          "id": "<uuid-6>",
+          "novel_id": "<uuid-5>",
+          "job_type": "scrape",
+          "status": "queued",
+          "progress_percent": 0.0,
+          "current_step": "Queued — scraping chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    },
+    "novels": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "title": "New One",
+          "source_url": "https://www.ttkan.co/novel/chapters/new-one",
+          "total_chapters": 0,
+          "processed_chapters": 0,
+          "cover_image_path": null,
+          "status": "pending",
+          "queue_position": 3,
+          "queue_status": "scraping",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-3>": {
+          "id": "<uuid-3>",
+          "title": "Untitled Novel",
+          "source_url": "https://funs.me/book/42.html",
+          "total_chapters": 0,
+          "processed_chapters": 0,
+          "cover_image_path": null,
+          "status": "pending",
+          "queue_position": 4,
+          "queue_status": "scraping",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-5>": {
+          "id": "<uuid-5>",
+          "title": "Untitled Novel",
+          "source_url": "https://unknown.example/novel",
+          "total_chapters": 0,
+          "processed_chapters": 0,
+          "cover_image_path": null,
+          "status": "pending",
+          "queue_position": 5,
+          "queue_status": "scraping",
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [
+    {
+      "task": "scrape_and_store",
+      "args": [
+        "<uuid-1>",
+        "<uuid-2>",
+        "https://www.ttkan.co/novel/chapters/new-one",
+        10
+      ],
+      "kwargs": {}
+    },
+    {
+      "task": "scrape_and_store",
+      "args": [
+        "<uuid-3>",
+        "<uuid-4>",
+        "https://funs.me/mtext/42/7.html",
+        null
+      ],
+      "kwargs": {}
+    },
+    {
+      "task": "scrape_and_store",
+      "args": [
+        "<uuid-5>",
+        "<uuid-6>",
+        "https://unknown.example/novel",
+        null
+      ],
+      "kwargs": {}
+    }
+  ]
+}

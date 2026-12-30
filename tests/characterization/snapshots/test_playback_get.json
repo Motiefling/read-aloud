@@ -1,0 +1,126 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 6,
+        "position_seconds": 123.5,
+        "playback_speed": 2.5,
+        "updated_at": "2025-01-08T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-long/playback",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-long",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-short/playback",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-short",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-short/playback",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-short",
+        "chapter_number": 5,
+        "position_seconds": 10.0,
+        "playback_speed": 2.0,
+        "updated_at": "2025-01-06T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/novel-short/playback",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "novel_id": "novel-short",
+        "chapter_number": 2,
+        "position_seconds": 0.0,
+        "playback_speed": 1.5,
+        "updated_at": "2025-01-07T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/missing-novel/playback",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "novel_id": "missing-novel",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/missing-novel/playback",
+      "as": "user_a",
+      "status": 200,
+      "body": {
+        "novel_id": "missing-novel",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}/playback",
+      "url": "/api/novels/missing-novel/playback",
+      "as": "user_b",
+      "status": 200,
+      "body": {
+        "novel_id": "missing-novel",
+        "chapter_number": 1,
+        "position_seconds": 0.0,
+        "playback_speed": 2.0,
+        "updated_at": null
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

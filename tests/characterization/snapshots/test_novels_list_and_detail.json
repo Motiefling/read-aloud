@@ -1,0 +1,248 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /api/novels",
+      "url": "/api/novels",
+      "as": "anonymous",
+      "status": 200,
+      "body": [
+        {
+          "id": "novel-paused",
+          "title": "第三本小说",
+          "source_url": "https://www.dxmwx.org/book/999.html",
+          "cover_image_path": null,
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "status": "pending",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "tags": [],
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-short",
+          "title": "Short Novel",
+          "source_url": "https://funs.me/book/1234.html",
+          "cover_image_path": null,
+          "total_chapters": 5,
+          "processed_chapters": 5,
+          "status": "completed",
+          "queue_position": null,
+          "queue_status": null,
+          "tags": [
+            "chinese"
+          ],
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-long",
+          "title": "Long Novel",
+          "source_url": "https://www.ttkan.co/novel/chapters/long-novel",
+          "cover_image_path": "novels/novel-long/cover.jpg",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "status": "processing",
+          "queue_position": 1,
+          "queue_status": "active",
+          "tags": [
+            "chinese",
+            "cultivation"
+          ],
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels",
+      "url": "/api/novels",
+      "as": "user_a",
+      "status": 200,
+      "body": [
+        {
+          "id": "novel-paused",
+          "title": "第三本小说",
+          "source_url": "https://www.dxmwx.org/book/999.html",
+          "cover_image_path": null,
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "status": "pending",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "tags": [],
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-short",
+          "title": "Short Novel",
+          "source_url": "https://funs.me/book/1234.html",
+          "cover_image_path": null,
+          "total_chapters": 5,
+          "processed_chapters": 5,
+          "status": "completed",
+          "queue_position": null,
+          "queue_status": null,
+          "tags": [
+            "chinese"
+          ],
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-long",
+          "title": "Long Novel",
+          "source_url": "https://www.ttkan.co/novel/chapters/long-novel",
+          "cover_image_path": "novels/novel-long/cover.jpg",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "status": "processing",
+          "queue_position": 1,
+          "queue_status": "active",
+          "tags": [
+            "chinese",
+            "cultivation"
+          ],
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels",
+      "url": "/api/novels",
+      "as": "user_b",
+      "status": 200,
+      "body": [
+        {
+          "id": "novel-paused",
+          "title": "第三本小说",
+          "source_url": "https://www.dxmwx.org/book/999.html",
+          "cover_image_path": null,
+          "total_chapters": 3,
+          "processed_chapters": 0,
+          "status": "pending",
+          "queue_position": 2,
+          "queue_status": "paused",
+          "tags": [],
+          "created_at": "2025-01-03T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-short",
+          "title": "Short Novel",
+          "source_url": "https://funs.me/book/1234.html",
+          "cover_image_path": null,
+          "total_chapters": 5,
+          "processed_chapters": 5,
+          "status": "completed",
+          "queue_position": null,
+          "queue_status": null,
+          "tags": [
+            "chinese"
+          ],
+          "created_at": "2025-01-02T10:00:00",
+          "updated_at": "2025-01-03T10:00:00"
+        },
+        {
+          "id": "novel-long",
+          "title": "Long Novel",
+          "source_url": "https://www.ttkan.co/novel/chapters/long-novel",
+          "cover_image_path": "novels/novel-long/cover.jpg",
+          "total_chapters": 45,
+          "processed_chapters": 20,
+          "status": "processing",
+          "queue_position": 1,
+          "queue_status": "active",
+          "tags": [
+            "chinese",
+            "cultivation"
+          ],
+          "created_at": "2025-01-01T10:00:00",
+          "updated_at": "<now>"
+        }
+      ]
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-long",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "novel-long",
+        "title": "Long Novel",
+        "source_url": "https://www.ttkan.co/novel/chapters/long-novel",
+        "cover_image_path": "novels/novel-long/cover.jpg",
+        "total_chapters": 45,
+        "processed_chapters": 20,
+        "status": "processing",
+        "queue_position": 1,
+        "queue_status": "active",
+        "tags": [
+          "chinese",
+          "cultivation"
+        ],
+        "created_at": "2025-01-01T10:00:00",
+        "updated_at": "<now>"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-short",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "novel-short",
+        "title": "Short Novel",
+        "source_url": "https://funs.me/book/1234.html",
+        "cover_image_path": null,
+        "total_chapters": 5,
+        "processed_chapters": 5,
+        "status": "completed",
+        "queue_position": null,
+        "queue_status": null,
+        "tags": [
+          "chinese"
+        ],
+        "created_at": "2025-01-02T10:00:00",
+        "updated_at": "2025-01-03T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/novel-paused",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "id": "novel-paused",
+        "title": "第三本小说",
+        "source_url": "https://www.dxmwx.org/book/999.html",
+        "cover_image_path": null,
+        "total_chapters": 3,
+        "processed_chapters": 0,
+        "status": "pending",
+        "queue_position": 2,
+        "queue_status": "paused",
+        "tags": [],
+        "created_at": "2025-01-03T10:00:00",
+        "updated_at": "2025-01-03T10:00:00"
+      }
+    },
+    {
+      "route": "GET /api/novels/{novel_id}",
+      "url": "/api/novels/missing-novel",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

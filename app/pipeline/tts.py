@@ -18,6 +18,7 @@ import numpy as np
 import soundfile as sf
 
 from app.config import settings
+from app.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +224,9 @@ def generate_chapter_audio(
     )
 
     synth_start = time.time()
+    metrics.cuda_sync()
+    metrics.set_phase("tts")
+    perf_synth_start = time.perf_counter()
     all_audio = []
     empty_utterances = 0
     for i, utterance in enumerate(utterances):
@@ -246,6 +250,8 @@ def generate_chapter_audio(
             )
 
     if not all_audio:
+        metrics.set_phase("idle")
+        metrics.note(tts_utterances=len(utterances), tts_failed_utterances=empty_utterances)
         raise TTSError("All utterances produced empty audio")
 
     # Remove trailing silence
@@ -264,6 +270,12 @@ def generate_chapter_audio(
     synth_elapsed = time.time() - synth_start
     audio_duration = len(full_audio) / SAMPLE_RATE
     success_count = len(utterances) - empty_utterances
+    metrics.cuda_sync()
+    metrics.add_time("tts_synth_s", time.perf_counter() - perf_synth_start)
+    metrics.note(
+        tts_utterances=len(utterances),
+        tts_failed_utterances=empty_utterances,
+    )
     logger.info(
         "TTS chapter #%d: synthesized %d/%d utterances in %.1fs (%.1fs audio)",
         chapter_number, success_count, len(utterances), synth_elapsed, audio_duration,
@@ -273,11 +285,12 @@ def generate_chapter_audio(
     chapter_dir = output_dir / novel_id
     chapter_dir.mkdir(parents=True, exist_ok=True)
 
-    wav_path = chapter_dir / f"chapter_{chapter_number:04d}.wav"
-    sf.write(str(wav_path), full_audio, SAMPLE_RATE)
+    with metrics.phase("mp3_s", "mp3", sync=False):
+        wav_path = chapter_dir / f"chapter_{chapter_number:04d}.wav"
+        sf.write(str(wav_path), full_audio, SAMPLE_RATE)
 
-    mp3_path = chapter_dir / f"chapter_{chapter_number:04d}.mp3"
-    convert_to_mp3(wav_path, mp3_path)
-    wav_path.unlink()
+        mp3_path = chapter_dir / f"chapter_{chapter_number:04d}.mp3"
+        convert_to_mp3(wav_path, mp3_path)
+        wav_path.unlink()
 
     return mp3_path

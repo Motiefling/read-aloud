@@ -1,0 +1,78 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "POST /api/novels/{novel_id}/check-updates",
+      "url": "/api/novels/novel-short/check-updates",
+      "as": "anonymous",
+      "note": "stub reports updates",
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-1>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/check-updates",
+      "url": "/api/novels/novel-long/check-updates",
+      "as": "anonymous",
+      "note": "stub reports none",
+      "status": 200,
+      "body": {
+        "job_id": "<uuid-2>"
+      }
+    },
+    {
+      "route": "POST /api/novels/{novel_id}/check-updates",
+      "url": "/api/novels/missing-novel/check-updates",
+      "as": "anonymous",
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-short",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "New chapters available",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        },
+        "<uuid-2>": {
+          "id": "<uuid-2>",
+          "novel_id": "novel-long",
+          "job_type": "check_updates",
+          "status": "completed",
+          "progress_percent": 100.0,
+          "current_step": "No new chapters",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": [
+    {
+      "task": "check_for_updates",
+      "args": [
+        "https://example.test/novel-short/5.html"
+      ]
+    },
+    {
+      "task": "check_for_updates",
+      "args": [
+        "https://example.test/novel-long/45.html"
+      ]
+    }
+  ]
+}

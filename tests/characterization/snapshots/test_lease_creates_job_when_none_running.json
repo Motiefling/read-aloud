@@ -1,0 +1,70 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /internal/work/next",
+      "url": "/internal/work/next",
+      "as": "anonymous",
+      "note": "paused novel moved first and unpaused",
+      "status": 200,
+      "body": {
+        "chapter": {
+          "id": "ch-novel-paused-0001",
+          "novel_id": "novel-paused",
+          "chapter_number": 1,
+          "title": "第1章",
+          "source_url": "https://example.test/novel-paused/1.html",
+          "status": "scraped"
+        },
+        "novel": {
+          "id": "novel-paused",
+          "title": "第三本小说",
+          "source_url": "https://www.dxmwx.org/book/999.html"
+        },
+        "job_id": "<uuid-1>",
+        "progress": {
+          "ready": 0,
+          "total": 3
+        }
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "added": {
+        "<uuid-1>": {
+          "id": "<uuid-1>",
+          "novel_id": "novel-paused",
+          "job_type": "processing",
+          "status": "running",
+          "progress_percent": 0.0,
+          "current_step": "Processing",
+          "error_message": null,
+          "created_at": "<now>",
+          "updated_at": "<now>"
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "status": [
+            "pending",
+            "processing"
+          ],
+          "queue_status": [
+            "queued",
+            "active"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

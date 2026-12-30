@@ -1,0 +1,80 @@
+"""Worker asks for work; server hands out leases."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Literal, Union
+
+from pydantic import Field
+
+from .common import Message, Part
+from .voice import VoicePresetV1
+
+
+class WorkerCapabilities(Part):
+    engine_id: str | None = None          # translation engine adapter, e.g. 'vllm'
+    supports_batching: bool = False
+    supports_token_block: bool = False
+    tts_engine: str | None = None
+    voices: list[str] = []
+
+
+class LeaseRequest(Message):
+    worker_id: str
+    pool: Literal["translate", "render"]
+    limit: int = Field(1, ge=1, le=64)
+    wait_s: int = Field(0, ge=0, le=30)   # long-poll: hold up to this long when idle
+    capabilities: WorkerCapabilities = WorkerCapabilities()
+
+
+class Block(Part):
+    id: str        # 's0012.b0037'
+    text: str
+
+
+class TranslateInput(Part):
+    type: Literal["translate"] = "translate"
+    source_lang: str
+    target_lang: str
+    blocks: list[Block]
+    pre_rules_applied: bool = True
+    glossary: list[dict[str, str]] | None = None   # later
+
+
+class SentenceRef(Part):
+    block_id: str
+    index: int
+    text: str
+
+
+class RenderInput(Part):
+    type: Literal["render"] = "render"
+    sentences: list[SentenceRef]
+    preset: VoicePresetV1
+    render_key: str
+
+
+LeaseInput = Annotated[Union[TranslateInput, RenderInput], Field(discriminator="type")]
+
+
+class Lease(Message):
+    lease_id: str
+    job_id: str
+    stage: str
+    work_id: str
+    section_id: str
+    expires_at: datetime
+    input: LeaseInput
+    config: dict[str, Any] = {}     # the stage config snapshot the worker must use
+    config_hash: str
+
+
+class LeaseBatch(Message):
+    leases: list[Lease] = []
+    next_poll_s: int = 0
+
+
+class Heartbeat(Message):
+    worker_id: str
+    lease_ids: list[str]
+    progress: dict[str, float] | None = None   # lease id -> fraction done

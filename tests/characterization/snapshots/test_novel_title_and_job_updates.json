@@ -1,0 +1,128 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "PATCH /internal/novels/{novel_id}/title",
+      "url": "/internal/novels/novel-paused/title",
+      "as": "anonymous",
+      "request": {
+        "title": "The Third Novel"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/novels/{novel_id}/title",
+      "url": "/internal/novels/missing-novel/title",
+      "as": "anonymous",
+      "request": {
+        "title": "x"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Novel not found"
+      }
+    },
+    {
+      "route": "PATCH /internal/jobs/{job_id}",
+      "url": "/internal/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "request": {
+        "progress_percent": 55.5,
+        "current_step": "Chapter 30"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/jobs/{job_id}",
+      "url": "/internal/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "note": "any status string is accepted",
+      "request": {
+        "status": "banana"
+      },
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "route": "PATCH /internal/jobs/{job_id}",
+      "url": "/internal/jobs/job-long-processing-running",
+      "as": "anonymous",
+      "note": "empty update",
+      "request": {},
+      "status": 200,
+      "body": {
+        "status": "noop"
+      }
+    },
+    {
+      "route": "PATCH /internal/jobs/{job_id}",
+      "url": "/internal/jobs/missing-job",
+      "as": "anonymous",
+      "request": {
+        "status": "failed"
+      },
+      "status": 404,
+      "body": {
+        "detail": "Job not found"
+      }
+    },
+    {
+      "route": "POST /internal/queue/wake",
+      "url": "/internal/queue/wake",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    }
+  ],
+  "db_changes": {
+    "jobs": {
+      "changed": {
+        "job-long-processing-running": {
+          "status": [
+            "running",
+            "banana"
+          ],
+          "progress_percent": [
+            44.4,
+            55.5
+          ],
+          "current_step": [
+            "Processing",
+            "Chapter 30"
+          ],
+          "updated_at": [
+            "2025-01-09 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    },
+    "novels": {
+      "changed": {
+        "novel-paused": {
+          "title": [
+            "第三本小说",
+            "The Third Novel"
+          ],
+          "updated_at": [
+            "2025-01-03 10:00:00",
+            "<now>"
+          ]
+        }
+      }
+    }
+  },
+  "file_changes": {},
+  "queue_wakeups": 1,
+  "background_tasks": []
+}
