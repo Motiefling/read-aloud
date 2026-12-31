@@ -70,6 +70,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     async def lifespan(app: FastAPI):
         if run_startup_hook:
             run_startup(d)
+            d.scans.resume(d)
         task = None
         if d.acquire_source is not None and run_acquire_pool:   # step 9: chapters are fetched in this process
             import asyncio
@@ -82,6 +83,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
             pool.stopping = True
             pool.wakeup.set()
             task.cancel()
+        d.scans.stop()
 
     app = FastAPI(title="Light Novel Audiobook Server", description="Converts Chinese light novels into English audiobooks.",
                   version="0.2.0", lifespan=lifespan)

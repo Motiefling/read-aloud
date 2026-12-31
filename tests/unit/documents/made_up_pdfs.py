@@ -48,3 +48,12 @@ def paper(pages=4, cols=2, title="On Keeping Lanterns", author="A. Writer", pass
         doc.set_toc(outline)
     kwargs = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "user_pw": password, "owner_pw": password} if password else {}
     return doc.tobytes(**kwargs)
+
+
+def scan(data):
+    """The same pages as pictures."""
+    out = pymupdf.open()
+    for page in pymupdf.open(stream=data):
+        copy = out.new_page(width=page.rect.width, height=page.rect.height)
+        copy.insert_image(copy.rect, stream=page.get_pixmap(dpi=200, colorspace=pymupdf.csGRAY).tobytes("jpg"))
+    return out.tobytes()

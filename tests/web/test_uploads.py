@@ -126,3 +126,77 @@ def _ready(answer):
     for s in answer["sections"]:
         s.update(status="audio_ready", render={"duration_s": 60, "audio_url": "/silence/60.wav", "alignment": "none"})
     return answer
+
+
+def test_only_some_chapters_of_a_file(page, site):
+    sheet = _file_sheet(page, site)
+    go = sheet.get_by_role("button", name="Add to shelf")
+    expect(sheet.get_by_role("button", name="Only a part")).to_be_hidden()
+    sheet.get_by_label("Book file").set_input_files(_file(novel(6, "A book of which only some is wanted.")))
+    expect(go).to_be_enabled()
+    sheet.get_by_role("button", name="Only a part").click()
+    box = sheet.get_by_role("textbox", name="Chapters")
+    expect(go).to_be_disabled()
+    sheet.get_by_label("Chapter 2").check()
+    sheet.get_by_label("Chapter 3").check()
+    expect(box).to_have_value("2-3")
+    expect(sheet).to_contain_text("2 of 6 chapters, about")
+    box.fill("2-3, 6")
+    expect(sheet.get_by_label("Chapter 6")).to_be_checked()
+    box.fill("two")
+    expect(go).to_be_disabled()
+    box.fill("5-, 2")
+    go.click()
+    page.locator(".toast").get_by_role("button", name="Open").click()
+    expect(page.get_by_role("heading", name="The Lantern, chapters 2 and 5–6")).to_be_visible()
+    expect(page.locator(".chapter .number")).to_have_text(["2", "5", "6"])
+
+
+def test_pages_of_a_pdf(page, site):
+    pytest.importorskip("pymupdf")
+    from tests.unit.documents.made_up_pdfs import paper
+    sheet = _file_sheet(page, site)
+    sheet.get_by_label("Book file").set_input_files(_file(paper(pages=60, cols=1, outline=[
+        [1, f"Column 1 of page {n}", n] for n in range(1, 60, 4)]), "paper.pdf"))
+    sheet.get_by_role("button", name="Only a part").click()
+    sheet.get_by_role("button", name="By page").click()
+    sheet.get_by_role("textbox", name="Pages").fill("10-13")
+    expect(sheet).to_contain_text("4 of 60 pages. Counted from the first page of the file")
+    sheet.get_by_role("button", name="Add to shelf").click()
+    page.locator(".toast").get_by_role("button", name="Open").click()
+    expect(page.get_by_role("heading", name="On Keeping Lanterns, pages 10–13")).to_be_visible()
+
+
+def test_a_file_that_cant_be_read_says_so_when_choosing(page, site):
+    sheet = _file_sheet(page, site)
+    sheet.get_by_label("Book file").set_input_files(_file(b"hello", "notes.txt"))
+    sheet.get_by_role("button", name="Only a part").click()
+    expect(sheet.get_by_role("alert")).to_contain_text("This kind of file can’t be read.")
+    expect(sheet.get_by_role("button", name="All of it")).to_have_attribute("aria-pressed", "true")
+
+
+def test_a_scan_says_how_far_it_is(page, site, site_app):
+    pytest.importorskip("pymupdf")
+    from readaloud.adapters.documents.pdf.reader import PdfReader
+    from tests.compat.test_scans import SlowReader
+    from tests.unit.documents.made_up_pdfs import paper, scan
+    d, reader = site_app.state.deps, SlowReader()
+    before = d.document_readers
+    d.document_readers = tuple(reader if isinstance(r, PdfReader) else r for r in before)
+    try:
+        sheet = _file_sheet(page, site)
+        sheet.get_by_label("Book file").set_input_files(_file(scan(paper(pages=3)), "Week 9.pdf"))
+        sheet.get_by_role("button", name="Only a part").click()
+        sheet.get_by_role("textbox", name="Pages").fill("2-3")
+        expect(sheet).to_contain_text("This is a scan. Reading it first takes about 1 min.")
+        sheet.get_by_role("button", name="Add to shelf").click()
+        expect(page.locator(".toast")).to_contain_text("It’s a scan, so its pages are read first.")
+        page.locator(".toast").get_by_role("button", name="Open").click()
+        expect(page.locator(".book-page .about")).to_contain_text("Reading the scan: page 1 of 2")
+        reader.go.release()
+        expect(page.locator(".book-page .about")).to_contain_text("page 2 of 2", timeout=15_000)
+        reader.go.release()
+        expect(page.locator(".chapter .number")).to_have_text(["1"], timeout=15_000)
+    finally:
+        d.document_readers = before
+        d.scans.stop()

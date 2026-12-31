@@ -16,6 +16,7 @@ import { wide } from "../wide.js";
 import { bookMenu, chapterMenu } from "./book-menus.js";
 
 const CHECK_EVERY_MS = 15_000;
+const SOON_MS = 5000; // while it has no chapters yet
 
 export function book({ args: [workId], signal: left }) {
   const screen = h("main", { class: "book-page" });
@@ -114,7 +115,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 
   /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is
    *  small, so that is what is asked for; the chapters follow only when it changed. */
-  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state]);
+  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.reading]);
   let checking = false;
   const check = async () => {
     if (checking || document.hidden) return;
@@ -122,12 +123,12 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state } = work;
+      const { sections, status_counts, acquire_state, reading } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state });
+      Object.assign(b, { sections, status_counts, acquire_state, reading });
       say();
       if (more && !jump.contains(document.activeElement)) {
         const bar = await jumpBar(chapters, list);
@@ -136,7 +137,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
       }
     } catch { /* the next check tries again */ } finally { checking = false; }
   };
-  const timer = setInterval(check, CHECK_EVERY_MS);
+  const timer = setInterval(check, b.sections ? CHECK_EVERY_MS : SOON_MS);
   signal.addEventListener("abort", () => clearInterval(timer));
 
   await list.show(await place(b, chapters, mine()), { before: true });

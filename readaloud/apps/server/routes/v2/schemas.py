@@ -58,6 +58,7 @@ class VisibilityIn(BaseModel):
 
 class WorkDetail(WorkSummary):
     sources: list[SourceOut]
+    reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     entry: LibraryEntryOut | None = Field(None, description="the caller's library entry, if it is on their shelf")
     queue_position: int | None = None
     queue_paused: bool | None = None
@@ -255,9 +256,28 @@ class UploadsOut(BaseModel):
     max_mb: int
 
 
+class ChapterInFile(BaseModel):
+    number: int = Field(description="to ask for it in `chapters`")
+    title: str | None = None
+    characters: int
+
+
+class FileContents(BaseModel):
+    title: str
+    pages: int | None = Field(None, description="how many it has, counted from its first; null: this kind of file has none")
+    chapters: list[ChapterInFile] = Field(description="empty for a scan: only its pages can be chosen")
+    scan: bool = Field(description="pictures of pages: their text is recognized after adding it, which takes seconds a page")
+
+
 class UploadedOut(BaseModel):
     work_id: str
     known: bool = Field(description="the book was there already and only went on the shelf")
+    scan_pages: int | None = Field(None, description="only for a scan. Its chapters come once this many pages are read (`reading` of the work)")
+
+
+class ReadingOut(BaseModel):
+    done: int
+    of: int = Field(description="0: it hasn't begun")
 
 
 class ApiIndex(BaseModel):

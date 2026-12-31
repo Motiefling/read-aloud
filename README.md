@@ -178,6 +178,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
     uploads.py             # rules for uploaded files: language, chapter length, identity
+    part.py                # only some pages or chapters of an uploaded file
     book_matter.py         # which pages are the publisher's (contents, copyright, praise) and not narrated
     read_along.py          # a section's text matched to the times of its narration
     edits.py               # corrections people make to a chapter's text
@@ -190,7 +191,8 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
     sources/               # fetchers, base class, sites/ (one module per site), registry
     documents/             # uploaded files: one reader per kind (epub, mobi, pdf/), registry. PDF needs
-                           #   PyMuPDF (AGPL-3.0); without it the server runs and leaves PDF out
+                           #   PyMuPDF (AGPL-3.0); without it the server runs and leaves PDF out. Scans need
+                           #   eng.traineddata (tesseract-ocr/tessdata_fast, 4 MB) in uploads.pdf.ocr_data
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
     tts/kokoro.py          # Kokoro, sentence by sentence
     audio/                 # assemble (concatenation, normalising, MP3), mp3_in_mp4 (the header that makes seeking exact)
@@ -198,7 +200,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
     server/                # FastAPI: compat routes (today's /api, /internal), /api/v2 (routes/v2/,
-                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, uploads, book covers, titles, startup
+                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, uploads, book covers, titles, scans, startup
                            #   checks; python -m readaloud.apps.server
     worker/                # long-poll worker: translate pool, render loops (worker.render_loops),
                            #   engine manager, control loop;

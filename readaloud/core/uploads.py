@@ -20,13 +20,15 @@ _LANGUAGES = {"en": "English", "zh": "Chinese", "fr": "French", "de": "German", 
               "ja": "Japanese", "ko": "Korean", "pt": "Portuguese", "ru": "Russian", "nl": "Dutch", "la": "Latin"}
 
 
-def identities(file_hash: str, user_id: str, reader: str = "", version: str = "1") -> tuple[str, str]:
+def identities(file_hash: str, user_id: str, reader: str = "", version: str = "1", part: str = "") -> tuple[str, str]:
     """The names a file can be known by. The first is the file's own, so a book shared to the catalog is found again
     by everyone. The second is used when that one is taken by somebody's private upload: this user then gets a work of
     their own, and nothing tells them that the other exists. A newer
-    reader gives a file a new name: adding it again then makes a new book, instead of finding the one it cut worse."""
+    reader gives a file a new name: adding it again then makes a new book, instead of finding the one it cut worse. So does a ``part`` of it."""
     if version != "1":
         file_hash = content_hash([file_hash, reader, version])
+    if part:
+        file_hash = content_hash([file_hash, part])
     return file_hash, content_hash([file_hash, user_id])
 
 

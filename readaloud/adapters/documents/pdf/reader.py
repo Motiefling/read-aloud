@@ -10,23 +10,29 @@ from __future__ import annotations
 
 import re
 import threading
+from contextlib import contextmanager
 from dataclasses import replace
+from threading import Event
+from typing import Callable, Iterator
 
 import pymupdf
 
 from ....base.config import PdfSettings
 from ....base.vocab import WorkKind
-from ....core.ports.document import Document, DocumentError
+from ....core.ports.document import Document, DocumentError, OnlyPictures
 from . import footnotes, furniture, outline, running_heads
 from .display import mark_repeated_display
 from .glyphs import page_dict
 from .lines import page_lines
 from .model import Line, Paragraph, body_size
+from .pictures import LANGUAGE, language_data, read_apart
 from .paragraphs import blocks_are_paragraphs, build_paragraphs, cut_references, merge_across_pages
+from .recognized import mend
 from .words import COMMON_WORDS, plain_letters
 
 _one_at_a_time = threading.Lock()              # PyMuPDF doesn't work in several threads at once
-SCAN = "This PDF is a scan: it holds pictures of its pages and no text. Scans can’t be read yet."
+SCAN = "This PDF is a scan: it holds pictures of its pages and no text."
+NOTHING_SEEN = "No English text could be recognized on the pages of this scan."
 GIBBERISH = ("The text in this PDF doesn’t read as English. Either it is in another language, or its fonts don’t say "
              "which letters they show.")
 
@@ -42,15 +48,19 @@ def _reads_as_english(paras: list[Paragraph]) -> bool:
     return len(words) < 80 or sum(w.lower() in COMMON_WORDS for w in words) / len(words) >= 0.08
 
 
-def _clean(doc: pymupdf.Document, cfg: PdfSettings) -> list[Paragraph]:
+def _clean(doc: pymupdf.Document, cfg: PdfSettings, recognized: dict[int, dict] | None = None) -> list[Paragraph]:
+    """``recognized``: what was read on pictures of the pages, by page. Then only those count."""
     pages: list[list[Line]] = []
     heights: list[float] = []
     for number in range(doc.page_count):
         page = doc.load_page(number)
         heights.append(page.rect.height)
-        pages.append(page_lines(page, page_dict(page), number))
-    if _chars_per_page(pages) < cfg.min_chars_per_page:
+        found = page_dict(page) if recognized is None else recognized.get(number)
+        pages.append(page_lines(page, found, number) if found else [])
+    if _chars_per_page([ls for n, ls in enumerate(pages) if recognized is None or n in recognized]) < cfg.min_chars_per_page:
         raise DocumentError(SCAN)
+    if recognized is not None:
+        mend(pages)
 
     # The order matters: each pass measures the page with what the ones before it left.
     for lines in pages:
@@ -81,11 +91,31 @@ def _title(meta: dict) -> str | None:
     return None if made_up else title
 
 
+def _about(doc: pymupdf.Document) -> Document:
+    meta = doc.metadata or {}
+    author = " ".join((meta.get("author") or "").split())
+    return Document(sections=(), title=_title(meta), author=author if " " in author else None, page_count=doc.page_count)
+
+
+@contextmanager
+def _opened(data: bytes) -> Iterator[pymupdf.Document]:
+    with _one_at_a_time:
+        try:
+            doc = pymupdf.open(stream=data, filetype="pdf")
+        except (RuntimeError, ValueError):
+            raise DocumentError("This PDF is damaged and can’t be opened.") from None
+        with doc:
+            if doc.needs_pass:
+                raise DocumentError("This PDF is protected with a password, so it can’t be read.")
+            yield doc
+
+
 class PdfReader:
     id = "pdf"
     version = "2"
     kind = WorkKind.UPLOAD_PDF
     extensions = (".pdf",)
+    paged = True
 
     def __init__(self, cfg: PdfSettings, chapter_chars: int) -> None:
         self.cfg, self.chapter_chars = cfg, chapter_chars
@@ -93,20 +123,54 @@ class PdfReader:
     def recognizes(self, data: bytes) -> bool:
         return b"%PDF-" in data[:1024]
 
+    def count_pages(self, data: bytes) -> int:
+        with _opened(data) as doc:
+            return doc.page_count
+
     def read(self, data: bytes) -> Document:
-        with _one_at_a_time:
+        return self.read_pages(data, None)
+
+    def read_pages(self, data: bytes, pages: frozenset[int] | None) -> Document:
+        """Every page is looked at either way: what repeats from page to page, and the size of the body text, can't
+        be told from a few of them."""
+        with _opened(data) as doc:
+            about = _about(doc)
             try:
-                doc = pymupdf.open(stream=data, filetype="pdf")
-            except (RuntimeError, ValueError):
-                raise DocumentError("This PDF is damaged and can’t be opened.") from None
-            with doc:
-                if doc.needs_pass:
-                    raise DocumentError("This PDF is protected with a password, so it can’t be read.")
                 paras = _clean(doc, self.cfg)
-                meta, toc = doc.metadata or {}, doc.get_toc()
+            except DocumentError as e:
+                raise OnlyPictures(str(e), about) from None
+            toc = doc.get_toc()
         if not _reads_as_english(paras):
-            raise DocumentError(GIBBERISH)
-        author = " ".join((meta.get("author") or "").split())
-        sections = [outline.whole(paras)] if sum(len(p.text) for p in paras) <= self.chapter_chars \
-            else outline.chapters(toc, paras, self.chapter_chars)
-        return Document(title=_title(meta), author=author if " " in author else None, sections=tuple(sections))
+            raise OnlyPictures(GIBBERISH, about)
+        return self._document(about, toc, paras, pages)
+
+    @property
+    def reads_pictures(self) -> bool:
+        return language_data(self.cfg) is not None
+
+    def recognize(self, data: bytes, pages: frozenset[int] | None, progress: Callable[[int, int], None], stop: Event) -> Document:
+        return read_apart(data, pages, self.cfg, self.chapter_chars, progress, stop)
+
+    def read_pictures(self, data: bytes, pages: list[int] | None, ocr_data: str, progress: Callable[[int, int], None]) -> Document:
+        """What ``recognize`` runs in a process of its own. Only the asked pages are looked at, since each takes seconds."""
+        with _opened(data) as doc:
+            numbers = [n - 1 for n in pages] if pages else list(range(doc.page_count))
+            seen: dict[int, dict] = {}
+            for done, n in enumerate(numbers):
+                progress(done, len(numbers))
+                page = doc.load_page(n)
+                text = page.get_textpage_ocr(flags=0, language=LANGUAGE, dpi=self.cfg.ocr_dpi, full=True, tessdata=ocr_data)
+                seen[n] = page.get_text("dict", textpage=text)
+            about, toc = _about(doc), doc.get_toc()
+            try:
+                paras = _clean(doc, self.cfg, seen)
+            except DocumentError:
+                paras = []
+        if not paras or not _reads_as_english(paras):
+            raise DocumentError(NOTHING_SEEN)
+        return self._document(about, toc, paras, None)
+
+    def _document(self, about: Document, toc: list, paras: list[Paragraph], pages: frozenset[int] | None) -> Document:
+        sections = [outline.whole(paras, pages)] if sum(len(p.text) for p in paras) <= self.chapter_chars \
+            else outline.chapters(toc, paras, self.chapter_chars, pages)
+        return replace(about, sections=tuple(sections))
