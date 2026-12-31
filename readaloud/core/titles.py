@@ -17,8 +17,10 @@ _AFTER = r"\s*[:：、.，\-—]?\s*"
 # Sites also put the book's or the volume's name before the number ("上门龙婿 第2198章"); in the middle only 章 counts,
 # since 第一回 can be ordinary words there.
 _HEAD = re.compile(rf"^\s*{_NUMBER}[章回节節話话]{_AFTER}|^.*?{_NUMBER}章{_AFTER}")
-# What authors add for their readers ("（求月票）"), and a bracket the site cut off.
-_NOTE = re.compile(r"\s*[（(](?:[^（()）]*[求更票訂订閱阅][^（()）]*[)）]|[^（()）]*)$")
+# What authors add for their readers ("（求月票）", "求月票！"), and a bracket the site cut off, except "（上": which part it is.
+_NOTE = re.compile(r"\s*(?:[（(](?:[^（()）]*[求更票訂订閱阅][^（()）]*[)）]|(?![上中下\d一二三四五六七八九十]{1,3}$)[^（()）]*)"
+                   r"|求(?:月票|推薦票|推荐票|訂閱|订阅|收藏)[！!。~～]*)$")
+_CUT_PART = re.compile(r"[（(]([^（()）]{1,3})$")
 
 
 def chinese_number(text: str) -> int | None:
@@ -46,10 +48,11 @@ def split(title: str) -> tuple[int | None, str]:
     m = _HEAD.match(title)
     number = chinese_number(m.group(1) or m.group(2)) if m else None
     rest = title.strip() if number is None else title[m.end():].strip()
-    return number, _NOTE.sub("", rest) or rest
+    return number, _CUT_PART.sub(r"（\1）", _NOTE.sub("", rest)) or rest
 
 
 def join(number: int | None, english: str) -> str:
+    english = english[:1].upper() + english[1:]
     if number is None:
         return english
     return f"Chapter {number}: {english}" if english else f"Chapter {number}"

@@ -12,7 +12,8 @@ from readaloud.core.stages.translate import TranslateParams, translate_titles
     ("第兩千三百章 山門", 2300, "山門"), ("第二〇五章 山門", 205, "山門"), ("第12章、山門", 12, "山門"),
     ("第一萬零二十回 山門", 10020, "山門"), ("第七章", 7, ""), ("山門", None, "山門"), ("蘇莫 第1章 雙生武魂", 1, "雙生武魂"),
     ("上門龍婿 第2198章", 2198, ""), ("第一第027章 奪靈丹（二更求", 27, "奪靈丹"), ("第二卷 風雲 第十二章 山門", 12, "山門"),
-    ("第三章 山門（求月票）", 3, "山門"), ("第三章 山門（上）", 3, "山門（上）"), ("他第一回出手", None, "他第一回出手"), ("第一次見面", None, "第一次見面")])
+    ("第三章 山門（求月票）", 3, "山門"), ("第三章 山門（上）", 3, "山門（上）"), ("第三章 山門（14", 3, "山門（14）"),
+    ("第360章：焚風1！求月票！", 360, "焚風1！"), ("他第一回出手", None, "他第一回出手"), ("第一次見面", None, "第一次見面")])
 def test_the_number_is_taken_from_the_title(title, number, rest):
     assert T.split(title) == (number, rest)
 
@@ -22,6 +23,7 @@ def test_which_titles_need_english():
     assert not T.needs_english("山門", "The Gate")
     assert not any(T.needs_english(t, None) for t in (None, "", "Untitled", "Chapter 3"))
     assert (T.join(7, ""), T.join(7, "The Gate"), T.join(None, "The Gate")) == ("Chapter 7", "Chapter 7: The Gate", "The Gate")
+    assert T.join(7, "extermination") == "Chapter 7: Extermination"
 
 
 class Scripted:

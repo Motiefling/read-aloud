@@ -1053,4 +1053,5 @@ translated by 2026-12-30 has an English title. Another 2,255 titles from the old
   and then left out. The old title stays in that case, until the next start.
 - **A book's title** is replaced only while it is Chinese; the original goes to `original_title`.
 
-**Tests:** `tests/unit/core/test_titles.py` (19), `tests/compat/test_titles.py` (5), with a scripted model.
+**Tests:** `tests/unit/core/test_titles.py` (21), `tests/compat/test_titles.py` (5), with a scripted model. Tried with the real one on 80 titles from the live server
+(PERF_LOG, 2026-12-31).
