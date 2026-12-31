@@ -117,6 +117,7 @@ translate_stage:
   min_words_per_cjk: 0.3
   min_cjk_for_length_check: 40
   retry_temperatures: [0.3, 0.9]
+  rejoin_cut_paragraphs: true      # paragraphs the site cut in mid-sentence are put back together before translating
 queue:
   lease_seconds: {acquire: 300, translate: 600, render: 600}
   heartbeat_seconds: 30

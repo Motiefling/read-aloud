@@ -22,11 +22,12 @@ from ..ports.queue import JobStore
 from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
 from ..edits import edited_blocks
+from ..rules.replacements import apply_pre_replacements
 from ..validation import Report, ValidationConfig, validate_speech, validate_translation
 from ..validation import patterns as P
 from . import as_written, speech_prep
 
-VERSION = "validate/1"
+VERSION = "validate/2"
 
 
 @dataclass
@@ -38,9 +39,11 @@ class GateOutcome:
 
 
 def gate_translation(works: WorkRepository, store: SectionStore, jobs: JobStore, job: Job, doc: SectionDoc,
-                     speech_rules: list[tuple[str, str]], now: str, *, cfg: ValidationConfig = ValidationConfig(),
-                     max_attempts: int = 3) -> GateOutcome:
-    source = [(b.id, b.text) for b in doc.source.blocks]
+                     speech_rules: list[tuple[str, str]], now: str, *, source_rules: list[tuple[str, str]] = (),
+                     cfg: ValidationConfig = ValidationConfig(), max_attempts: int = 3) -> GateOutcome:
+    """``source_rules``: the translate-stage rules. The translation is compared with the text the model was given, so
+    an ad that a rule takes out isn't missed in the English."""
+    source = [(b.id, apply_pre_replacements(b.text, source_rules)) for b in doc.source.blocks]
     translated = {b.id: b.text for b in (doc.translation.blocks if doc.translation else ())}
     report = validate_translation(source, translated, cfg)
     by_hand = edited_blocks(doc)     # its length and wording are a person's choice; it still has to be speakable

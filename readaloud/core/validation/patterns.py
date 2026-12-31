@@ -21,6 +21,11 @@ WORD = re.compile(r"[A-Za-z" + TONE_MARKS + r"ÀÁÂÄÈÉÊËÌÍÎÏÒÓÔÖÙ
 # One character 30+ times in a row ("Liiiii..."), or one short token 15+ times in a row.
 CHAR_LOOP = re.compile(r"(.)\1{29,}|\b(\w{1,6}[ ,.-]+)\2{14,}")
 
+# A run of dots or dashes ("......", "……", "——"): one pause, however long it is drawn.
+FILLER_RUN = re.compile(r"([.…·。\-—~～])\1+")
+# A Chinese sentence without its end marks and quotes.
+SOURCE_SENTENCE = re.compile(r"[^。！？!?…“”「」『』\s]+")
+
 # English sentence ends, for the near-duplicate check.
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])[\"'”’)]*\s+")
 

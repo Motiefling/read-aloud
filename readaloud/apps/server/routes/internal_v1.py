@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from ....base.ids import content_hash, legacy_hash
-from ....base.models import VoicePreset
+from ....base.models import SectionDoc, VoicePreset
 from ....base.vocab import JobState, Pool, Stage
 from ....contracts import UnsupportedContract, check_version
 from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, RenderResult, StageFailure,
@@ -29,6 +29,7 @@ from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, R
 from ....core.queue import LeaseProblem, QueueService
 from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
+from ....core.stages.rejoin import rejoined
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from ..narration import queue_render
@@ -101,6 +102,14 @@ def _lease_jobs(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     return out
 
 
+def _to_translate(d: ServerDeps, doc: SectionDoc | None) -> SectionDoc | None:
+    """The document whose source blocks go to the model and come back from it: the same for a lease and its result."""
+    stage = d.translate_config.get("translate_stage", {})
+    if doc is None or not stage.get("rejoin_cut_paragraphs", True):
+        return doc
+    return rejoined(doc, stage.get("cut_style_share", 0.25))
+
+
 def _still_leased(s, g) -> bool:
     """False if the job was cancelled or retried since it was leased; the worker's result would be refused."""
     job = s.queue.job(g.job_id)
@@ -124,6 +133,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
         if doc is None:
             return "no source text for this section"
         if translate:
+            doc = _to_translate(d, doc)
             inp, config = translate_input(doc, rules, target_lang=work.target_lang), d.translate_config
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
@@ -215,12 +225,13 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             section = s.works.section(job.section_id)
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
-                doc = section_doc(s, d, section, work)
+                doc = _to_translate(d, section_doc(s, d, section, work))
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
                 d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
+                source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
-                                        cfg=d.validation, max_attempts=d.max_attempts)
+                                        source_rules=source_rules, cfg=d.validation, max_attempts=d.max_attempts)
                 if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
                     return Ack(accepted=True, reason="validate failed: " + ", ".join(
                         f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")

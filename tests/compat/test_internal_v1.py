@@ -14,7 +14,8 @@ from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.deps import ServerDeps
 from readaloud.apps.server.routes.compat.common import section_status
 from readaloud.base.clock import FakeClock
-from readaloud.base.models import VoicePreset
+from readaloud.base.models import Block, ReplacementRule, SectionDoc, TextLayer, VoicePreset
+from readaloud.base.vocab import Stage
 
 from .conftest import IMPORT_OPTIONS, _old_schema_db
 
@@ -124,3 +125,28 @@ def test_validate_gate_sends_bad_translations_back(server):
         rec = s.works.stage_record("ch-novel-long-0029", "validate")
         assert rec.state.value == "failed" and rec.detail["by_check"] == {"cjk": 2}   # translation + speech gate
         assert not [j for j in s.queue.jobs_for_section("ch-novel-long-0029") if j.stage.value == "render"]
+
+
+def test_a_paragraph_cut_in_two_is_translated_as_one(server):
+    """The lease has it whole, under the first piece's id; the result, the stored source and the narration use the same ids
+    (D43). An ad that a rule takes out of the source isn't missed in the English."""
+    client, deps, clock, data = server
+    ad = "更多精彩内容请访问我们的网站并且记得收藏本站网址以便下次继续阅读最新章节谢谢大家的支持和理解"
+    pieces = ["既然是他先动手，我当然也不会客", "气。", "他点了点头。" + ad]
+    with deps.store.session() as s:
+        s.rules.save_rule(ReplacementRule(id="r-ad", stage=Stage.TRANSLATE, work_id=None, find_text=ad, replace_text="",
+                                          created_by=None, created_at="2026-01-01 00:00:00", updated_at="2026-01-01 00:00:00"))
+    deps.files.write_doc(SectionDoc("novel-long", "ch-novel-long-0029", TextLayer(
+        "zh", blocks=tuple(Block(f"s0029.b{i:04d}", t) for i, t in enumerate(pieces, 1)))))
+    (l29,) = lease(client, "translate")
+    assert l29["input"]["blocks"] == [{"id": "s0029.b0001", "text": "既然是他先动手，我当然也不会客气。"},
+                                      {"id": "s0029.b0003", "text": "他点了点头。"}]
+    ack = client.post(f"{V1}/results", json={
+        "contract": "v1", "type": "translate_result", "lease_id": l29["lease_id"], "engine": {"id": "vllm"},
+        "blocks": [{"id": "s0029.b0001", "text": "Since he struck first, I won't be polite."},
+                   {"id": "s0029.b0003", "text": "He nodded."}]}).json()
+    assert ack["accepted"] is True and not ack["reason"]
+    doc = deps.files.read_doc("novel-long", "ch-novel-long-0029")
+    for layer in (doc.source, doc.translation, doc.speech):
+        assert [b.id for b in layer.blocks] == ["s0029.b0001", "s0029.b0003"]
+    assert doc.meta["joined"] == {"s0029.b0001": pieces[:2]}
