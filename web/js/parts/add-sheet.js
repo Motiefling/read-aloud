@@ -8,6 +8,7 @@ import { toast } from "./toast.js";
 
 /** `added` runs after it worked, to redraw the screen underneath. */
 export function addSheet(added) {
+  let adding = false;
   let sites = []; // none known: any link may be tried, and the server decides
   const link = h("input", {
     type: "text", inputmode: "url", autocapitalize: "none", autocomplete: "off", spellcheck: "false",
@@ -24,13 +25,13 @@ export function addSheet(added) {
     const unknown = url && sites.length > 0 && !siteOf(url, sites);
     if (unknown) wrong.textContent = `Books can’t be added from ${url.host} yet.`;
     const many = howMany();
-    go.disabled = !url || unknown || !(many === null || (Number.isInteger(many) && many > 0));
+    go.disabled = adding || !url || unknown || !(many === null || (Number.isInteger(many) && many > 0));
   }
 
   const submit = async (e) => {
     e.preventDefault();
     if (go.disabled) return;
-    go.disabled = true;
+    adding = go.disabled = true;
     go.textContent = "Adding";
     try {
       const { workId, known } = await api.addByLink(webAddress(link.value).href, howMany());
@@ -39,9 +40,10 @@ export function addSheet(added) {
         { name: "Open", go: () => { location.hash = `#/book/${encodeURIComponent(workId)}`; } });
       added?.();
     } catch (error) {
-      wrong.textContent = explain(error); // a toast would be hidden behind the sheet
       go.textContent = "Add to shelf";
-      go.disabled = false;
+      adding = false;
+      check();
+      wrong.textContent = explain(error); // a toast would be hidden behind the sheet
     }
   };
 

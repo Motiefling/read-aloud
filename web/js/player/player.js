@@ -243,7 +243,8 @@ class Player extends EventTarget {
     const there = await api.progress(book.work_id).catch(() => null);
     const known = this.#known;
     if (!there?.section_id || !idle() || (there.section_id === known.section_id && Math.abs(there.position_s - known.position_s) < 2)) return;
-    await this.resume({ ...book, progress: there }, { play: false }).catch(() => {});
+    const newer = await api.section(there.section_id).catch(() => null);
+    if (newer && idle()) this.resume({ ...book, progress: there }, { play: false, section: newer });
   }
 
   /** Chromium sometimes answers a seek made right after loading by starting at 0 (3 times in 48 in

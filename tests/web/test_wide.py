@@ -137,3 +137,20 @@ def test_a_playing_player_is_left_alone(desk, site):
     desk.evaluate("window.dispatchEvent(new Event('focus'))")
     desk.wait_for_timeout(300)
     assert _now(desk) == ["say", "s1126"]
+
+
+def test_pressing_play_wins_from_a_newer_place_that_is_still_loading(desk, site):
+    server = Server(desk)
+    desk.goto(site)
+    expect(_dock(desk)).to_contain_text("Lantern 1126")
+    desk.wait_for_function(PLAYER % "player.playing === false")
+    desk.route("**/library/say/progress", lambda r: r.fulfill(json=NEWER) if r.request.method == "GET" else r.fulfill(json={}))
+    server.hold = "/sections/s1200$"
+    with desk.expect_request("**/sections/s1200"):
+        desk.evaluate("window.dispatchEvent(new Event('focus'))")
+    _dock(desk).get_by_role("button", name="Play", exact=True).click()
+    expect(_dock(desk).get_by_role("button", name="Pause")).to_be_visible()
+    server.release()
+    desk.wait_for_timeout(300)
+    assert _now(desk) == ["say", "s1126"]
+    expect(_dock(desk).get_by_role("button", name="Pause")).to_be_visible()

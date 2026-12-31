@@ -43,7 +43,7 @@ export function catalog({ signal }) {
     const mine = asked;
     const from = list.children.length;
     await act(api.catalog(input.value.trim(), from), ({ total, works }) => {
-      if (mine !== asked || signal.aborted) return;
+      if (mine !== asked || signal.aborted || list.children.length !== from) return; // or a second tap got here first
       list.append(...works.map(row));
       after(total);
       list.children[from]?.querySelector("a.title").focus(); // the button it was on may be gone

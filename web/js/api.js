@@ -103,12 +103,13 @@ export const me = () => call(`${OLD}/me`);
 export const setRead = (workId, number, read) => call(`${OLD}/me/listened/${id(workId)}/${number}`, read ? "PUT" : "DELETE");
 export const saveSetting = (key, value) => call(`${OLD}/me/settings/${key}`, "PUT", { value });
 
-/** A book the catalog already has only goes on the shelf. A new one is also fetched and queued.
+/** A book the catalog already has only goes on the shelf. A new one is also fetched and queued, and so is
+ *  one whose chapters couldn't be fetched before. Asking again for one that is being fetched would start it over.
  *  Resolves to {workId, known}. */
 export async function addByLink(url, chapters) {
   try {
     const entry = await call(`${V2}/library`, "POST", { url });
-    if (entry.sections) return { workId: entry.work_id, known: true };
+    if (entry.sections || (await work(entry.work_id)).acquire_state !== "failed") return { workId: entry.work_id, known: true };
   } catch (error) {
     if (error.status !== 404) throw error;
   }

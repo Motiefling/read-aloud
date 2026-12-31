@@ -139,3 +139,44 @@ def test_a_failed_add_says_so_in_the_sheet_and_keeps_the_link(page, site):
     expect(sheet.get_by_role("alert")).to_have_text("Can’t reach the server")
     expect(sheet.get_by_role("button", name="Add to shelf")).to_be_enabled()
     expect(sheet.get_by_label("Link to the book")).to_have_value("https://funs.me/book/1.html")
+
+
+@pytest.mark.parametrize("state, asked_again", [("running", False), ("pending", False), ("failed", True)])
+def test_a_book_still_being_fetched_is_not_started_over(page, site, state, asked_again):
+    page.route("**/api/v2/library", lambda r: r.fulfill(json={"work_id": "w", "sections": 0}) if r.request.method == "POST" else r.fallback())
+    page.route("**/api/v2/works/w", lambda r: r.fulfill(json={"id": "w", "sections": 0, "acquire_state": state}))
+    calls = []
+    page.route("**/api/novels", lambda r: (calls.append(r.request.method), r.fulfill(json={"novel_id": "w"})))
+    _open(page, site)
+    _add_sheet(page).get_by_label("Link to the book").fill("funs.me/book/1.html")
+    page.keyboard.press("Enter")
+    expect(page.locator(".toast")).to_contain_text("on your shelf now" if not asked_again else "and the queue")
+    assert calls == (["POST"] if asked_again else [])
+
+
+def test_the_add_button_stays_off_until_the_answer_is_there(page, site):
+    held = []
+    page.route("**/api/v2/library", lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
+    _open(page, site)
+    sheet = _add_sheet(page)
+    sheet.get_by_label("Link to the book").fill("funs.me/book/1.html")
+    page.keyboard.press("Enter")
+    expect(sheet.get_by_role("button", name="Adding")).to_be_disabled()
+    sheet.get_by_label("How many chapters").fill("5")
+    expect(sheet.get_by_role("button", name="Adding")).to_be_disabled()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(100)
+    assert len(held) == 1
+    held[0].abort()
+    expect(sheet.get_by_role("button", name="Add to shelf")).to_be_enabled()
+    expect(sheet.get_by_role("alert")).to_have_text("Can’t reach the server")
+
+
+def test_two_quick_taps_on_show_more_add_the_books_once(page, site):
+    _made_up(page, 130)
+    _open(page, site)
+    page.get_by_role("button", name="Show more (70 left)").evaluate("(b) => { b.click(); b.click(); }")
+    expect(page.locator(".catalog li")).to_have_count(120)
+    page.wait_for_timeout(200)
+    titles = page.locator(".catalog h2").all_text_contents()
+    assert len(titles) == len(set(titles)) == 120

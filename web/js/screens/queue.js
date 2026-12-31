@@ -15,6 +15,7 @@ export function queue({ signal }) {
   let items, worker, shown; // `shown` is what is on screen, to leave it alone when nothing changed
   let asked = 0;
   let busy = 0;
+  let last = Promise.resolve();
   const body = h("div", { class: "queue" }, loading("Loading the queue"));
 
   async function load() {
@@ -31,11 +32,12 @@ export function queue({ signal }) {
     }
   }
 
-  /** Runs one change. Answers asked for before it are out of date, so they are dropped. */
-  async function change(promise, done) {
+  /** Runs one change, after the ones before it: each new order starts from the last. Answers asked for before it are out of date, so they are dropped. */
+  async function change(start, done) {
     asked++;
     busy++;
-    const worked = await act(promise, done);
+    last = last.then(() => act(start(), done));
+    const worked = await last;
     busy--;
     if (!busy && !signal.aborted) load();
     return worked;
@@ -72,16 +74,16 @@ export function queue({ signal }) {
       next.splice(index + by, 0, ...next.splice(index, 1));
       items = next;
       draw();
-      change(api.putFirst(first));
+      change(() => api.putFirst(first));
     };
-    const pause = () => change(api.pauseBook(id, !item.paused));
+    const pause = () => change(() => api.pauseBook(id, !item.paused));
     const remove = async () => {
       const before = items.slice(0, index).map((i) => i.work_id);
-      if (await change(api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(putBack(item, before)) });
+      if (await change(() => api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(() => putBack(item, before)) });
     };
     return h("li", {},
       h("div", { class: "book" }, cover(item, 52), h("div", { class: "about" },
-        h("a", { href: `#/book/${encodeURIComponent(id)}` }, h("h2", {}, item.title)),
+        h("a", { href: `#/book/${encodeURIComponent(id)}`, ...key("title") }, h("h2", {}, item.title)),
         h("span", { class: "muted" }, note(item, isCurrent)),
         h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } })))),
       h("div", { class: "tools" },

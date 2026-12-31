@@ -875,7 +875,7 @@ failed before):
   worker's line, and the add sheet leaves out the list of sites.
 - Checked in Chromium at 390 and 320 px, light and dark, not on a real phone.
 
-**Tests:** `tests/web/test_catalog.py` (8), `tests/web/test_queue.py` (13) and three in
+**Tests:** `tests/web/test_catalog.py` (13), `tests/web/test_queue.py` (15) and three in
 `tests/compat/test_api_v2.py`. No test fetches from a real site.
 
 ### D23 (2026-12-30): the new frontend on wide windows
@@ -902,4 +902,15 @@ this layout from pictures of a working draft.
 1920 px, not in other browsers.
 A phone on its side is wide enough for the menu on the left too.
 
-**Tests:** `tests/web/test_wide.py` (44; 35 of them check that nothing is cut off, 5 screens at 7 widths).
+**Fixed after GitHub's automatic review of D22 and D23** (6 findings, all real; each has a test that failed
+before):
+- Adding a link to a book whose chapters were still being fetched started the fetch over, with a new chapter
+  limit. Now only a fetch that failed is tried again.
+- Two quick taps could add the same books to the catalog list twice. Typing in the add sheet turned its button
+  back on while a book was being added.
+- Moving a book in the queue twice quickly sent both orders at once, so the older one could win. Changes now go
+  one after the other.
+- Pressing Play while a newer place from another device was loading was overruled by it. Play now wins.
+- The queue's refresh lost the keyboard's place when it was on a title.
+
+**Tests:** `tests/web/test_wide.py` (45; 35 of them check that nothing is cut off, 5 screens at 7 widths).

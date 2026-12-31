@@ -162,3 +162,32 @@ def test_a_book_waiting_to_be_translated_can_be_queued_from_its_page(page, site)
     page.get_by_role("button", name="Add to the queue").click()
     expect(page.locator(".toast")).to_contain_text("Added to the end of the queue")
     assert sent == ["POST"]
+
+
+def test_quick_moves_are_sent_one_after_the_other(page, site):
+    q = Queue(page, THREE)
+    _open(page, site)
+    held = []
+    page.route("**/api/queue/reorder", lambda r: held.append(r))
+    page.get_by_role("button", name="Move Gamma up").click()
+    page.get_by_role("button", name="Move Gamma up").click()
+    assert _titles(page) == ["Gamma", "Alpha", "Beta"]
+    page.wait_for_timeout(150)
+    assert len(held) == 1, "the second waits for the first"
+    q.answer(held[0])
+    page.wait_for_timeout(150)
+    assert len(held) == 2
+    q.answer(held[1])
+    page.wait_for_timeout(150)
+    assert [x["title"] for x in q.items] == _titles(page) == ["Gamma", "Alpha", "Beta"]
+
+
+def test_an_update_leaves_the_keyboard_on_a_title(page, site):
+    page.clock.install()
+    q = Queue(page, THREE)
+    _open(page, site)
+    page.get_by_role("link", name="Beta").focus()
+    q.items = [THREE[0], _item("b", "Beta", 39), THREE[2]]
+    page.clock.run_for(10_000)
+    expect(page.locator(".queue li .muted").nth(1)).to_contain_text("39 of 100")
+    expect(page.get_by_role("link", name="Beta")).to_be_focused()
