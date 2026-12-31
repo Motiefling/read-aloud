@@ -1,5 +1,5 @@
 /** Where a chapter's sound comes from. In a long MP3 browsers land seconds beside the place they were asked for, and
- *  say they are there; the same sound as an MP4 is exact (DESIGN_LOG D36). Browsers that can't play that get the MP3. */
+ *  say they are there; the same sound as an MP4 is exact (DESIGN_LOG D37). Browsers that can't play that get the MP3. */
 let exact = new Audio().canPlayType('audio/mp4; codecs="mp4a.69"') || new Audio().canPlayType('audio/mp4; codecs="mp3"');
 
 export const audioAddress = (render) => (exact && render.seekable_url) || render.audio_url;

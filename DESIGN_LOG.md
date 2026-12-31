@@ -1193,7 +1193,7 @@ its 62 chapters in order with its opening first, and no character of the story i
 
 **Limits:** a blurb that doesn't say it is one is still read. Books uploaded earlier stay as they are until they are added again.
 
-### D36 (2026-12-31): Seeking that lands where it says
+### D37 (2026-12-31): Seeking that lands where it says
 
 **Reported by Port:** in an hour-long chapter the read-along marker was seconds off the voice, and a click on a sentence started in the middle of it.
 
