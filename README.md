@@ -246,6 +246,9 @@ start.py               # One-command launcher (Redis + Celery + FastAPI)
 pytest tests/
 ```
 
+Before an update of the server, run them with its SQLite version (3.45.1, as in Ubuntu 24.04's own Python; `python -c "import sqlite3; print(sqlite3.sqlite_version)"`
+tells yours). Newer versions accept queries that it refuses (DESIGN_LOG D36).
+
 - `tests/characterization/`: golden snapshots of every current API route (phase 0).
 - `tests/compat/`: the same tests run against the new app on a migrated copy of the fixture;
   intended differences are listed in `tests/compat/README.md`.

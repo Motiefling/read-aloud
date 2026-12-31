@@ -1220,6 +1220,11 @@ their shelf. Anybody can ask for another version in their own voice, after a war
 place in the queue. A book whose voice was changed halfway under D34 has two incomplete versions; "Narrate the rest" completes either. "Narrate again"
 does every version in use. The first app (`pwa/`) plays the chosen version but can't switch.
 
+**First update of the server, undone after 77 s (2026-12-30, 10:08 PM Central):** every book that wasn't on one's own shelf gave an error. The query for
+which version somebody new hears named a column of the outer query in the `ORDER BY` of the inner one. SQLite 3.55, where the tests ran, accepts that;
+the server's 3.45.1 doesn't. With 3.45.1, 60 of the compat tests failed, so the tests were enough and the version was wrong. The query is
+fixed, all tests ran on 3.45.1, and the README says to do so before an update. `tests/unit/persistence/test_which_narration.py` covers the rule itself.
+
 ### D37 (2026-12-31): Seeking that lands where it says
 
 **Reported by Port:** in an hour-long chapter the read-along marker was seconds off the voice, and a click on a sentence started in the middle of it.
