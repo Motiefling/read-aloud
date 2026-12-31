@@ -146,17 +146,16 @@ class SqliteQueueRepository:
         job took a second with 70,000 of them, and a waiting worker asks twice a second (PERF_LOG)."""
         works = self.con.execute("SELECT q.work_id, w.kind FROM queue_order q JOIN works w ON w.id = q.work_id "
                                  "WHERE NOT q.paused AND w.removed_at IS NULL ORDER BY q.position").fetchall()
-        # A work whose first section may jump the queue also has jobs that must wait for it: all are looked at.
-        whole = {w["work_id"]: self._pending(w["work_id"], pool) for w in works if may_jump(w["kind"])}
-        out = [c for found in whole.values() for c in found if c.priority_hint > 0]
+        out = [c for w in works if may_jump(w["kind"]) for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0")]
         for w in works:
             if sum(map(eligible, out)) >= limit:
                 break
-            found = whole.get(w["work_id"])
-            out += self._pending(w["work_id"], pool, limit) if found is None else [c for c in found if c.priority_hint <= 0]
+            # The jobs that wait for an upload's first section stay out: they would use up the limit.
+            out += self._pending(w["work_id"], pool, limit, "j.priority_hint <= 0" + (
+                " AND (s.ordinal = 1 OR j.stage != 'translate' OR first_done)" if may_jump(w["kind"]) else ""))
         return out
 
-    def _pending(self, work_id: str, pool: Pool, limit: int = -1) -> list[Candidate]:
+    def _pending(self, work_id: str, pool: Pool, limit: int = -1, only: str = "1") -> list[Candidate]:
         """One work's first pending jobs, in the order of ``rules.sort_key``."""
         return [Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"], stage=Stage(r["stage"]),
                           attempts=r["attempts"], created_at=r["created_at"], priority_hint=r["priority_hint"],
@@ -169,7 +168,7 @@ class SqliteQueueRepository:
                     "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
                     "FROM sections s CROSS JOIN jobs j ON j.section_id = s.id JOIN works w ON w.id = s.work_id "
                     "JOIN queue_order q ON q.work_id = w.id WHERE s.work_id = ? AND s.removed_at IS NULL "
-                    f"AND j.pool = ? AND j.state = 'pending' ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
+                    f"AND j.pool = ? AND j.state = 'pending' AND {only} ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
                     "LIMIT ?", (work_id, Pool(pool).value, limit))]
 
     def expired_leases(self, now: str) -> list[Job]:

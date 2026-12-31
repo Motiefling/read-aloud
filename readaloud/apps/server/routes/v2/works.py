@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from .....base.vocab import Stage
 from .....core.catalog import can_see
 from .....core.read_along import is_of_this_text, read_along
-from ...section_docs import section_doc
+from ...section_docs import doc_reader
 from .entries import entry_out
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
@@ -169,10 +169,11 @@ def get_text(section_id: str, http: Request):
     d = deps(http)
     with d.store.reading() as s:
         sec = _section_or_404(s, section_id, user(http))
-        doc = section_doc(s, d, sec, s.works.get_work(sec.work_id))
+        read_doc = doc_reader(s, d, sec, s.works.get_work(sec.work_id))
         rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]
         render = s.works.latest_render(section_id)
         prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
+    doc = read_doc()
     if doc is None or doc.translation is None:
         raise HTTPException(404, "no translated text for this section")
     times = None

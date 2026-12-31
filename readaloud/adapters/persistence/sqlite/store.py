@@ -53,7 +53,9 @@ class SqliteStore:
 
     @contextmanager
     def reading(self) -> Iterator[Session]:
-        """Sees one consistent state of the database. A write through it raises."""
+        """Sees one consistent state of the database. A write through it raises.
+        Keep it short, and read no files in it: while it is open a writer can't commit, and new
+        readers wait for that writer."""
         con = connect(self.path, self.tuning)
         try:
             con.execute("PRAGMA query_only = ON")

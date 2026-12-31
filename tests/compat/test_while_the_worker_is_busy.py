@@ -14,10 +14,11 @@ ALAN = {"Tailscale-User-Login": "alan@example.com"}
 
 
 @contextmanager
-def locked(deps):
-    """What the database looks like while a worker's request is being handled."""
-    con = sqlite3.connect(deps.store.path, isolation_level=None)
-    con.execute("BEGIN IMMEDIATE")
+def locked(deps, how="IMMEDIATE"):
+    """What the database looks like while a worker's request is being handled. EXCLUSIVE: while it is saved,
+    which also has to wait for everybody who is reading."""
+    con = sqlite3.connect(deps.store.path, isolation_level=None, timeout=0.2)
+    con.execute(f"BEGIN {how}")
     try:
         yield
     finally:
@@ -66,17 +67,56 @@ def test_a_worker_with_nothing_to_do_never_locks_the_database(server):
         assert time.monotonic() - start < 2
 
 
-def test_the_database_is_free_while_a_lease_reads_the_share(server, monkeypatch):
+@pytest.mark.parametrize("who", ["a lease", "the read-along text"])
+def test_nobody_holds_the_database_while_reading_the_share(server, monkeypatch, who):
     client, deps, *_ = server
-    read, held = deps.files.load_doc, []
+    with deps.store.reading() as s:
+        section = s.con.execute("SELECT section_id FROM renders LIMIT 1").fetchone()[0]
+    read, reads = deps.files.load_doc, []
 
     def slow_share(*a, **k):
-        with locked(deps):              # fails at once if the lease still held it
-            held.append(True)
+        with locked(deps, "EXCLUSIVE"):              # fails if a session is still open, even one that only reads
+            reads.append(True)
         return read(*a, **k)
 
     monkeypatch.setattr(deps.files, "load_doc", slow_share)
-    assert lease(client, "translate") and held
+    if who == "a lease":
+        assert lease(client, "translate")
+    else:
+        client.get(f"/api/v2/sections/{section}/text", headers=ALAN)
+    assert reads
+
+
+@pytest.mark.parametrize("text", ["there", "gone"])
+def test_a_job_cancelled_while_it_is_leased_does_not_spoil_the_others(server, monkeypatch, text):
+    """Cancelled before the texts are read: it isn't sent. Cancelled while an unusable one is read: nothing breaks."""
+    from readaloud.core.queue import QueueService
+    client, deps, *_ = server
+    now, take, read, cancelled = "2026-01-01 00:00:00", QueueService.lease, deps.files.load_doc, []
+
+    def cancel(section_id):
+        with deps.store.session() as s:
+            s.queue.finish_active(section_id, "cancelled", now)
+        cancelled.append(section_id)
+
+    def lease_then_cancel(self, *a):
+        grants = take(self, *a)
+        self.store.finish_active(grants[0].candidate.section_id, "cancelled", now)
+        cancelled.append(grants[0].candidate.section_id)
+        return grants
+
+    def cancel_then_nothing(work_id, section_id, *a, **k):
+        if cancelled:
+            return read(work_id, section_id, *a, **k)
+        cancel(section_id)
+        return None
+
+    if text == "there":
+        monkeypatch.setattr(QueueService, "lease", lease_then_cancel)
+    else:
+        monkeypatch.setattr(deps.files, "load_doc", cancel_then_nothing)
+    got = client.post(f"{V1}/leases", json={"contract": "v1", "worker_id": "w", "pool": "translate", "limit": 3, "wait_s": 0}).json()["leases"]
+    assert got and cancelled[0] not in [x["section_id"] for x in got]
 
 
 def test_a_lease_that_cannot_read_the_share_costs_no_attempt(server, monkeypatch):

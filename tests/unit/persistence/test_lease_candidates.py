@@ -24,7 +24,8 @@ def test_the_same_jobs_are_picked_as_when_looking_at_all_of_them(tmp_path, seed)
             if r.random() < 0.3:
                 world.add_render(section)
     for pool in Pool:
-        everything = world.store.lease_candidates(pool, 10_000)
+        everything = [c for (w,) in world.con.execute("SELECT work_id FROM queue_order WHERE NOT paused").fetchall()
+                      for c in world.store._pending(w, pool)]
         pending = world.con.execute(
             "SELECT COUNT(*) FROM jobs j JOIN sections s ON s.id = j.section_id JOIN queue_order q ON q.work_id = s.work_id "
             "WHERE j.pool = ? AND j.state = 'pending' AND NOT q.paused", (pool.value,)).fetchone()[0]
@@ -40,3 +41,15 @@ def test_a_long_queue_is_not_read_to_the_end(tmp_path):
         for ordinal in range(1, 40):
             world.add_job(world.add_section(w, ordinal))
     assert [c.section_id for c in world.store.lease_candidates(Pool.TRANSLATE, 3)] == ["a-s1", "a-s2", "a-s3"]
+
+
+def test_a_long_upload_is_not_read_to_the_end(tmp_path):
+    world = SqliteWorld(tmp_path / "q.db")
+    for position, w in enumerate("ab", 1):
+        world.add_work(w, kind=UPLOAD, position=position)
+        for ordinal in range(1, 40):
+            world.add_job(world.add_section(w, ordinal))
+    ids = lambda limit: [c.section_id for c in world.store.lease_candidates(Pool.TRANSLATE, limit)]
+    assert ids(5) == ["a-s1", "b-s1"]                       # the others wait for the first section's audio
+    world.add_render("a-s1")
+    assert ids(5) == ["a-s1", "b-s1", "a-s2", "a-s3", "a-s4", "a-s5", "a-s6"]

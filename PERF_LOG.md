@@ -76,6 +76,8 @@ for the shelf. Moving books around in the queue was slow too. Where does the tim
    it, except the old worker's `GET /internal/work/next`, which writes.
 3. A worker with nothing to do is answered without the write lock. A lease reads its texts from the share after the lock is released.
    If the share is down, the jobs go back without costing an attempt.
+   No session is open during that, not even a reading one: with the rollback journal a writer that wants to commit
+   waits for the readers, and new readers wait for the writer. The read-along text does the same.
 4. Results and heartbeats wait in a thread.
 5. A page of chapters loads only its own. A work brings the caller's library entry and a library entry has what the
    shelf draws, so a book and the shelf need one request each where they needed three and two.

@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from typing import Callable
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
@@ -30,7 +31,7 @@ from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
-from ..section_docs import section_doc
+from ..section_docs import doc_reader, section_doc
 from .compat.common import deps
 
 log = logging.getLogger(__name__)
@@ -57,8 +58,8 @@ def _preset(s, render_key: str) -> VoicePreset | None:
 
 
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
-    """The database is locked only while the jobs are marked. The text comes from the data dir, a network
-    share, and everyone else would wait for that too."""
+    """The text comes from the data dir, a network share. It is read when no session is open, because everyone
+    else would wait for the share too."""
     with d.store.reading() as s:
         if not _queue(d, s).anything_to_lease(Pool(req.pool)):
             return []
@@ -70,12 +71,13 @@ def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     unusable: list[tuple[str, str]] = []
     try:
         with d.store.reading() as s:
-            for g in grants:
-                lease = _lease_with_text(d, s, g)
-                if isinstance(lease, Lease):
-                    out.append(lease)
-                else:
-                    unusable.append((g.lease_id, lease))
+            prepared = [(g, _prepare_lease(d, s, g)) for g in grants if _still_leased(s, g)]
+        for g, build in prepared:
+            lease = build()
+            if isinstance(lease, Lease):
+                out.append(lease)
+            else:
+                unusable.append((g.lease_id, lease))
     except BaseException:                # e.g. the share is down: as if they had never been leased
         with d.store.session() as s:
             _queue(d, s).give_back([g.lease_id for g in grants])
@@ -83,31 +85,45 @@ def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     if unusable:
         with d.store.session() as s:
             for lease_id, why in unusable:
-                _queue(d, s).fail(lease_id, "permanent", why)
+                try:
+                    _queue(d, s).fail(lease_id, "permanent", why)
+                except LeaseProblem:     # cancelled or retried meanwhile: nothing left to fail
+                    pass
     return out
 
 
-def _lease_with_text(d: ServerDeps, s, g) -> Lease | str:
-    """What the worker gets, or why the job can never be done."""
-    section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
+def _still_leased(s, g) -> bool:
+    """False if the job was cancelled or retried since it was leased; the worker's result would be refused."""
     job = s.queue.job(g.job_id)
+    return job is not None and job.state is JobState.LEASED and job.lease_id == g.lease_id
+
+
+def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
+    """Takes what is needed from the database. The function it returns reads the text and gives what the
+    worker gets, or why the job can never be done."""
+    section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
     if section is None or work is None:
-        return "the section was removed"
-    doc = section_doc(s, d, section, work)
-    if doc is None:
-        return "no source text for this section"
-    if job.stage is Stage.TRANSLATE:
-        inp = translate_input(doc, s.rules.rules_for(Stage.TRANSLATE, work.id), target_lang=work.target_lang)
-        config = d.translate_config
-    else:
-        preset = _preset(s, job.render_key)
-        if preset is None:
+        return lambda: "the section was removed"
+    job = s.queue.job(g.job_id)
+    read_doc = doc_reader(s, d, section, work)
+    translate = job.stage is Stage.TRANSLATE
+    rules = s.rules.rules_for(Stage.TRANSLATE if translate else Stage.SPEECH_PREP, work.id)
+    preset = None if translate else _preset(s, job.render_key)
+
+    def build() -> Lease | str:
+        doc = read_doc()
+        if doc is None:
+            return "no source text for this section"
+        if translate:
+            inp, config = translate_input(doc, rules, target_lang=work.target_lang), d.translate_config
+        elif preset is None:
             return f"unknown voice preset {job.render_key}"
-        inp = render_input(doc, s.rules.rules_for(Stage.SPEECH_PREP, work.id), preset, job.render_key)
-        config = {"preset": preset.to_dict()}
-    return Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id, section_id=section.id,
-                 expires_at=g.expires_at.replace(" ", "T") + "Z", input=inp, config=config,
-                 config_hash=content_hash(config))
+        else:
+            inp, config = render_input(doc, rules, preset, job.render_key), {"preset": preset.to_dict()}
+        return Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id, section_id=section.id,
+                     expires_at=g.expires_at.replace(" ", "T") + "Z", input=inp, config=config,
+                     config_hash=content_hash(config))
+    return build
 
 
 @router.post("/leases")
