@@ -45,7 +45,9 @@ async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
     with d.store.session() as s:
         work = s.works.get_work(work_id)                 # it may have been renamed or removed meanwhile
         if work is not None:
-            named = {"title": info.title, "original_title": info.title} if info.title and _title_missing(work) else {}
+            named = {}
+            if info.title:
+                named = {"original_title": work.original_title or info.title} | ({"title": info.title} if _title_missing(work) else {})
             s.works.save_work(replace(work, cover_key=work.cover_key or cover_key, updated_at=d.now(), **named))
     return True
 

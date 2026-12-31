@@ -178,7 +178,7 @@ def test_a_typed_title_stays(tmp_path):
     nid = add(d, tmp_path, title="Lantern")
     drain(d, site)
     work, _ = work_of(d, nid)
-    assert work.title == "Lantern" and work.cover_key
+    assert (work.title, work.original_title) == ("Lantern", "燈") and work.cover_key
 
 
 @pytest.mark.parametrize("trouble", [{"info": ConnectionError("down")}, {"info": WorkInfo()}, {"picture": b"<html>not found"},

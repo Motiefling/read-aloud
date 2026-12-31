@@ -17,7 +17,7 @@ class Piaotia(SiteSource):
     chapter_pattern = re.compile(r"/html/\d+/\d+/\d+\.html")
 
     def book_url(self, url):
-        return re.sub(r"/html/(\d+)/(\d+)/(?:\d+\.html|index\.html)?$", r"/bookinfo/\1/\2.html", url)
+        return re.sub(r"/html/(\d+)/(\d+)/?(?:[/?#].*)?$", r"/bookinfo/\1/\2.html", url)
 
     def cover_url(self, soup, url):
         """The page head names no picture; the one of this book is in the table with its details."""

@@ -15,6 +15,9 @@ class Ttkan(SiteSource):
     declared = SourceCapabilities(has_toc=True, has_cover=True)
     chapter_pattern = re.compile(r"/novel/pagea/.+_\d+\.html")
 
+    def book_url(self, url):
+        return re.sub(r"/novel/pagea/(.+)_\d+\.html.*$", r"/novel/chapters/\1", url)
+
     def toc_urls(self, soup, url):
         return [urljoin(url, a["href"]) for a in soup.find_all("a", href=True)
                 if re.search(r"/novel/pagea/.+_\d+\.html$", a["href"])]

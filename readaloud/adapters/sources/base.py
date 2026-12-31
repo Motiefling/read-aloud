@@ -17,6 +17,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ...base.config import ScraperSettings, SiteProfile
+from ...core.covers import MAX_BYTES
 from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, TocEntry, WorkInfo
 from .fetch import BrowserFetcher, HttpFetcher
 
@@ -136,7 +137,8 @@ class SiteSource:
         return WorkInfo(self.book_title(soup), self.cover_url(soup, page) if self.capabilities.has_cover else None)
 
     async def fetch_cover(self, cover_url: str) -> bytes:
-        return await self.fetcher.get_bytes(cover_url)
+        await asyncio.sleep(self.scraper.request_delay_seconds)      # the book page was just fetched
+        return await self.fetcher.get_bytes(cover_url, MAX_BYTES)
 
     async def fetch_chapter(self, url: str) -> ChapterPage:
         return self.parse_chapter(await self.fetcher.get(url), url)

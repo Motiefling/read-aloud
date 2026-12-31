@@ -1027,6 +1027,8 @@ their site. The step that fetched title and cover for a new book had also been l
 - **When:** before a new book's chapters are fetched. Books still without a cover or title are asked about once after each server start,
   when no chapters wait. Only what is missing is filled in, so a typed title stays.
 - **What is kept:** JPEG, PNG, WebP or GIF up to 5 MB, recognised by its content, as `covers/<work>.<kind>` in the data folder.
+- **Where a picture may come from:** a site's page names the address, so `adapters/sources/download.py` only asks public addresses
+  (checked again at each redirect, never this server, the home network or the tailnet) and stops at the size limit.
 - **`GET /api/v2/works/{id}/cover`** respects `visibility`; `cover_url` is on works, library entries and queue items.
 - **In the app** the picture lies over the stitched cover, which still shows while it loads, if it fails, and for books without one.
   The lock screen shows it too.

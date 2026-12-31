@@ -35,9 +35,11 @@ def test_funs_me_from_the_book_page_or_a_chapter(url):
     assert asked == ["https://funs.me/book/12.html"]
 
 
-def test_other_sites_say_it_in_the_page_head():
-    got, _ = info("ttkan.co", "https://www.ttkan.co/novel/chapters/deng", OG.format("燈", "/cover/deng.jpg"))
+@pytest.mark.parametrize("url", ["chapters/deng", "pagea/deng_3.html", "pagea/deng_3.html?x=1"])
+def test_other_sites_say_it_in_the_page_head(url):
+    got, asked = info("ttkan.co", f"https://www.ttkan.co/novel/{url}", OG.format("燈", "/cover/deng.jpg"))
     assert (got.title, got.cover_url) == ("燈", "https://www.ttkan.co/cover/deng.jpg")
+    assert asked == ["https://www.ttkan.co/novel/chapters/deng"]
     empty, _ = info("ttkan.co", "https://www.ttkan.co/novel/chapters/deng", "<p>nothing</p>")
     assert (empty.title, empty.cover_url) == (None, None)
 
@@ -48,7 +50,8 @@ def test_ixdzs8_from_a_chapter():
 
 
 @pytest.mark.parametrize("url", ["https://www.piaotia.com/bookinfo/9/12.html", "https://www.piaotia.com/html/9/12/",
-                                 "https://www.piaotia.com/html/9/12/345.html"])
+                                 "https://www.piaotia.com/html/9/12/345.html", "https://www.piaotia.com/html/9/12",
+                                 "https://www.piaotia.com/html/9/12/345.html?from=shelf#top"])
 def test_piaotia_takes_the_picture_of_this_book(url):
     other, own = "/files/article/image/9/99/99s.jpg", "/files/article/image/9/12/12s.jpg"
     page = f'<title>燈最新章节</title><img src="/logo.gif"><img src="{other}"><table><td><img src="{own}"></td></table>'
