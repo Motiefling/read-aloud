@@ -71,7 +71,7 @@ renumbered.
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
   MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and leaving citations out of the narration.
-- **D33:** built, not deployed ([entry](#d33-2026-12-31-choosing-a-voice-works-again)): the chosen voice is kept in the database. Open: a voice per
+- **D34:** built, not deployed ([entry](#d34-2026-12-31-choosing-a-voice-works-again)): the chosen voice is kept in the database. Open: a voice per
   person, or per book.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
@@ -1131,7 +1131,7 @@ the printed pages; the PDF Reader's own check found 85% of the words on those pa
 **Limits:** scans need OCR (Tesseract), not decided yet. Citations like "(Rawls 1971)" are still read aloud, which the PDF Reader leaves out; that belongs
 to speech prep and comes next.
 
-### D33 (2026-12-31): choosing a voice works again
+### D34 (2026-12-31): choosing a voice works again
 
 **Why:** every choice in Settings answered 500 since the cutover. The route was still the old app's (phase 0 bug 7): it changed the voice in
 memory, then rewrote `config.yaml`, which isn't on the server (the service reads `config.server.yaml`). So the app said it failed while the

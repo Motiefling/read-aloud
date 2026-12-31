@@ -1,4 +1,4 @@
-"""Choosing the narration voice (D33): kept in the database, and used for every chapter not narrated yet."""
+"""Choosing the narration voice (D34): kept in the database, and used for every chapter not narrated yet."""
 
 import app.api.settings
 from readaloud.adapters.persistence.sqlite import SqliteStore

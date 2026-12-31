@@ -2,7 +2,7 @@
 clips made on the worker's machine by ``readaloud.apps.cli.voice_previews`` (DESIGN_LOG D20).
 
 The choice is kept in the database. The old route rewrote ``config.yaml`` instead, which the server's service
-doesn't use (DESIGN_LOG D33)."""
+doesn't use (DESIGN_LOG D34)."""
 
 from __future__ import annotations
 
