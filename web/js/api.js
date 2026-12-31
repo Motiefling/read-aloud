@@ -62,6 +62,8 @@ export async function book(workId) {
 
 export const work = (workId) => call(`${V2}/works/${id(workId)}`);
 export const section = (sectionId) => call(`${V2}/sections/${id(sectionId)}`);
+/** {timed, lang, paragraphs: [{block_id, sentences: [{text, start_s, end_s}]}]} */
+export const sectionText = (sectionId) => call(`${V2}/sections/${id(sectionId)}/text`);
 export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
 
 /** One page of every book the caller may see: {total, works}. `book` parts want a work_id, so it gets one. */
@@ -128,6 +130,30 @@ export const renameChapter = (workId, number, title) => call(`${OLD}/novels/${id
 export const redo = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapters/${number}/retry`, "POST");
 export const narrateAgain = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapters/${number}/reprocess-tts`, "POST");
 export const getMoreChapters = (workId, count) => call(`${OLD}/novels/${id(workId)}/add-chapters`, "POST", { max_chapters: count });
+
+/** {current_voice, voices: [{id, name, accent, gender}]}. One voice for everybody. */
+export const voices = () => call(`${OLD}/settings/voices`);
+export const chooseVoice = (voice) => call(`${OLD}/settings/voices/select`, "PUT", { voice });
+export const voicePreview = (voice) => `${OLD}/settings/voices/${id(voice)}/preview`;
+
+/** "auto", "on" (translation and narration wait) or "off" (they never do). */
+export const gaming = async () => (await call(`${OLD}/worker`)).gaming;
+export const setGaming = (gaming) => call(`${OLD}/worker/gaming`, "PUT", { contract: "v1", gaming });
+
+/** A note is {chapter_number (null: the whole book), title, body, shared}; changing one replaces all of it. */
+export const notes = (workId) => call(`${OLD}/novels/${id(workId)}/notes`);
+export const addNote = (workId, note) => call(`${OLD}/novels/${id(workId)}/notes`, "POST", note);
+export const changeNote = (noteId, note) => call(`${OLD}/notes/${id(noteId)}`, "PUT", note);
+export const deleteNote = (noteId) => call(`${OLD}/notes/${id(noteId)}`, "DELETE");
+
+/** Word fixes: {find_text, replace_text, is_global}. `kind` is "pre" (before translating) or "post"
+ *  (before narrating). Without a book there are only the ones for every book; the old API still wants
+ *  something where the book goes. */
+const NO_BOOK = "every-book";
+export const fixes = (workId, kind) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`);
+export const addFix = (workId, kind, fix) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`, "POST", fix);
+export const changeFix = (kind, fixId, changes) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "PATCH", changes);
+export const deleteFix = (kind, fixId) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "DELETE");
 
 /** Asks the site for new chapters and waits for the answer, for up to a minute. */
 export async function hasNewChapters(workId) {

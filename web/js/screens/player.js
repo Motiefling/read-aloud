@@ -72,5 +72,5 @@ export function playerView(signal, tag) {
         skipButton(1, 46, { class: "skip" }), iconButton("next", "Next chapter", () => player.move(1))),
       h("div", { class: "tools" },
         tool("speed", speedText, speedSheet), tool("sleep", sleepText, sleepSheet),
-        tool("text", "Read along", () => { location.hash = "#/read"; }), tool("chapters", "Chapters", chapters))));
+        tool("text", "Read along", () => { if (location.hash === "#/read") back(); else location.hash = "#/read"; }), tool("chapters", "Chapters", chapters))));
 }

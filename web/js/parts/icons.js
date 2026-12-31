@@ -6,6 +6,7 @@ const PATHS = {
   close: ["M6 6l12 12M18 6L6 18"],
   add: ["M12 5v14M5 12h14"],
   back: ["M15 5l-7 7 7 7"],
+  forward: ["M9 5l7 7-7 7"],
   play: ["M7 4.5v15l12-7.5z"],
   pause: ["M8 5v14M16 5v14"],
   up: ["M5 15l7-7 7 7"],

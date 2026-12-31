@@ -1,0 +1,88 @@
+"""Read-along: the text shown, matched to the times of the narration, whatever happened since."""
+
+from readaloud.base.models import Block, ReplacementRule, SectionDoc, TextLayer, VoicePreset
+from readaloud.core.queue.inputs import render_input
+from readaloud.core.read_along import read_along
+from readaloud.core.stages import render as R
+from readaloud.core.stages import speech_prep
+
+TEXT = (("b1", 'The gate opened. "Who is there?" asked Nguyen. Nobody answered him.'), ("b2", "It rained."),
+        ("b3", "Nguyen waited, and then he waited some more, because the road was long and he had time. He sat."))
+SAY = [("Nguyen", "Win")]
+
+
+def _layer(lines):
+    return TextLayer(lang="en", blocks=tuple(Block(b, t) for b, t in lines))
+
+
+def _doc(lines=TEXT, rules=()):
+    return SectionDoc("w", "s", TextLayer("zh"), _layer(lines), _layer(speech_prep.prepare(list(lines), list(rules))[0]))
+
+
+def _old_doc(lines=TEXT):
+    return SectionDoc("w", "s", TextLayer("zh"), TextLayer("en", "none", text="\n\n".join(t for _, t in lines)))
+
+
+def _narrate(doc, rules=()):
+    """What the worker writes: sentences as the server leases them, one second for every ten letters."""
+    stored = [ReplacementRule(str(i), "speech_prep", a, b, "", "") for i, (a, b) in enumerate(rules)]
+    sents = render_input(doc, stored, VoicePreset.single("x", "e"), "k").sentences
+    _, spans, total = R.layout([(s.block_id, s.index, len(s.text) / 10) for s in sents], sentence_gap_s=0.1, block_gap_s=0.5)
+    return R.alignment_doc(work_id="w", section_id="s", audio_key="a", preset_hash="p", duration_s=total, spans=spans,
+                           texts={s.index: s.text for s in sents})
+
+
+def _words(paragraphs):
+    return [[s.text for s in p.sentences] for p in paragraphs]
+
+
+def test_each_sentence_gets_its_time():
+    doc = _doc()
+    align = _narrate(doc)
+    paragraphs, timed = read_along(doc, [], align)
+    assert timed and [p.block_id for p in paragraphs] == ["b1", "b2", "b3"]
+    assert [(s.start_s, s.end_s) for p in paragraphs for s in p.sentences] == [
+        (x["start_s"], x["end_s"]) for x in align["sentences"]]
+    assert _words(paragraphs)[1] == ["It rained."]
+
+
+def test_closing_quotes_are_kept_though_the_narration_drops_them():
+    lines = (("b1", 'She said, "Go home." He did. "Now?" "Yes, now."'),)
+    doc = _doc(lines)
+    align = _narrate(doc)
+    paragraphs, timed = read_along(doc, [], align)
+    assert timed and _words(paragraphs) == [['She said, "Go home."', "He did.", '"Now?"', '"Yes, now."']]
+    assert align["sentences"][0]["chars"] == len('She said, "Go home.')      # what the narrator got
+
+
+def test_the_translation_is_shown_not_how_it_is_pronounced():
+    doc = _doc(rules=SAY)
+    paragraphs, timed = read_along(doc, SAY, _narrate(doc))
+    assert timed and "Nguyen" in str(_words(paragraphs)) and "Win " not in str(_words(paragraphs))
+
+
+def test_a_paragraph_the_rules_split_differently_is_shown_as_narrated():
+    rules = [("rained", "rained. Hard")]
+    doc = _doc(rules=rules)
+    paragraphs, timed = read_along(doc, rules, _narrate(doc))
+    assert timed and _words(paragraphs)[1] == ["It rained.", "Hard."]
+
+
+def test_old_text_narrated_again_keeps_its_lines_and_survives_a_later_rule():
+    doc = _old_doc()
+    align = _narrate(doc)
+    paragraphs, timed = read_along(doc, SAY, align)      # the rule came after the narration
+    assert timed and len(paragraphs) == 3 and {p.block_id for p in paragraphs} == {"s"}
+    assert paragraphs[-1].sentences[-1].end_s == align["duration_s"]
+
+
+def test_another_translation_or_no_times_leaves_the_text_alone():
+    for lines in (TEXT[:2], tuple((b, t.replace("a", "aaa")) for b, t in TEXT)):
+        paragraphs, timed = read_along(_doc(lines), [], _narrate(_doc()))
+        assert not timed and _words(paragraphs) and paragraphs[0].sentences[0].start_s is None
+    assert read_along(_doc(), [], None)[1] is False
+
+
+def test_lines_without_words_are_left_out():
+    paragraphs, timed = read_along(_doc((("b1", "One."), ("b2", ""), ("b3", "Two."))), [], None)
+    assert [p.block_id for p in paragraphs] == ["b1", "b3"] and not timed

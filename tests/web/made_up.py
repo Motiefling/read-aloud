@@ -30,6 +30,21 @@ def section(ordinal, audio_s=CHAPTER_S):
             "render": render if status == "audio_ready" else None, "stages": {}}
 
 
+VOICES = {"current_voice": "af_bella", "voices": [
+    {"id": "af_bella", "name": "Bella", "accent": "American", "gender": "Female", "grade": "A"},
+    {"id": "bm_george", "name": "George", "accent": "British", "gender": "Male", "grade": "C"}]}
+SENTENCE_S = 8
+
+
+def text(timed=True):
+    """A chapter of three-sentence paragraphs, eight seconds a sentence."""
+    def one(i):
+        words = f"Sentence {i} is about the lantern, which was lit again and carried a little further along the lane."
+        return {"text": words, "start_s": i * SENTENCE_S if timed else None, "end_s": (i + 1) * SENTENCE_S if timed else None}
+    return {"section_id": "x", "lang": "en", "timed": timed, "paragraphs": [
+        {"block_id": f"b{p}", "sentences": [one(p * 3 + k) for k in range(3)]} for p in range(CHAPTER_S // SENTENCE_S // 3)]}
+
+
 def silence(seconds):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:
@@ -43,6 +58,7 @@ class Server:
 
     def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
+        self.timed = True
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
         self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
                                 "block_id": None, "updated_at": "2026-12-30"}
@@ -95,6 +111,14 @@ class Server:
             return route.fulfill(json={"total": 1, "offset": 0, "limit": 500, "works": [work]})
         if path == f"/api/v2/works/{WORK}":
             return route.fulfill(json=work)
+        if path.endswith("/text"):
+            return route.fulfill(json=text(self.timed))
+        if path == "/api/worker":
+            return route.fulfill(json={"contract": "v1", "gaming": "auto", "workers": []})
+        if path == "/api/settings/voices":
+            return route.fulfill(json=VOICES)
+        if path.endswith("/notes") or "/replacements/" in path:
+            return route.fulfill(json=[])
         if path == "/api/me":
             return route.fulfill(json={"settings": {"playback_speed": 2.0}, "listened": {WORK: self.read}})
         return route.fulfill(json={})

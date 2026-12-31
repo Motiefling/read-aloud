@@ -2,6 +2,8 @@
 docs promise, agreement with the compat API on the same data (counts, statuses, queue order),
 per-user libraries, soft removal, progress, and login refusal."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -16,7 +18,7 @@ PORT = {"Tailscale-User-Login": "port@example.com"}
 ALAN = {"Tailscale-User-Login": "alan@example.com"}
 V2_PATHS = ["/api/v2", "/api/v2/works", "/api/v2/works/{work_id}", "/api/v2/works/{work_id}/sections",
             "/api/v2/sections/{section_id}", "/api/v2/sections/{section_id}/render",
-            "/api/v2/sections/{section_id}/audio", "/api/v2/sections/{section_id}/alignment", "/api/v2/library",
+            "/api/v2/sections/{section_id}/audio", "/api/v2/sections/{section_id}/alignment", "/api/v2/sections/{section_id}/text", "/api/v2/library",
             "/api/v2/library/{work_id}", "/api/v2/library/{work_id}/progress", "/api/v2/queue",
             "/api/v2/worker", "/api/v2/sources"]
 
@@ -202,6 +204,34 @@ def test_sources_lists_the_configured_sites(api):
     api.deps.sites, api.deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
     assert api.get("/api/v2/sources", headers=PORT).json() == [
         {"site": "funs.me", "aliases": ["fun8.us"]}, {"site": "dxmwx.org", "aliases": []}]
+
+
+def test_text_for_read_along(api):
+    works = {w["id"]: w for w in api.get("/api/v2/works", headers=PORT).json()}
+    secs = [x for w in works for x in api.get(f"/api/v2/works/{w}/sections?limit=1000", headers=PORT).json()["sections"]]
+    ready = [x for x in secs if x["status"] == "audio_ready"]
+    answers = {x["id"]: api.get(f"/api/v2/sections/{x['id']}/text", headers=PORT) for x in ready}
+    sid, old = next((i, a.json()) for i, a in answers.items() if a.status_code == 200)
+    assert old["timed"] is False and old["paragraphs"][0]["sentences"][0]["text"]      # the old app's audio has no times
+    pending = next(x for x in secs if x["status"] in ("pending", "scraped"))
+    assert api.get(f"/api/v2/sections/{pending['id']}/text", headers=PORT).status_code == 404
+    assert api.get("/api/v2/sections/nope/text", headers=PORT).status_code == 404
+
+    sentences = [s for p in old["paragraphs"] for s in p["sentences"]]
+    times = [{"block_id": sid, "index": i, "start_s": i, "end_s": i + 1, "chars": len(s["text"])}
+             for i, s in enumerate(sentences)]
+    with api.deps.store.session() as s:
+        key = s.works.latest_render(sid).audio_key
+        s.con.execute("UPDATE renders SET alignment = 'full' WHERE section_id = ?", (sid,))
+    api.deps.files.write_bytes(key.rsplit(".", 1)[0] + ".align.json", json.dumps({"sentences": times}).encode())
+    new = api.get(f"/api/v2/sections/{sid}/text", headers=PORT).json()
+    assert new["timed"] and [s["start_s"] for p in new["paragraphs"] for s in p["sentences"]] == list(range(len(sentences)))
+
+    api.put(f"/api/v2/library/{next(iter(works))}", headers=PORT)      # so the server knows this user
+    with api.deps.store.session() as s:      # someone else's private book
+        s.con.execute("UPDATE works SET visibility = 'private', added_by = 'port@example.com'")
+    assert api.get(f"/api/v2/sections/{sid}/text", headers=ALAN).status_code == 404
+    assert api.get(f"/api/v2/sections/{sid}/text", headers=PORT).status_code == 200
 
 
 def test_v2_refuses_requests_without_a_login_in_production(tmp_path):

@@ -96,7 +96,7 @@ def test_a_phone_loads_nothing_for_a_player_it_does_not_show(page, site):
 
 
 @pytest.mark.parametrize("width", [720, 820, 1099, 1100, 1319, 1320, 1920])
-@pytest.mark.parametrize("screen", ["shelf", "book/say", "catalog", "queue", "you"])
+@pytest.mark.parametrize("screen", ["shelf", "book/say", "catalog", "queue", "you", "notes/say", "words/say", "read"])
 def test_nothing_is_cut_off(page, site, width, screen):
     page.set_viewport_size({"width": width, "height": 800})
     Server(page)
@@ -104,6 +104,7 @@ def test_nothing_is_cut_off(page, site, width, screen):
     page.wait_for_timeout(250)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     main = page.locator("main")
+    assert not page.locator(".notice[role=alert]").count(), "it loaded"
     assert main.evaluate("(el) => el.scrollWidth <= el.clientWidth"), "sideways scrolling"
     assert main.bounding_box()["width"] >= 480
 

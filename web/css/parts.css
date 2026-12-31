@@ -77,6 +77,14 @@
 /* bars with a back button and tools */
 .bar { display: flex; justify-content: space-between; padding: 8px 8px 0; }
 
+/* heading.js */
+.heading { display: flex; align-items: center; gap: 4px; margin-left: -12px; min-height: var(--touch); }
+
+/* a line that ticks something, and a line of buttons */
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.row { display: flex; gap: 10px; }
+.row .btn { flex: 1; max-width: 240px; min-height: var(--touch); }
+
 /* chapter-list.js: ROW there and --row here are the same number */
 .chapters { --row: 58px; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .chapters .space { position: relative; margin-bottom: 20px; }

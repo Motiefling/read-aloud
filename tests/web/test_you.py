@@ -1,0 +1,84 @@
+"""You: the look, the speed for new books, gaming mode, and the voice with its samples."""
+
+import pytest
+
+from .made_up import Server, silence
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+
+def _open(page, site):
+    server = Server(page)
+    page.route("**/preview", lambda r: r.fulfill(body=silence(5), content_type="audio/wav"))
+    page.goto(f"{site}/#/you")
+    expect(page.get_by_role("heading", name="Voice")).to_be_visible()
+    return server
+
+
+def test_the_look_is_kept_on_this_device(page, site):
+    _open(page, site)
+    page.get_by_role("button", name="Dark").click()
+    expect(page.get_by_role("button", name="Dark")).to_be_focused()
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    expect(page.get_by_role("button", name="Dark")).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Same as this device").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+
+
+def test_the_speed_for_new_books_is_saved_once(page, site):
+    server = _open(page, site)
+    for _ in range(3):
+        page.get_by_role("button", name="Slower").click()
+    expect(page.locator(".speed-now")).to_have_text("1.7x")
+    page.wait_for_timeout(700)
+    assert server.writes("playback_speed") == [{"value": 1.7}]
+
+
+def test_gaming_mode_on_the_real_server(page, site):
+    def setting():
+        return page.request.get(f"{site}/api/worker").json()["gaming"]
+
+    page.goto(f"{site}/#/you")
+    page.get_by_role("button", name="On", exact=True).click()
+    expect(page.get_by_text("paused until you turn this off")).to_be_visible()
+    assert setting() == "on"
+    page.reload()
+    expect(page.get_by_role("button", name="On", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Automatic").click()
+    expect(page.get_by_role("button", name="Automatic")).to_have_attribute("aria-pressed", "true")
+    assert setting() == "auto"
+
+
+def test_choosing_a_voice_can_be_undone(page, site):
+    server = _open(page, site)
+    george, bella = page.get_by_role("radio", name="George"), page.get_by_role("radio", name="Bella")
+    expect(bella).to_be_checked()
+    george.check()
+    expect(page.locator(".toast")).to_contain_text("George will read new chapters")
+    page.get_by_role("button", name="Undo").click()
+    expect(bella).to_be_checked()
+    assert server.writes("voices/select") == [{"voice": "bm_george"}, {"voice": "af_bella"}]
+
+
+def test_a_voice_that_could_not_be_chosen_is_not_shown_as_chosen(page, site):
+    _open(page, site)
+    page.route("**/voices/select", lambda r: r.fulfill(status=503))
+    page.get_by_role("radio", name="George").click()
+    expect(page.locator(".toast")).to_contain_text("Can’t reach the server")
+    expect(page.get_by_role("radio", name="Bella")).to_be_checked()
+
+
+def test_one_sample_at_a_time(page, site):
+    _open(page, site)
+    page.get_by_role("button", name="Hear Bella").click()
+    expect(page.get_by_role("button", name="Stop Bella")).to_be_visible()
+    page.get_by_role("button", name="Hear George").click()
+    expect(page.get_by_role("button", name="Stop George")).to_be_visible()
+    expect(page.get_by_role("button", name="Hear Bella")).to_be_visible()
+    page.get_by_role("button", name="Stop George").click()
+    expect(page.get_by_role("button", name="Hear George")).to_be_visible()
+    page.route("**/preview", lambda r: r.fulfill(status=404, json={}))
+    page.get_by_role("button", name="Hear George").click()
+    expect(page.locator(".toast")).to_contain_text("George’s sample didn’t load")

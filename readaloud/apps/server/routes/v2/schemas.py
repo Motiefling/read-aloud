@@ -112,6 +112,24 @@ class SectionPage(BaseModel):
     sections: list[SectionOut]
 
 
+class SentenceOut(BaseModel):
+    text: str
+    start_s: float | None = None
+    end_s: float | None = None
+
+
+class ParagraphOut(BaseModel):
+    block_id: str
+    sentences: list[SentenceOut]
+
+
+class SectionText(BaseModel):
+    section_id: str
+    lang: str
+    timed: bool = Field(description="false: narrated without sentence times (old audio), or the text changed since")
+    paragraphs: list[ParagraphOut]
+
+
 class ProgressOut(BaseModel):
     section_id: str
     number: int | None = None

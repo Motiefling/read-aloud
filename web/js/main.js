@@ -9,10 +9,13 @@ import { player } from "./player/player.js";
 import { book } from "./screens/book.js";
 import { catalog } from "./screens/catalog.js";
 import { driving } from "./screens/driving.js";
+import { notes } from "./screens/notes.js";
 import { playerScreen } from "./screens/player.js";
 import { queue } from "./screens/queue.js";
+import { read } from "./screens/read.js";
 import { shelf } from "./screens/shelf.js";
-import { unbuilt } from "./screens/unbuilt.js";
+import { words } from "./screens/words.js";
+import { you } from "./screens/you.js";
 import { apply } from "./theme.js";
 import { wide } from "./wide.js";
 
@@ -23,10 +26,10 @@ const SCREENS = {
   driving,
   catalog,
   queue,
-  you: unbuilt("This page"),
-  notes: unbuilt("The notes page"),
-  words: unbuilt("The word fixes page"),
-  read: unbuilt("Read along"),
+  you,
+  notes,
+  words,
+  read,
 };
 const WITH_MINI = new Set(["catalog", "queue", "you", "book"]); // the shelf has its own Resume
 const FULL = new Set(["player", "driving"]); // these fill the window

@@ -1,0 +1,102 @@
+"""Read along: the sentence that is heard is marked, and a tap goes to another one."""
+
+import re
+
+import pytest
+
+from .made_up import Server
+from .test_player import _resume
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+NOW = "main.read [aria-current]"
+IN_VIEW = """() => { const [b, s] = ['.read .text', '.read [aria-current]'].map((q) => document.querySelector(q).getBoundingClientRect());
+  return s.top >= b.top && s.bottom <= b.bottom; }"""
+
+
+def _open(page, site, **kw):
+    server = Server(page, **kw)
+    page.goto(f"{site}/#/read")
+    return server
+
+
+def _seconds(page):
+    return page.evaluate("import('/js/player/player.js').then((m) => m.player.position)")
+
+
+def test_it_opens_from_the_player_at_the_sentence_being_heard(page, site):
+    _resume(page, site)
+    page.get_by_role("button", name="Read along").click()
+    expect(page.locator(NOW)).to_contain_text("Sentence 106 ")
+    page.wait_for_function(IN_VIEW)
+    expect(page.locator(NOW)).to_contain_text("Sentence 107 ")          # 8 s of audio at 2x
+    expect(page.locator(NOW)).to_have_count(1)
+    page.get_by_role("button", name="Close read along").click()
+    expect(page.locator("main.player")).to_be_visible()
+    expect(page.get_by_role("button", name="Pause")).to_be_visible()
+
+
+def test_a_tap_goes_to_that_sentence(page, site):
+    _open(page, site)
+    page.get_by_text("Sentence 109 ").click()
+    expect(page.locator(NOW)).to_contain_text("Sentence 109 ")
+    page.wait_for_function("import('/js/player/player.js').then((m) => Math.abs(m.player.position - 872) < 1)")
+
+
+def test_scrolling_away_stops_following_until_asked(page, site):
+    _open(page, site)
+    page.wait_for_function(IN_VIEW)
+    page.wait_for_timeout(500)
+    page.locator(".read .text").hover()
+    page.mouse.wheel(0, -3000)
+    back = page.get_by_role("button", name="Back to the voice")
+    expect(back).to_be_visible()
+    page.get_by_role("button", name="Forward 15 seconds").click()
+    expect(page.locator(NOW)).to_contain_text("Sentence 107 ")
+    page.wait_for_timeout(400)
+    assert not page.evaluate(IN_VIEW)
+    back.click()
+    page.wait_for_function(IN_VIEW)
+    expect(back).to_be_hidden()
+
+
+def test_the_next_chapter_brings_its_own_text(page, site):
+    server = _open(page, site, position=0, audio_s=2)
+    expect(page.get_by_role("heading", name="Lantern 1126")).to_be_visible()
+    page.get_by_role("button", name="Play", exact=True).click()
+    expect(page.get_by_role("heading", name="Lantern 1127")).to_be_visible()
+    assert [p for _, p, _ in server.sent if p.endswith("/text")][:2] == ["/api/v2/sections/s1126/text", "/api/v2/sections/s1127/text"]
+
+
+def test_without_times_the_text_still_shows(page, site):
+    server = Server(page)
+    server.timed = False
+    page.goto(f"{site}/#/read")
+    expect(page.locator("article")).to_contain_text("narrated without sentence times")
+    expect(page.locator(NOW)).to_have_count(0)
+    before = _seconds(page)
+    page.locator("article span").nth(1).click()
+    assert _seconds(page) == before
+
+
+@pytest.mark.parametrize("status, title", [(404, "The text of this chapter isn’t there"), (503, "Can’t reach the server")])
+def test_what_went_wrong_and_try_again(page, site, status, title):
+    Server(page)
+    page.route("**/text", lambda r: r.fulfill(status=status, json={}))
+    page.goto(f"{site}/#/read")
+    expect(page.get_by_role("heading", name=title)).to_be_visible()
+    page.unroute("**/text")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(NOW)).to_be_visible()
+
+
+def test_beside_the_player_it_has_no_bar_of_its_own(page, site):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    Server(page)
+    page.goto(site)
+    tool = page.get_by_role("complementary", name="Player").get_by_role("button", name="Read along")
+    tool.click()
+    expect(page.locator(NOW)).to_be_visible()
+    expect(page.locator(".reading")).to_be_hidden()
+    tool.click()
+    expect(page).to_have_url(re.compile(r"/(#/shelf)?$"))
