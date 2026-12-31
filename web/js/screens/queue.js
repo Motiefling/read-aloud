@@ -5,6 +5,7 @@ import { h } from "../dom.js";
 import { addSheet } from "../parts/add-sheet.js";
 import { button, iconButton } from "../parts/buttons.js";
 import { cover } from "../parts/cover.js";
+import { dragHandle } from "../parts/drag-handle.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
 import { current, moved, note, percent, status } from "../queue-model.js";
@@ -15,6 +16,7 @@ export function queue({ signal }) {
   let items, worker, shown; // `shown` is what is on screen, to leave it alone when nothing changed
   let asked = 0;
   let busy = 0;
+  let dragging = false; // the rows stay as they are while one is held
   let last = Promise.resolve();
   const body = h("div", { class: "queue" }, loading("Loading the queue"));
 
@@ -22,11 +24,11 @@ export function queue({ signal }) {
     const mine = ++asked;
     try {
       const answers = await Promise.all([api.queue(), api.worker().catch(() => null)]);
-      if (mine !== asked || signal.aborted) return;
+      if (mine !== asked || signal.aborted || dragging) return;
       [items, worker] = answers;
       draw();
     } catch (error) {
-      if (mine !== asked || signal.aborted) return;
+      if (mine !== asked || signal.aborted || dragging) return;
       shown = null;
       body.replaceChildren(problem(error, load));
     }
@@ -68,14 +70,20 @@ export function queue({ signal }) {
   function row(item, index, isCurrent) {
     const id = item.work_id;
     const key = (name) => ({ "data-key": `${name} ${id}` });
-    const move = (by) => () => {
-      const first = moved(items, index, by);
-      const next = [...items];
-      next.splice(index + by, 0, ...next.splice(index, 1));
-      items = next;
+    const move = (to) => {
+      items = moved(items, index, to);
+      const first = items.slice(0, Math.max(index, to) + 1).map((i) => i.work_id); // those below stay as they are
       draw();
       change(() => api.putFirst(first));
     };
+    const handle = () => dragHandle({
+      start: () => { dragging = true; },
+      end: (to) => {
+        dragging = false;
+        if (signal.aborted) return;
+        if (to === undefined) load(); else move(to);
+      },
+    });
     const pause = () => change(() => api.pauseBook(id, !item.paused));
     const remove = async () => {
       const before = items.slice(0, index).map((i) => i.work_id);
@@ -85,11 +93,13 @@ export function queue({ signal }) {
       h("div", { class: "book" }, cover(item, 52), h("div", { class: "about" },
         h("a", { href: `#/book/${encodeURIComponent(id)}`, ...key("title") }, h("h2", {}, item.title)),
         h("span", { class: "muted" }, note(item, isCurrent)),
-        h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } })))),
+        h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } }))),
+        items.length > 1 && handle()),
       h("div", { class: "tools" },
         h("div", {},
-          iconButton("up", `Move ${item.title} up`, move(-1), { disabled: index === 0, ...key("up") }),
-          iconButton("down", `Move ${item.title} down`, move(1), { disabled: index === items.length - 1, ...key("down") })),
+          iconButton("top", `Move ${item.title} to the top`, () => move(0), { disabled: index === 0, ...key("top") }),
+          iconButton("up", `Move ${item.title} up`, () => move(index - 1), { disabled: index === 0, ...key("up") }),
+          iconButton("down", `Move ${item.title} down`, () => move(index + 1), { disabled: index === items.length - 1, ...key("down") })),
         h("div", {},
           h("button", { class: "word", type: "button", "aria-label": `${item.paused ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause") }, item.paused ? "Continue" : "Pause"),
           h("button", { class: "word", type: "button", "aria-label": `Remove ${item.title} from the queue`, onclick: remove, ...key("remove") }, "Remove"))));

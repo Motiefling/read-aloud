@@ -191,3 +191,134 @@ def test_an_update_leaves_the_keyboard_on_a_title(page, site):
     page.clock.run_for(10_000)
     expect(page.locator(".queue li .muted").nth(1)).to_contain_text("39 of 100")
     expect(page.get_by_role("link", name="Beta")).to_be_focused()
+
+
+MANY = [_item(f"b{n}", f"Book {n}", n) for n in range(1, 31)]
+
+
+def _names(*numbers):
+    return [f"Book {n}" for n in numbers]
+
+
+class Finger:
+    """Real touch events, so the browser may take them for scrolling, as on a phone."""
+
+    def __init__(self, page):
+        self.cdp, self.page = page.context.new_cdp_session(page), page
+
+    def _send(self, kind, *at):
+        self.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": at[0], "y": at[1]}] if at else []})
+
+    def down(self, x, y):
+        self.x, self.y = x, y
+        self._send("touchStart", x, y)
+
+    def to(self, y, steps=8):
+        for i in range(1, steps + 1):
+            self._send("touchMove", self.x, self.y + (y - self.y) * i / steps)
+            self.page.wait_for_timeout(16)
+        self.y = y
+
+    def up(self):
+        self._send("touchEnd")
+
+
+@pytest.fixture
+def phone(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    p = context.new_page()
+    p.set_default_timeout(5000)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    yield p
+    context.close()
+    assert not errors
+
+
+def _handle(page, title):
+    box = page.locator(".queue li", has=page.get_by_role("heading", name=title, exact=True)).locator(".drag-handle").bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _scrolled(page):
+    return page.evaluate("document.querySelector('main.queue').scrollTop")
+
+
+def test_a_finger_drags_a_book_to_another_place(phone, site):
+    q = Queue(phone, MANY[:5])
+    _open(phone, site)
+    finger = Finger(phone)
+    (x, y), (_, third) = _handle(phone, "Book 1"), _handle(phone, "Book 3")
+    finger.down(x, y)
+    finger.to(third)
+    assert _titles(phone) == _names(1, 2, 3, 4, 5) and not q.sent, "nothing changes until it is let go"
+    finger.up()
+    expect(phone.locator(".queue h2")).to_have_text(_names(2, 3, 1, 4, 5))
+    phone.wait_for_timeout(200)
+    assert q.sent == [("PUT", "queue/reorder", {"novel_ids": ["b2", "b3", "b1"]})]
+    assert phone.locator("li[style*=translate]").count() == 0
+
+
+def test_dragging_to_the_edge_scrolls_a_long_queue_both_ways(phone, site):
+    q = Queue(phone, MANY)
+    _open(phone, site)
+    finger = Finger(phone)
+    x, y = _handle(phone, "Book 2")
+    finger.down(x, y)
+    finger.to(765)
+    end = "(() => { const m = document.querySelector('main.queue'); return m.scrollTop + m.clientHeight >= m.scrollHeight - 1; })()"
+    phone.wait_for_function(end, timeout=15000)
+    finger.up()
+    expect(phone.locator(".queue h2").last).to_have_text("Book 2")
+    x, y = _handle(phone, "Book 2")
+    finger.down(x, y)
+    finger.to(5)
+    phone.wait_for_function("document.querySelector('main.queue').scrollTop === 0", timeout=15000)
+    finger.up()
+    expect(phone.locator(".queue h2").first).to_have_text("Book 2")
+    phone.wait_for_timeout(200)
+    assert [i["title"] for i in q.items] == _names(2, 1, *range(3, 31))
+
+
+def test_a_finger_beside_the_handle_scrolls_the_page(phone, site):
+    q = Queue(phone, MANY)
+    _open(phone, site)
+    finger = Finger(phone)
+    finger.down(150, 600)
+    finger.to(200)
+    finger.up()
+    phone.wait_for_timeout(300)
+    assert _scrolled(phone) > 100 and not q.sent and _titles(phone) == _names(*range(1, 31))
+
+
+def test_a_mouse_drags_escape_cancels_and_updates_wait(page, site):
+    page.clock.install()
+    q = Queue(page, MANY[:4])
+    _open(page, site)
+    (x, y), (_, first) = _handle(page, "Book 3"), _handle(page, "Book 1")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, first - 20, steps=5)
+    q.items = [_item("b1", "Book 1", 77), *MANY[1:4]]
+    page.clock.run_for(10_100)
+    expect(page.locator(".queue .dragged h2")).to_have_text("Book 3")            # an update would have drawn new rows
+    page.keyboard.press("Escape")
+    expect(page.locator(".queue li .muted").first).to_contain_text("77 of 100")
+    page.mouse.up()
+    assert _titles(page) == _names(1, 2, 3, 4) and not q.sent
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, first - 20, steps=5)
+    page.clock.run_for(100)
+    page.mouse.up()
+    expect(page.locator(".queue h2")).to_have_text(_names(3, 1, 2, 4))
+
+
+def test_a_book_goes_to_the_top_with_one_button(page, site):
+    q = Queue(page, MANY)
+    _open(page, site)
+    expect(page.get_by_role("button", name="Move Book 1 to the top")).to_be_disabled()
+    page.get_by_role("button", name="Move Book 30 to the top").click()
+    expect(page.locator(".queue h2").first).to_have_text("Book 30")
+    page.wait_for_timeout(100)
+    assert [i["title"] for i in q.items] == _names(30, *range(1, 30))

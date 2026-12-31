@@ -1055,3 +1055,18 @@ translated by 2026-12-30 has an English title. Another 2,255 titles from the old
 
 **Tests:** `tests/unit/core/test_titles.py` (21), `tests/compat/test_titles.py` (5), with a scripted model. Tried with the real one on 80 titles from the live server
 (PERF_LOG, 2026-12-31).
+
+A second read before merging found three small problems, all fixed: an error while handing out titles lost the chapters leased just before it,
+a result that couldn't be stored left the worker counting itself busy, and a chapter title typed meanwhile was overwritten (3 more tests).
+
+### D30 (2026-12-31): dragging books in the queue
+
+**Why:** the redesign had only buttons that move a book one place, slow in a long queue. The old app could drag (with SortableJS).
+- **A handle on each book** (`web/js/parts/drag-handle.js`, pointer events, no library): works with a finger and a mouse. Only the handle takes the
+  touch, so the rest of the row still scrolls the page. Near the top or bottom edge the list scrolls along, faster the closer it is.
+- **Nothing is sent or redrawn during a drag:** the ten-second update waits, and dropping sends one new order. Escape, or the phone taking the
+  touch away, puts the book back.
+- **The buttons stay** for keyboards and screen readers, with a new one that moves a book to the top.
+
+**Tests:** 5 new ones in `tests/web/test_queue.py`, with real touch events for the phone: a drag, a 30-book queue scrolled to the end and back,
+touching beside the handle, Escape and an update during a drag, and "to the top". Not tried on a real phone yet.

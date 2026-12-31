@@ -29,9 +29,9 @@ export function status(worker) {
   }
 }
 
-/** The ids up to the lower of the two books that swap places, in their new order. */
-export function moved(items, index, by) {
-  const ids = items.map((i) => i.work_id);
-  [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
-  return ids.slice(0, Math.max(index, index + by) + 1);
+/** The items with one of them in another place. */
+export function moved(items, from, to) {
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
 }
