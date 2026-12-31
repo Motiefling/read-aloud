@@ -4,21 +4,22 @@ drive for text (proposal section 4)."""
 
 from __future__ import annotations
 
+from typing import Sequence
+
 from ...base.models import ReplacementRule, SectionDoc, VoicePreset
 from ...contracts.v1 import Block, RenderInput, SentenceRef, TranslateInput, VoicePresetV1
-from ..rules.replacements import apply_pre_replacements
 from ..stages import speech_prep
+from ..stages.source_text import to_translate
 
 
 def _pairs(rules: list[ReplacementRule]) -> list[tuple[str, str]]:
     return [(r.find_text, r.replace_text) for r in rules]
 
 
-def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str) -> TranslateInput:
+def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str, junk: Sequence[str] = ()) -> TranslateInput:
     """Source blocks with the translate-stage rules already applied (``pre_rules_applied``)."""
-    pairs = _pairs(rules)
     return TranslateInput(source_lang=doc.source.lang, target_lang=target_lang, pre_rules_applied=True,
-                          blocks=[Block(id=b.id, text=apply_pre_replacements(b.text, pairs)) for b in doc.source.blocks])
+                          blocks=[Block(id=b.id, text=b.text) for b in to_translate(doc, _pairs(rules), junk)])
 
 
 def speech_lines(doc: SectionDoc) -> list[tuple[str, str]]:

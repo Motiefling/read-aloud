@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from typing import Sequence
 
 from ...base.models import Block, SectionDoc
 from ..edits import edited_blocks
 from ..validation.patterns import IDEOGRAPH
+from .source_text import without_junk
 
 JOINED = "joined"                   # first block id -> the texts of the pieces
 
@@ -58,13 +60,14 @@ def cuts(texts: list[str], style_share: float = 0.25) -> list[bool]:
     return out
 
 
-def rejoined(doc: SectionDoc, style_share: float = 0.25) -> SectionDoc:
+def rejoined(doc: SectionDoc, style_share: float = 0.25, junk: Sequence[str] = ()) -> SectionDoc:
     """The document with its cut source paragraphs joined; the same document if there are none. A paragraph somebody
-    corrected by hand is left alone, because the correction belongs to that paragraph's id."""
+    corrected by hand is left alone, because the correction belongs to that paragraph's id. ``junk``: the site's own
+    text (``source_text``), which is no part of a sentence."""
     blocks = doc.source.blocks
     fixed = edited_blocks(doc)
     groups: list[list[Block]] = []
-    for b, is_rest in zip(blocks, cuts([b.text for b in blocks], style_share)):
+    for b, is_rest in zip(blocks, cuts([without_junk(b.text, junk) for b in blocks], style_share)):
         if is_rest and groups and b.id not in fixed and groups[-1][-1].id not in fixed and groups[-1][0].id not in fixed:
             groups[-1].append(b)
         else:
@@ -72,6 +75,7 @@ def rejoined(doc: SectionDoc, style_share: float = 0.25) -> SectionDoc:
     joined = {g[0].id: [b.text for b in g] for g in groups if len(g) > 1}
     if not joined:
         return doc
-    source = tuple(Block(g[0].id, g[0].text if len(g) == 1 else "".join(b.text.strip() for b in g)) for g in groups)
+    source = tuple(g[0] if len(g) == 1 else Block(g[0].id, "".join(without_junk(b.text, junk).strip() for b in g))
+                   for g in groups)
     return replace(doc, source=replace(doc.source, blocks=source),
                    meta={**doc.meta, JOINED: {**doc.meta.get(JOINED, {}), **joined}})

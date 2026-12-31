@@ -54,5 +54,6 @@ class TranslateStageSettings(BaseModel):
     min_cjk_for_length_check: int = 40       # ... when its source has at least this many CJK chars
     retry_temperatures: list[float] = [0.3, 0.9]   # per-block retries, in order
     rejoin_cut_paragraphs: bool = True       # put paragraphs cut in mid-sentence back together first (core/stages/rejoin.py)
+    source_junk: list[str] = []              # regular expressions for the sites' ads and page navigation, left out
     cut_style_share: float = 0.25            # more unpunctuated endings than this share is the author's style, not cuts
     convert_traditional: bool = True         # OpenCC t2s before translating (funs.me serves Traditional)

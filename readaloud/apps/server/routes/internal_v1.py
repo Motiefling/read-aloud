@@ -30,6 +30,7 @@ from ....core.queue import LeaseProblem, QueueService
 from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
 from ....core.stages.rejoin import rejoined
+from ....core.stages.source_text import to_translate
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from ..narration import queue_render
@@ -107,7 +108,11 @@ def _to_translate(d: ServerDeps, doc: SectionDoc | None) -> SectionDoc | None:
     stage = d.translate_config.get("translate_stage", {})
     if doc is None or not stage.get("rejoin_cut_paragraphs", True):
         return doc
-    return rejoined(doc, stage.get("cut_style_share", 0.25))
+    return rejoined(doc, stage.get("cut_style_share", 0.25), _junk(d))
+
+
+def _junk(d: ServerDeps) -> list[str]:
+    return d.translate_config.get("translate_stage", {}).get("source_junk", [])
 
 
 def _still_leased(s, g) -> bool:
@@ -134,7 +139,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
             return "no source text for this section"
         if translate:
             doc = _to_translate(d, doc)
-            inp, config = translate_input(doc, rules, target_lang=work.target_lang), d.translate_config
+            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d)), d.translate_config
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
         else:
@@ -231,7 +236,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
-                                        source_rules=source_rules, cfg=d.validation, max_attempts=d.max_attempts)
+                                        sent=to_translate(doc, source_rules, _junk(d)), cfg=d.validation, max_attempts=d.max_attempts)
                 if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
                     return Ack(accepted=True, reason="validate failed: " + ", ".join(
                         f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")
