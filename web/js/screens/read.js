@@ -120,7 +120,7 @@ export const read = withPlayer((signal) => {
   }, "change");
   follow(signal, () => { rest.textContent = player.problem ? "The audio didn’t load" : left(); if (shown === player.section) show(); }, "change", "time");
   keepAwake(signal);
-  return h("main", { class: "read" },
+  return h("main", { class: "read-along" },
     h("div", { class: "bar" }, place, iconButton("close", "Close read along", back)),
     page, again,
     h("div", { class: "reading" }, playButton(signal, { size: 28, class: "icon-btn" }), rest,

@@ -9,8 +9,8 @@ from .test_player import _resume
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
-NOW = "main.read [aria-current]"
-IN_VIEW = """() => { const [b, s] = ['.read .text', '.read [aria-current]'].map((q) => document.querySelector(q).getBoundingClientRect());
+NOW = "main.read-along [aria-current]"
+IN_VIEW = """() => { const [b, s] = ['.read-along .text', '.read-along [aria-current]'].map((q) => document.querySelector(q).getBoundingClientRect());
   return s.top >= b.top && s.bottom <= b.bottom; }"""
 
 
@@ -48,7 +48,7 @@ def test_scrolling_away_stops_following_until_asked(page, site):
     expect(page.locator(NOW)).to_be_visible()
     page.wait_for_function(IN_VIEW)
     page.wait_for_timeout(500)
-    page.locator(".read .text").hover()
+    page.locator(".read-along .text").hover()
     page.mouse.wheel(0, -3000)
     back = page.get_by_role("button", name="Back to the voice")
     expect(back).to_be_visible()
@@ -83,8 +83,8 @@ def test_the_keyboard_goes_from_sentence_to_sentence(page, site):
 def test_dragging_the_scrollbar_stops_following(page, site):
     _open(page, site)
     expect(page.locator(NOW)).to_be_visible()
-    page.add_style_tag(content=".read .text { border-right: 20px solid; }")      # stands where a scrollbar is; the test browser hides them
-    box = page.locator(".read .text").bounding_box()
+    page.add_style_tag(content=".read-along .text { border-right: 20px solid; }")      # stands where a scrollbar is; the test browser hides them
+    box = page.locator(".read-along .text").bounding_box()
     page.mouse.click(box["x"] + 5, box["y"] + 200)
     expect(page.get_by_role("button", name="Back to the voice")).to_be_hidden()
     page.mouse.click(box["x"] + box["width"] - 8, box["y"] + 200)
