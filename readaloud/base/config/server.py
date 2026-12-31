@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -11,6 +13,9 @@ class ServerSettings(BaseModel):
     # Decision D: refuse /api requests without a Tailscale-User-Login header. Set false only
     # in a dev config, where such requests act as the 'local' user. (New server only.)
     require_login: bool = True
+    # The folder the server gives browsers: "pwa" (the first app) or "web" (the redesign, DESIGN_LOG D25).
+    # Going back is the same setting and a restart. (New server only.)
+    frontend: Literal["pwa", "web"] = "pwa"
 
 
 class DatabaseSettings(BaseModel):

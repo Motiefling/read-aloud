@@ -67,6 +67,7 @@ server:
   # one; make a new one on purpose with python -m readaloud.apps.cli.migrate --db PATH --create).
   # A dev config sets require_login: false and points both at a copy under dev-data/.
   require_login: true   # new server only: refuse /api calls without a Tailscale login
+  frontend: pwa         # new server only: pwa (the first app) or web (the redesign); restart to change
   data_dir: /data                                     # shared storage
   database_path: /opt/read-aloud/data/audiobooks.db   # local disk
   host: 127.0.0.1       # Tailscale serve proxies to localhost; never bind a public interface

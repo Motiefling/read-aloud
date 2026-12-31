@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from ...adapters.persistence.sqlite import SqliteStore
@@ -62,7 +62,8 @@ def run_startup(d: ServerDeps) -> dict[str, int]:
 
 
 def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | None = None,
-               run_acquire_pool: bool = True) -> FastAPI:
+               preview_dir: Path | None = None, run_acquire_pool: bool = True) -> FastAPI:
+    """``pwa_dir`` is the frontend at /; ``preview_dir``, if given, is a second one at /new/ (D25)."""
     from app.api.settings import router as settings_router      # no DB access; moves in its own step
     from app.api.websocket import router as websocket_router
 
@@ -132,6 +133,10 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(internal.router, prefix="/internal", tags=["internal"])
     app.include_router(websocket_router, tags=["websocket"])
 
+    if preview_dir is not None:
+        # its addresses are relative, so they need the slash
+        app.add_api_route("/new", lambda: RedirectResponse("/new/"), include_in_schema=False)
+        app.mount("/new", StaticFiles(directory=str(preview_dir), html=True), name="preview")
     pwa = pwa_dir if pwa_dir is not None else PROJECT_ROOT / "pwa"
     if pwa.exists():
         app.mount("/", StaticFiles(directory=str(pwa), html=True), name="pwa")

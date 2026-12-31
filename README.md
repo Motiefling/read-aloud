@@ -152,6 +152,8 @@ The redesigned frontend is being built in `web/` (DESIGN_LOG D21). Preview it th
 python dev_proxy.py --upstream https://your-server.example.ts.net --dir web --port 8802
 ```
 
+The server gives browsers `pwa/` until `server.frontend: web` is set in its config (DESIGN_LOG D25); until then the new one is at `/new/`.
+
 `http://localhost:8802/parts.html` shows every shared part on one page. Its browser tests are `python -m pytest tests/web` (skipped when Playwright or its Chromium is missing).
 
 ## Project Structure

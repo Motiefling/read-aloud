@@ -65,6 +65,8 @@ renumbered.
 - **D24:** in progress ([entry](#d24-2026-12-31-the-new-frontends-settings-notes-word-fixes-and-read-along)): You,
   notes, word fixes and read along. Every screen of the redesign now exists. Open: a pronunciation fix doesn't
   reach a finished chapter through "Narrate again", and what has to happen before `web/` replaces `pwa/`.
+- **D25:** built, not switched on ([entry](#d25-2026-12-31-switching-the-server-to-the-new-frontend)): `server.frontend`
+  chooses which app the server gives browsers.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -968,3 +970,31 @@ worker, and decide whether offline use is needed on the first day.
 **Tests:** `tests/web/test_you.py` (8), `test_notes_words.py` (11), `test_read.py` (10), 21 more widths in
 `test_wide.py`, `tests/unit/core/test_read_along.py` (10) and one in `tests/compat/test_api_v2.py`. Some waits in the
 browser tests were waiting for nothing: Playwright takes a promise for a yes. They now use `made_up.until`.
+
+### D25 (2026-12-31): switching the server to the new frontend
+
+**What and why:** the change that lets `web/` replace `pwa/`. Merging or deploying it switches nothing on.
+- **While the first app is the one served, the new one is at `/new/`**, on the same server and data, so it can be
+  tried on a phone before anyone's app changes.
+- **`server.frontend`** is `pwa` (the default) or `web`. Set it and restart to switch; set it back and restart
+  to undo. Both apps use the same server and data, so going back loses nothing.
+- **The first app's service worker** sits on every phone that used the app and keeps copies of it. `web/sw.js`
+  has the same name, so browsers fetch it as an update: it deletes those copies and removes itself. The new app
+  has no worker. In Chromium this took about 3 seconds after the new app first opened.
+- **On the home screen** the new app has a manifest with the same start address, so a phone that has the first
+  app keeps one app; its name and icon follow when the phone refreshes them. iPhones keep the old icon
+  until the app is added again.
+
+**Decided by Port (2026-12-31):** offline use isn't needed from the first day. Chapters the first app
+kept on a phone are deleted by the switch.
+
+**To switch, once Port says so:** deploy, set `server.frontend: web` in the server's own config, restart, open
+the app on a phone, close it and open it again. An app left open keeps showing the old one until it is reopened.
+
+**Deployed so far (2026-12-30, 6:25 PM Central):** the live server runs `1b1d7a2`, so it has the routes of D21, D22
+and D24, which those entries still call missing. It does not have this entry's changes yet.
+
+**Limits:** checked in Chromium with the real old app and its worker, not on a phone. `web/sw.js` has to stay
+for as long as a phone might still have the old app.
+
+**Tests:** `tests/web/test_switch.py` (4).
