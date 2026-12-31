@@ -14,7 +14,7 @@ from .scraper import ScraperSettings, SiteProfile
 from .server import DatabaseSettings, ServerSettings
 from .translation import ModelProfile, Sampling, TokenBlock, TranslateStageSettings, TranslationSettings
 from .tts import TTSSettings
-from .uploads import UploadSettings
+from .uploads import PdfSettings, UploadSettings
 from .validation import ValidationSettings
 from .worker import CelerySettings, GamingSettings, InternalApiSettings, VllmSettings, WorkerSettings
 
@@ -53,5 +53,5 @@ __all__ = [
     "ServerSettings", "DatabaseSettings", "ScraperSettings", "SiteProfile", "TranslationSettings",
     "TranslateStageSettings", "ModelProfile", "Sampling", "TokenBlock", "TTSSettings",
     "InternalApiSettings", "CelerySettings", "QueueSettings", "ValidationSettings",
-    "WorkerSettings", "VllmSettings", "GamingSettings", "UploadSettings",
+    "WorkerSettings", "VllmSettings", "GamingSettings", "PdfSettings", "UploadSettings",
 ]

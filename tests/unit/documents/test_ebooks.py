@@ -18,7 +18,7 @@ def titles(doc):
 def test_each_file_has_one_reader_whatever_its_name():
     for data, id in ((novel(), "epub"), (mobi(b"<p>Hello there.</p>"), "mobi")):
         assert [r.id for r in document_readers() if r.recognizes(data)] == [id]
-    for data in (b"", b"PK\x03\x04 a zip, but no book", b"%PDF-1.7"):
+    for data in (b"", b"PK\x03\x04 a zip, but no book", b"plain text"):
         assert not any(r.recognizes(data) for r in document_readers())
 
 

@@ -187,7 +187,8 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   url_backfill.py
     storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
     sources/               # fetchers, base class, sites/ (one module per site), registry
-    documents/             # uploaded files: one reader per kind (epub, mobi), registry
+    documents/             # uploaded files: one reader per kind (epub, mobi, pdf/), registry. PDF needs
+                           #   PyMuPDF (AGPL-3.0); without it the server runs and leaves PDF out
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
     tts/kokoro.py          # Kokoro, sentence by sentence
     audio/assemble.py      # concatenation, normalising, MP3

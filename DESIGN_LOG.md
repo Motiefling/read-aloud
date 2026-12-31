@@ -70,7 +70,7 @@ renumbered.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
-  MOBI. Next: PDF, with PyMuPDF (Port: yes, 2026-12-31).
+  MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and leaving citations out of the narration.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1104,3 +1104,27 @@ ornaments (`*`, `•`) and 20 words of a chapter title that was said twice. **Te
 **Limits:** KF8-only files (AZW3) and copy-protected books are refused with the reason. A new book joins the end of the queue, except its first
 chapter, which goes ahead. Pictures and tables as pictures are skipped. Not yet narrated with the real worker or tried on a phone.
 Going back to a version before this one shows private uploads to everybody, because its compat routes don't filter.
+
+### D32 (2026-12-31): PDF files
+
+**What:** PDFs can be added like e-books (D31). The cleanup rules come from Port's PDF Reader: they leave out running heads, page numbers, footnotes,
+note numbers, stamps in the margin, tables, figures, pull-quotes and the list of references, and put columns, cut words and paragraphs back together.
+- **One 2,800-line file became `adapters/documents/pdf/`,** 17 modules of at most about 250 lines, one per job. The rules and the comments that say
+  which mistake each prevents are unchanged, except that switches nobody turned off are gone. The thresholds and the stamps are in the config (`uploads.pdf`).
+- **PyMuPDF** (Port: yes, 2026-12-31) is AGPL-3.0, fine while this code is public. Pinned below 2, which brings in onnxruntime and more (69 MB instead of
+  26). On the server install only it, not `requirements.txt`. Without it the server starts, says so in the log, and leaves PDF out of the list of kinds.
+- **The English word list** that settles a hyphen at a line's end came from misaki, which the server doesn't have. Its 205,000 words (Apache 2.0) are
+  now a 595 KB file beside the code.
+- **Chapters:** a paper is one chapter. A document over 60,000 characters is cut by its outline, as deep as needed to get below that on average. Outlines that
+  only list page numbers are ignored, and without a usable one it is cut into equal parts.
+- **Faster:** the original had PyMuPDF encode every picture again just to learn where it is. Asking for the places alone took a scanned
+  paper of 25 pages from 18.5 s to 1.9 s.
+- **Refused with the reason:** passwords, scans, and text that doesn't read as English (another language, or fonts that don't say which letters they show).
+
+**Checked** on Port's 24 course PDFs against the original's output, paragraph by paragraph: 22 are identical, one is a scan (refused), and in one the
+change above joined a sentence that a picture used to cut in two. The slowest is a 449-page textbook, 7 s for 36 chapters. That compares with the original, not with
+the printed pages; the PDF Reader's own check found 85% of the words on those pages kept on average, the rest being mostly what is left out on purpose. **Tests:**
+`tests/unit/documents/test_pdf.py`, on papers drawn in the test, and one PDF from upload to audio in `tests/compat/test_uploads.py`.
+
+**Limits:** scans need OCR (Tesseract), not decided yet. Citations like "(Rawls 1971)" are still read aloud, which the PDF Reader leaves out; that belongs
+to speech prep and comes next.

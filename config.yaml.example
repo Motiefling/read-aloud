@@ -127,3 +127,5 @@ uploads:                           # new server only: books added as files
   max_mb: 200
   max_chapter_chars: 60000         # about an hour of audio; longer chapters are cut between paragraphs
   languages: [en, zh]              # English is narrated as it is, Chinese is translated first
+  # pdf:                           # which lines of a page are not its text; defaults in readaloud/base/config/uploads.py
+  #   footnote_size_delta: 1.4
