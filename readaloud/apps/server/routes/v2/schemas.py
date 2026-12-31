@@ -77,7 +77,8 @@ class RenderOut(BaseModel):
     bytes: int | None = None
     alignment: str = Field(description="full: a sentence timing file exists; none: legacy audio without one")
     created_at: str
-    audio_url: str | None = None
+    audio_url: str | None = Field(None, description="the MP3 as stored")
+    seekable_url: str | None = Field(None, description="the same sound as an MP4: use this to play, since seeking in a long MP3 lands seconds off")
     alignment_url: str | None = None
 
 

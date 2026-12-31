@@ -1192,3 +1192,22 @@ ended with its copyright page. The other had its opening pages behind the epilog
 its 62 chapters in order with its opening first, and no character of the story is missing in either. That trial also found that ". . ." ended a sentence (hundreds of times in each), which D33's rules now prevent. **Tests:** `tests/unit/documents/test_book_shapes.py`, on made-up books with the same shapes.
 
 **Limits:** a blurb that doesn't say it is one is still read. Books uploaded earlier stay as they are until they are added again.
+
+### D37 (2026-12-31): Seeking that lands where it says
+
+**Reported by Port:** in an hour-long chapter the read-along marker was seconds off the voice, and a click on a sentence started in the middle of it.
+
+**Cause:** not the sentence times. In the real files the voice starts 0.4 s after every paragraph's time from beginning to end, without drift (236 paragraphs). It is the browser. Our MP3s have a
+changing bitrate (8 to 160 kbps), and for those a browser finds a time through a table of 100 rough entries, or by proportion, and then reports the time it was asked for. In that chapter
+(64 minutes) Chrome played from up to 17 s earlier and 6 s later than it said. In nine-minute chapters it was 1 to 2 s. Every place that uses a time was affected: read-along, skipping,
+and going on where one stopped.
+
+**What:** `/api/v2/sections/{id}/audio.mp4` sends the same MP3 frames behind an MP4 header, which lists every frame (`adapters/audio/mp3_in_mp4.py`, port `core/ports/audio.py`). The header is worked
+out from the stored MP3 when asked for (0.05 s for an hour, plus reading the file) and the last 16 are kept in memory. The player uses it (`seekable_url`) and falls back to the MP3 if a browser can't play it.
+- **Nothing is converted or narrated again.** All 57,642 stored narrations (270 GB) are exact at once, old ones too, and the decoded sound is the same bit for bit.
+- **Rejected:** constant bitrate also seeks exactly, but helps only new chapters or means re-encoding the old ones, and files get about 15% bigger.
+- **Not enough:** a better table in the MP3. It has 100 entries of one byte each, whatever is in it.
+
+**Measured** in Chromium with an hour of sound that says what time it is, after eight seeks: MP3 up to 15 s off, MP4 within 0.1 s. **Tests:** `test_mp3_in_mp4.py`, `test_seekable_audio.py`, `tests/web/test_exact_seeking.py`.
+
+**Also:** a stopping server now waits 5 s for open connections (`server.stop_after_s`). A player keeps one open, so a restart while somebody listened took 90 s.

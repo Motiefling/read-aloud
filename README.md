@@ -192,7 +192,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   PyMuPDF (AGPL-3.0); without it the server runs and leaves PDF out
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
     tts/kokoro.py          # Kokoro, sentence by sentence
-    audio/assemble.py      # concatenation, normalising, MP3
+    audio/                 # assemble (concatenation, normalising, MP3), mp3_in_mp4 (the header that makes seeking exact)
     gpu/nvidia_smi.py      # device VRAM readings
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
