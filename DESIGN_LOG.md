@@ -74,8 +74,10 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
-- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Built, not
-  deployed: folding away books with nothing to do, and chapters ahead of each listener (migration 0009, so not live before the rollback window ends, about Jan 6).
+- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
+  away books with nothing to do is live (2026-12-31). Built, not deployed: chapters ahead of each listener (migration 0009, which only adds a table and an index).
+- **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
+  chapters that have such a cut, and skipping a site notice between two halves.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1367,3 +1369,24 @@ stretch being made now. When half of it is used up the stretch moves on, so chap
 
 **Limits:** the first app's pause and resume know nothing of plans: resuming there a book nobody chose anything for makes all of it. A failed chapter isn't tried again by itself and leaves a gap in the
 stretch. Getting chapters from the site still fetches all that were asked for; only translation and narration wait.
+
+### D43 (2026-12-31): Paragraphs the site cut in two
+
+**Question (Port):** why did 101 chapters in four finished books fail? 97 of them had their translation refused three times (88 in one book, 7 in another). The other four: one empty chapter that failed in
+narration, and three old errors from before the cutover.
+
+**Cause:** in 69 of the 97 the site's page has a paragraph cut in two in the middle of a sentence (it is so in the page itself, not made by the scraper). The model translates the whole sentence under the first number and
+the next paragraph under the second, so text lands under the wrong number or twice. The checks were right to refuse it. Raising their limits would only have let it through.
+A slip that is short enough passes them: see the control chapters in [PERF_LOG](PERF_LOG.md#2026-12-31-chapters-with-cut-paragraphs-d43).
+
+**What changed, all on the server's side of the lease (no new message version, no migration):**
+- `core/stages/rejoin.py`: cut paragraphs become one block before translating, under the first piece's id, in every layer. The pieces as fetched stay in the document's `meta["joined"]`. The lease and its result each work
+  it out from the stored text, so joining has to be stable (checked on 9,906 chapters). Paragraphs somebody corrected by hand are never joined. `translate_stage.rejoin_cut_paragraphs: false` turns it off.
+- `core/stages/source_text.py`: the sites' ads and page navigation (`translate_stage.source_junk`) are left out of what the model is given. The stored source keeps them.
+- The gate compares the translation with the text the model was given, translate-stage rules included. Before, a rule that took out an ad made the English "too short".
+- Two false alarms: a run of dots no longer counts as length, and neighbours whose Chinese repeats itself may repeat in English.
+
+**Rejected:** joining whenever a full stop is missing. Authors forget them, and of 60 such joins 27 were wrong. The rule now wants more signs, and leaves paragraphs apart when in doubt.
+
+**Limits:** outside the chapters that are cut a lot, about a third of the joins are still wrong (20 of 61). What that does is merge two neighbouring paragraphs. A site notice between two halves keeps them
+apart (8 chapters). Chapters already translated are not touched: 555 finished ones have a cut.

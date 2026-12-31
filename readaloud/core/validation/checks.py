@@ -7,10 +7,12 @@ Translation checks, per source block:
 - ``too_short``: under ``min_words_per_cjk`` words per Chinese character, for sources with at
   least ``min_cjk_for_short`` characters (Alan's completeness test);
 - ``length_band``: English length outside ``length_band`` x the source length, for sources of
-  ``length_band_min_source`` characters or more (catches content filed under the wrong number);
+  ``length_band_min_source`` characters or more (catches content filed under the wrong number). For the lower
+  limit a run of dots or dashes in the source counts once: "等等......" is a short line, not a long one;
 - ``char_loop``: one character 30+ times in a row, or a short token 15+ times ("Liiii...");
 - ``repeated``: one sentence three or more times inside the block;
-- ``near_duplicate``: a long sentence shared with the neighbouring block (text a retry added twice).
+- ``near_duplicate``: a long sentence shared with the neighbouring block (text a retry added twice),
+  unless the two source blocks share a sentence just as closely.
 
 Blocks with no Chinese characters (separators, "……") have nothing to translate and skip the
 translation checks; the speech checks still see them.
@@ -41,6 +43,10 @@ class ValidationConfig:
     pinyin_mode_min_chars: int = 60
     near_duplicate_min_chars: int = 40
     near_duplicate_ratio: float = 0.9
+    near_duplicate_source_ratio: float = 0.75
+    near_duplicate_source_min_chars: int = 6
+    near_duplicate_source_contained: float = 0.6
+    near_duplicate_source_contained_min_chars: int = 8
     repeated_min_count: int = 3
 
 
@@ -97,7 +103,8 @@ def check_block(source: str, out: str | None, cfg: ValidationConfig = Validation
     lo, hi = cfg.length_band
     if len(source) >= cfg.length_band_min_source:
         ratio = len(out) / len(source)
-        if not lo <= ratio <= hi:
+        said = len(P.FILLER_RUN.sub(r"\1", source))
+        if ratio > hi or (said >= cfg.length_band_min_source and len(out) / said < lo):
             found.append(("length_band", f"{ratio:.1f}x the source length"))
     if P.CHAR_LOOP.search(out):
         found.append(("char_loop", P.CHAR_LOOP.search(out).group(0)[:40]))
@@ -118,6 +125,25 @@ def _shared_sentence(a: str, b: str, cfg: ValidationConfig) -> str | None:
     return None
 
 
+def _source_repeats(a: str, b: str, cfg: ValidationConfig) -> bool:
+    """Whether the source blocks say (nearly) the same thing themselves: a row of bids at an auction, or a line that is
+    taken up again inside a longer one."""
+    pairs = [(x, y, SequenceMatcher(None, x, y, autojunk=False))
+             for x in P.SOURCE_SENTENCE.findall(a) for y in P.SOURCE_SENTENCE.findall(b)]
+    return any(_alike(x, y, m, cfg) or _contained(x, y, m, cfg) for x, y, m in pairs)
+
+
+def _alike(x: str, y: str, m: SequenceMatcher, cfg: ValidationConfig) -> bool:
+    return min(len(x), len(y)) >= cfg.near_duplicate_source_min_chars and m.ratio() >= cfg.near_duplicate_source_ratio
+
+
+def _contained(x: str, y: str, m: SequenceMatcher, cfg: ValidationConfig) -> bool:
+    """Most of the shorter one is in the longer one. Single characters in common say nothing."""
+    shorter = min(len(x), len(y))
+    return (shorter >= cfg.near_duplicate_source_contained_min_chars
+            and sum(k.size for k in m.get_matching_blocks() if k.size > 1) >= cfg.near_duplicate_source_contained * shorter)
+
+
 def validate_translation(source: Sequence[tuple[str, str]], out: Mapping[str, str],
                          cfg: ValidationConfig = ValidationConfig()) -> Report:
     """``source``: (block id, text) in reading order; ``out``: block id -> translation."""
@@ -126,11 +152,10 @@ def validate_translation(source: Sequence[tuple[str, str]], out: Mapping[str, st
     for bid, text in source:
         for check, detail in check_block(text, out.get(bid), cfg):
             rep.findings.append(Finding(bid, check, detail))
-    ids = [bid for bid, _ in source]
-    for prev, cur in zip(ids, ids[1:]):
+    for (prev, src_a), (cur, src_b) in zip(source, source[1:]):
         a, b = out.get(prev) or "", out.get(cur) or ""
         shared = _shared_sentence(a, b, cfg) if a and b else None
-        if shared:
+        if shared and not _source_repeats(src_a, src_b, cfg):
             rep.findings.append(Finding(prev, "near_duplicate", f"shared with {cur}: {shared[:50]}"))
             rep.findings.append(Finding(cur, "near_duplicate", f"shared with {prev}: {shared[:50]}"))
     return rep

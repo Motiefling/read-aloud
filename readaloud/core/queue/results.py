@@ -13,6 +13,7 @@ from ...contracts.v1 import RenderResult, TranslateResult
 from .. import edits
 from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
+from ..stages.rejoin import JOINED
 
 
 def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc: SectionDoc,
@@ -31,7 +32,7 @@ def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc
         config_hash=job.config_hash, output_hash=content_hash([[b.id, b.text] for b in layer.blocks]),
         output_key=store.doc_key(doc.work_id, doc.section_id), updated_at=now,
         detail={"blocks": len(expected), "missing_blocks": missing, "warnings": result.warnings,
-                "calls": result.calls.model_dump(), "doc_hash": doc_hash}))
+                "calls": result.calls.model_dump(), "doc_hash": doc_hash, "joined": len(meta.get(JOINED, {}))}))
     return new_doc
 
 

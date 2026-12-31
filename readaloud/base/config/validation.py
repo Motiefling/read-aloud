@@ -15,4 +15,8 @@ class ValidationSettings(BaseModel):
     pinyin_mode_min_chars: int = 60
     near_duplicate_min_chars: int = 40
     near_duplicate_ratio: float = 0.9
+    near_duplicate_source_ratio: float = 0.75     # the Chinese repeats itself this closely: so may the English
+    near_duplicate_source_min_chars: int = 6
+    near_duplicate_source_contained: float = 0.6 # or this much of the shorter sentence is in the longer one ...
+    near_duplicate_source_contained_min_chars: int = 8   # ... when it has at least this many characters
     repeated_min_count: int = 3
