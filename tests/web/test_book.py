@@ -98,6 +98,18 @@ def test_marking_read_and_everything_before(page, site):
     assert server.writes("listened-through") == [{"ordinal": 1127}]
 
 
+def test_chapters_already_read_keep_their_place_in_the_list(page, site):
+    server = Server(page)
+    server.read = [number(o) for o in range(1, 1127)]
+    page.goto(f"{site}/#/book/say")
+    expect(page.locator(".chapter.now")).to_be_visible()
+    page.wait_for_function("document.querySelectorAll('.chapter.read').length > 5")
+    boxes = page.evaluate("""() => [...document.querySelectorAll('.chapter')].map((row) => {
+        const [r, list] = [row, row.parentElement].map((e) => e.getBoundingClientRect());
+        return [row.ariaPosInSet, r.top - list.top, r.left - list.left, r.width - list.width, r.height]; })""")
+    assert boxes == [[at, (int(at) - 1) * 58, 0, 0, 58] for at, *_ in boxes]
+
+
 def test_a_server_error_offers_another_try(page, site):
     page.route("**/api/**", lambda r: r.abort())
     page.goto(f"{site}/#/book/say")

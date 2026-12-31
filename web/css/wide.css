@@ -28,8 +28,8 @@
   .you .group { gap: 32px; }
   .voices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .voices li:nth-child(2) { border-top: 0; }
-  .read .bar { padding: 14px 20px 6px 32px; }
-  .read .text { padding-left: 32px; padding-right: 32px; }
+  .read-along .bar { padding: 14px 20px 6px 32px; }
+  .read-along .text { padding-left: 32px; padding-right: 32px; }
   .queue ul, .queue > p { max-width: 780px; }
 
   .book-page .head { padding-left: 32px; padding-right: 32px; }
@@ -52,7 +52,7 @@
   .app { grid-template-columns: 208px minmax(0, 1fr) 372px; }
   .app > .screen { padding: 32px 40px 40px; }
   .app > .mini, .reading { display: none; }
-  .read .return { bottom: 28px; }
+  .read-along .return { bottom: 28px; }
   .dock { grid-column: 3; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
   .toast { left: 232px; }
   .dock > .screen, .dock > .notice { padding: 32px 28px; }

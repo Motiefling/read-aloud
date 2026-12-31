@@ -1010,3 +1010,10 @@ for as long as a phone might still have the old app.
 
 **Tests:** `tests/compat/test_while_the_worker_is_busy.py` (10), `tests/unit/persistence/test_lease_candidates.py` (14), two in
 `tests/compat/test_api_v2.py`.
+
+### D27 (2026-12-31): chapters already read keep their place
+
+In the new app's chapter list, chapters marked Read were drawn over other rows (Alan's screenshots). The read-along screen and
+a read chapter's row shared the class `read`, so the screen's layout replaced the row's own position. The screen's class is now
+`read-along`. No other class is shared between a screen and a chapter's row. The tests had looked at the text and scrolling of the rows but not
+at where each one is; `test_chapters_already_read_keep_their_place_in_the_list` does, and fails without the fix.
