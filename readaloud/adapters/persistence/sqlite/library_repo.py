@@ -51,7 +51,7 @@ class SqliteLibraryRepository:
         WHERE e.work_id = ? AND e.preset_hash IS NOT NULL ORDER BY adder DESC, e.added_at, e.id LIMIT 1)
         SELECT COALESCE((SELECT r.preset_hash FROM sections s CROSS JOIN renders r ON r.section_id = s.id
             WHERE s.work_id = ? AND s.removed_at IS NULL GROUP BY 1
-            ORDER BY COUNT(*) DESC, r.preset_hash = c.preset_hash DESC, MIN(r.created_at) LIMIT 1), c.preset_hash) FROM chosen c)"""
+            ORDER BY COUNT(*) DESC, r.preset_hash = (SELECT preset_hash FROM chosen) DESC, MIN(r.created_at) LIMIT 1), c.preset_hash) FROM chosen c)"""
 
     def narration(self, user_id: str, work_id: str) -> str | None:
         """The voice preset of what this user hears; without the work on their shelf, what they would get."""
