@@ -991,6 +991,9 @@ kept on a phone are deleted by the switch.
 **To switch, once Port says so:** deploy, set `server.frontend: web` in the server's own config, restart, open
 the app on a phone, close it and open it again. An app left open keeps showing the old one until it is reopened.
 
+**Deployed so far (2026-12-30, 6:25 PM Central):** the live server runs `1b1d7a2`, so it has the routes of D21, D22
+and D24, which those entries still call missing. It does not have this entry's changes yet.
+
 **Limits:** checked in Chromium with the real old app and its worker, not on a phone. `web/sw.js` has to stay
 for as long as a phone might still have the old app.
 
