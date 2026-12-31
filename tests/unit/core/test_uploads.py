@@ -45,6 +45,28 @@ def test_sections_without_words_are_left_out():
         chapters_of(doc("* * *"), 100)
 
 
+def _book(*sections):
+    return Document(sections=tuple(DocumentSection(tuple(ps), title) for title, *ps in sections))
+
+
+def test_a_page_with_a_few_words_opens_the_next_chapter():
+    long = "x" * 3000
+    found = chapters_of(_book((None, "For A."), ("One", "One", long), ("Two", "Two", long), (None, "The end.")), 9000)
+    assert [(c.title, c.paragraphs) for c in found] == [("One", ("For A.", "One", long)), ("Two", ("Two", long, "The end."))]
+    short = chapters_of(_book(("One", "Go."), ("Two", "Stop.")), 9000)                    # all of them short: a book of small poems
+    assert [c.title for c in short] == ["One", "Two"]
+
+
+def test_a_long_opening_before_real_chapters_keeps_their_titles():
+    found = chapters_of(_book((None, "x" * 900), ("One", "y" * 300), ("Two", "z" * 300)), 500)
+    assert [c.title for c in found][-2:] == ["One", "Two"]
+
+
+def test_a_better_reader_makes_a_new_book_of_the_same_file():
+    assert identities("f", "a", "epub", "1") == identities("f", "a")
+    assert len({identities("f", "a")[0], identities("f", "a", "epub", "2")[0], identities("f", "a", "pdf", "2")[0]}) == 3
+
+
 def test_titles():
     assert title_of(doc("x", title=" A Book "), "f.epub") == "A Book"
     assert title_of(doc("x"), "C:\\books\\My_Paper 2020.v2.pdf") == "My Paper 2020.v2"

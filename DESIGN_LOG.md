@@ -1147,3 +1147,22 @@ and the worker needs no update. Translated novels are prepared exactly as before
 are still read aloud, most because the PDF's text is damaged there. Not listened to yet. **Tests:** `tests/unit/core/test_as_written.py`.
 
 **Limits:** formulas are read letter by letter, as in the PDF Reader. "Holt et al. (2011)" keeps its year, since the sentence needs the name. A sentence that ends in an abbreviation ("in the U.S.") runs on into the next.
+
+### D35 (2026-12-31): Chapters of real e-books
+
+**Why:** the first two novels uploaded came in badly. One has no chapters: it was cut into hours mid-scene, named after two lines of the story that its contents page lists, and
+ended with its copyright page. The other had its opening pages behind the epilogue, and narrated blurbs and two lists of contents.
+
+**What:**
+- **Publisher's pages** (contents, copyright, praise, "Also by") aren't narrated (`core/book_matter.py`). A page has to say what it is; doubtful ones stay in.
+- **MOBI contents** (`mobi_contents.py`): names, order and cuts come from the links of the contents page. Publishers move the front pages of a Kindle book to the end of the file, and
+  only the contents knows where they were. A page it doesn't mention, among the publisher's pages at the end, goes to the front; that is a guess, but nothing is dropped.
+- **Scene breaks:** a line left empty on purpose or a rule is read as a break, and a long chapter is cut at one if it is within a fifth of a part from the even place.
+- **Titles that name nothing:** if more than a whole chapter comes before the first title, and the titled ones are longer than that on average, the book is cut into "Part 1", "Part 2" instead.
+- **Pages with a few words** (a dedication) open the next chapter.
+- **Adding a file again** now makes a new book if the reader has a newer version, instead of finding the old one. The readers are at version 2.
+  Two people who add the same file before and after an update get two books.
+
+**Checked** on six e-books and on the structure of the two novels. **Tests:** `tests/unit/documents/test_book_shapes.py`, on made-up books with the same shapes.
+
+**Limits:** a blurb that doesn't say it is one is still read. Books uploaded earlier stay as they are until they are added again.

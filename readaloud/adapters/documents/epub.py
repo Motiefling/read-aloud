@@ -15,6 +15,7 @@ from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from ...base.vocab import WorkKind
+from ...core.book_matter import authors_pages
 from ...core.ports.document import Document, DocumentError, DocumentSection
 from .html_text import Paragraphs, paragraphs_of, with_title
 
@@ -186,7 +187,7 @@ def _starts(entries: list[Entry], pages: dict[str, Paragraphs]) -> dict[str, dic
 
 class EpubReader:
     id = "epub"
-    version = "1"
+    version = "2"
     kind = WorkKind.UPLOAD_EPUB
     extensions = (".epub",)
 
@@ -204,11 +205,12 @@ class EpubReader:
         order = list(dict.fromkeys(book.pages()))
         pages = {p.lower(): paragraphs_of(_decode(raw)) for p in order if (raw := book.read(p)) is not None}
         starts = _starts(book.contents(), pages)
+        order = [p for p in order if p.lower() in pages and pages[p.lower()].texts]
+        named = [(starts.get(p.lower(), {}).get(0) or pages[p.lower()].opening_title(), pages[p.lower()].texts) for p in order]
+        order = [p for p, keep in zip(order, authors_pages(named)) if keep]
         sections: list[tuple[str | None, list[str]]] = []
         for path in order:
-            page = pages.get(path.lower())
-            if page is None:
-                continue
+            page = pages[path.lower()]
             here = starts.get(path.lower(), {})
             if not starts:
                 here = {0: page.opening_title() or ""}

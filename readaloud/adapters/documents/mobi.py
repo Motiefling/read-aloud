@@ -5,22 +5,22 @@ Three details are easy to get wrong, and each leaves subtly broken text:
 - a record can end in the middle of a character, so the text is decoded only once joined;
 - newer Kindle files (KF8/AZW3) and copy-protected ones share the container. They are refused with a reason.
 
-Its contents can't be relied on, so a chapter is what lies between two page breaks, named by how it opens.
+A chapter is what lies between two page breaks, named by the contents page (``mobi_contents``) or by how it opens.
 """
 
 from __future__ import annotations
 
-import re
 import struct
 
 from ...base.vocab import WorkKind
 from ...core.ports.document import Document, DocumentError, DocumentSection
-from .html_text import paragraphs_of
+from ...core.book_matter import authors_pages
+from .html_text import paragraphs_of, with_title
+from .mobi_contents import parts_of
 
 UNCOMPRESSED, PALMDOC, HUFF_CDIC = 1, 2, 17480
 NO_RECORD = 0xFFFFFFFF
 AUTHOR, COVER_OFFSET, TITLE, LANGUAGE = 100, 201, 503, 524       # EXTH record types
-_PAGE_BREAK = re.compile(rb"<\s*mbp:pagebreak[^>]*>", re.IGNORECASE)
 _CONVERT = "Converting it to EPUB (Calibre can) makes it readable."
 
 
@@ -140,9 +140,34 @@ class _Book:
         return self.decode(self.extra.get(TITLE, b"")).strip() or full or self.raw[:32].split(b"\0")[0].decode("latin-1").replace("_", " ").strip() or None
 
 
+def _sections(book: _Book, raw: bytes) -> list[DocumentSection]:
+    parts, has_contents = parts_of(raw)
+    read = [(part, found) for part in parts if (found := paragraphs_of(book.decode(part.raw))).texts]
+    titles = [_named(book, part.names) or found.opening_title() for part, found in read]
+    keep = authors_pages([(title, found.texts) for title, (_, found) in zip(titles, read)])
+    placed: list[tuple[float, DocumentSection]] = []
+    place = -1.0
+    for i, (part, found) in enumerate(read):
+        if part.names:
+            place = part.names[0][0]
+        elif has_contents and i and not keep[i - 1]:       # left out of the contents, among the publisher's pages at
+            place = -1.0                                   # the end: it was in front of the story in print
+        if keep[i]:
+            placed.append((place, DocumentSection(with_title(titles[i], found.texts), titles[i])))
+    return [section for _, section in sorted(placed, key=lambda x: x[0])]
+
+
+def _named(book: _Book, names: list[tuple[int, bytes]]) -> str | None:
+    """"I" and "The Coming of the Storm" are often two links to the same place."""
+    found = list(dict.fromkeys(t for _, raw in names if (t := " ".join(paragraphs_of(book.decode(raw)).texts))))
+    if len(found) > 1 and len(found[0].split()) <= 3:
+        return f"{found[0].rstrip(' .:')}: {found[1]}"[:160]
+    return found[0][:160] if found else None
+
+
 class MobiReader:
     id = "mobi"
-    version = "1"
+    version = "2"
     kind = WorkKind.UPLOAD_MOBI
     extensions = (".mobi", ".azw", ".prc")
 
@@ -155,11 +180,7 @@ class MobiReader:
             raw = book.text()
         except (struct.error, IndexError):
             raise DocumentError("This MOBI file is damaged and can’t be read.") from None
-        sections = []
-        for part in _PAGE_BREAK.split(raw):
-            found = paragraphs_of(book.decode(part))
-            if found.texts:
-                sections.append(DocumentSection(tuple(found.texts), found.opening_title()))
+        sections = _sections(book, raw)
         language = book.extra.get(LANGUAGE)
         return Document(title=book.title(), author=book.decode(book.extra.get(AUTHOR, b"")).strip() or None,
                         language=book.decode(language) if language else None, cover=book.cover(), sections=tuple(sections))
