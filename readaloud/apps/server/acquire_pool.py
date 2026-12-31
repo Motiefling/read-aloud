@@ -6,7 +6,7 @@ acquire + normalize, queue translation if the work is in the queue, count down t
 each chapter is its own transaction, so a restart resumes where it stopped and nothing is ever
 deleted (bug 17). Waits ``request_delay_seconds`` between requests to the site.
 
-A book without a title or cover first gets them from its page (``book_info``). Books that are
+A book without a title, cover or genres first gets them from its page (``book_info``). Books that are
 still missing one are asked about once more after each server start, when nothing else waits.
 
 Decision B: a work that already has chapters continues from its last chapter's "next" link
@@ -71,7 +71,7 @@ class AcquirePool:
         return True
 
     async def complete_one(self) -> bool:
-        """One book's missing title or cover; False when every such book has been tried."""
+        """One book's missing title, cover or genres; False when every such book has been tried."""
         if self.to_complete is None:
             self.to_complete = incomplete(self.d)
         if not self.to_complete:
@@ -80,7 +80,7 @@ class AcquirePool:
         try:
             source = self.source_for(url)
         except Exception as e:                           # a site that isn't configured (any more)
-            log.info("no cover for %s: %s", work_id, e)
+            log.info("no book page for %s: %s", work_id, e)
             return True
         try:
             if await fill_in(self.d, source, work_id):

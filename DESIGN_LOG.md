@@ -78,6 +78,7 @@ renumbered.
   away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
 - **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
+- **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): tags, filtering and sorting in the catalog (migration 0010).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1371,3 +1372,20 @@ A slip that is short enough passes them: see the control chapters in [PERF_LOG](
 
 **Limits:** outside the chapters that are cut a lot, about a third of the joins are still wrong (20 of 61). What that does is merge two neighbouring paragraphs. A site notice between two halves keeps them
 apart (8 chapters). Chapters already translated are not touched: 555 finished ones have a cut.
+
+### D44 (2026-12-31): Tags in the catalog
+
+**Asked by Alan, through Port:** "the catalog should have tags on it so you can sort it". People could tag books on their own shelf already, but the catalog showed no tags and knew one order.
+
+**What a book's tags are:** the genres its site gives it, and the caller's own tags. Somebody else's tags are personal (D12) and stay out, and so do the genres of their private books.
+- **Genres are content:** table `work_genres` (migration 0010, one new empty table), in the site's own words. `core/genres.py` puts them into a short list of English tags when they are shown, so improving
+  the list needs no new visit to the sites. "都市言情" gives "urban" and "romance". A word the list doesn't know isn't shown; the server logs it.
+- **Written like typed tags** (lowercase), so "urban" from a site and "urban" from a person are one.
+- **Where they come from:** the book page that already gives title and cover, behind a new capability `has_genres`. New books get them before their chapters. The books that are there are asked about after a
+  server start, one at a time, when no chapters wait (the same as for covers, D28).
+
+**In the app:** a row of tags to filter by, the most used first, and an order: by title, newest or longest. `GET /api/v2/catalog` has `tag` and `sort`; `GET /api/v2/catalog/tags` is new.
+
+**Rejected:** storing the English (a mistake in the list would need every page fetched again), and translating genres with the model (a dozen fixed words need no GPU, and would vary).
+
+**Tests:** `tests/compat/test_catalog_tags.py`, `tests/unit/core/test_genres.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.

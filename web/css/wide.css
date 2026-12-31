@@ -23,7 +23,7 @@
   .shelf .book .muted { font-size: 14px; }
 
   .catalog ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 30px 32px; }
-  .catalog input[type="search"] { max-width: 520px; flex-shrink: 0; }
+  .catalog .find { max-width: 640px; flex-shrink: 0; }
   .catalog .cover { --w: 84px !important; }
   .you .group { gap: 32px; }
   .voices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

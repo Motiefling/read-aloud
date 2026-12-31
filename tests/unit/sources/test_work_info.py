@@ -8,6 +8,7 @@ import yaml
 
 from readaloud.adapters.sources.registry import SITES
 from readaloud.base.config import ScraperSettings
+from readaloud.core.ports.source import SourceCapabilities
 
 EXAMPLE = yaml.safe_load((Path(__file__).resolve().parents[3] / "config.yaml.example").read_text(encoding="utf-8"))["scraper"]
 SCRAPER = ScraperSettings.model_validate(EXAMPLE)
@@ -42,6 +43,14 @@ def test_other_sites_say_it_in_the_page_head(url):
     assert asked == ["https://www.ttkan.co/novel/chapters/deng"]
     empty, _ = info("ttkan.co", "https://www.ttkan.co/novel/chapters/deng", "<p>nothing</p>")
     assert (empty.title, empty.cover_url) == (None, None)
+
+
+def test_genres_from_the_page_head():
+    class Site(SITES["ttkan.co"]):
+        declared = SourceCapabilities(has_genres=True)
+    head = '<meta property="og:novel:category" content=" 都市言情 "><meta property="og:novel:category" content="都市言情">'
+    got = asyncio.run(Site(SCRAPER.sites["ttkan.co"], SCRAPER, fetcher=Pages(head)).work_info("https://www.ttkan.co/novel/chapters/deng"))
+    assert got.genres == ("都市言情",)
 
 
 def test_ixdzs8_from_a_chapter():

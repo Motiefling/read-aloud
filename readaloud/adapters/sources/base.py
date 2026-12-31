@@ -32,7 +32,8 @@ class SiteSource:
         self.capabilities = SourceCapabilities(needs_browser=profile.use_browser or self.declared.needs_browser,
                                                has_toc=self.declared.has_toc,
                                                paginated_chapters=self.declared.paginated_chapters,
-                                               has_cover=self.declared.has_cover)
+                                               has_cover=self.declared.has_cover,
+                                               has_genres=self.declared.has_genres)
         self.fetcher = fetcher or (BrowserFetcher(scraper.user_agent, profile.browser_wait_time)
                                    if self.capabilities.needs_browser else HttpFetcher(scraper.user_agent, profile.encoding))
 
@@ -107,6 +108,10 @@ class SiteSource:
         og = soup.find("meta", property="og:image")
         return urljoin(url, og["content"]) if og and og.get("content") else None
 
+    def genres(self, soup: BeautifulSoup) -> list[str]:
+        """In the site's own words; many sites have them in the page head."""
+        return [m["content"] for m in soup.find_all("meta", property="og:novel:category") if m.get("content")]
+
     def toc_urls(self, soup: BeautifulSoup, url: str) -> list[str]:
         return []
 
@@ -134,7 +139,8 @@ class SiteSource:
         if self.is_chapter_url(page):
             return WorkInfo()
         soup = self.soup(await self.fetcher.get(page))
-        return WorkInfo(self.book_title(soup), self.cover_url(soup, page) if self.capabilities.has_cover else None)
+        return WorkInfo(self.book_title(soup), self.cover_url(soup, page) if self.capabilities.has_cover else None,
+                        tuple(dict.fromkeys(g.strip() for g in self.genres(soup) if g.strip())) if self.capabilities.has_genres else ())
 
     async def fetch_cover(self, cover_url: str) -> bytes:
         await asyncio.sleep(self.scraper.request_delay_seconds)      # the book page was just fetched

@@ -30,6 +30,33 @@ def test_the_catalog_agrees_with_the_api_and_search_is_the_servers(page, site):
     expect(page.get_by_role("status")).to_contain_text("No book in the catalog matches")
 
 
+def test_tags_filter_and_the_books_can_be_sorted(page, site):
+    works = page.request.get(f"{site}/api/v2/catalog?sort=longest").json()["works"]
+    with site.deps.store.session() as s:
+        s.works.add_genres(works[0]["id"], ("都市言情",))
+    _open(page, site)
+    tags = page.get_by_role("group", name="Show")
+    expect(tags).to_be_visible()
+    assert tags.bounding_box()["height"] >= 44      # a long list below must not squash it
+    tags.get_by_role("button", name="romance").click()
+    expect(page.locator(".catalog h2")).to_have_text([works[0]["title"]])
+    expect(page.locator(".catalog .tags")).to_contain_text("urban, romance")
+    expect(tags.get_by_role("button", name="romance")).to_be_focused()
+    page.get_by_role("searchbox").fill("nothing like this")
+    expect(page.get_by_role("status")).to_contain_text("No book in the catalog matches")
+    page.get_by_role("searchbox").fill("")
+    tags.get_by_role("button", name="All").click()
+    expect(page.locator(".catalog li")).to_have_count(len(works))
+    page.get_by_label("Sort").select_option("Longest first")
+    expect(page.locator(".catalog h2")).to_have_text([w["title"] for w in works])
+
+
+def test_the_catalog_works_without_its_tags(page, site):
+    page.route("**/api/v2/catalog/tags", lambda r: r.abort())
+    _open(page, site)
+    expect(page.get_by_role("group", name="Show")).to_be_hidden()
+
+
 def test_add_to_shelf_changes_the_row_and_the_real_shelf(page, site):
     work = page.request.get(f"{site}/api/v2/catalog").json()["works"][0]
     page.request.delete(f"{site}/api/v2/library/{work['id']}")
