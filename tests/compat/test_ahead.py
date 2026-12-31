@@ -157,12 +157,30 @@ def test_each_voice_only_for_the_chapters_its_listener_is_near(api, novel):  # n
 def test_one_chapter_asked_for_by_itself_comes_first_wherever_it_is(api, novel):  # noqa: F811
     ahead(api, ALAN, novel, 10)
     work(api, limit=3)
-    with api.deps.store.session() as s:
-        s.works.record_stage(StageRecord(section_id=f"{novel}-55", stage=Stage.NORMALIZE, state=StageState.DONE, input_hash="h",
-                                         config_hash="c", output_key="real.json", updated_at=T0))
-        api.deps.files.write_bytes("real.json", b"{}")
+    _with_text(api, novel, 55)
     assert api.post(f"/api/novels/{novel}/chapters/55/retry", headers=ALAN).status_code == 200
     assert work(api) == [f"{novel}-55", *names(novel, 4, 10)]
+
+
+def _with_text(api, id, n):  # noqa: F811
+    with api.deps.store.session() as s:
+        s.works.record_stage(StageRecord(section_id=f"{id}-{n}", stage=Stage.NORMALIZE, state=StageState.DONE, input_hash="h",
+                                         config_hash="c", output_key="real.json", updated_at=T0))
+        api.deps.files.write_bytes("real.json", b"{}")
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_one_chapter_of_a_book_that_isnt_theirs_doesnt_put_it_on_their_shelf(api, novel, paused):  # noqa: F811
+    """`paused`: the book is in the queue and paused, so the chapter waits for "Continue"; else it isn't in the queue."""
+    with api.deps.store.session() as s:
+        if paused:
+            s.queue.add(novel, T0, paused=True)
+        for n in range(1, 61):
+            s.queue.enqueue(f"{novel}-{n}", Stage.TRANSLATE, T0, input_hash="h", config_hash="c")
+    _with_text(api, novel, 55)
+    assert api.post(f"/api/novels/{novel}/chapters/55/retry", headers=PORT).status_code == 200
+    assert novel not in [b["work_id"] for b in api.get("/api/v2/library", headers=PORT).json()]
+    assert work(api) == ([] if paused else [f"{novel}-55"])
 
 
 def test_removing_it_from_the_queue_and_putting_it_back_goes_on_where_it_was(api, novel):  # noqa: F811

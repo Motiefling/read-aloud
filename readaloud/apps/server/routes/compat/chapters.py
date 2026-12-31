@@ -63,7 +63,10 @@ def delete_chapter(novel_id: str, chapter_num: int, http: Request):
 
 
 def _requeue(s, d, uid: str, novel_id: str, now: str) -> None:
+    known = s.library.entry(uid, novel_id)
     rest_first(s, d, uid, novel_id, now)
+    if known is None:                    # one chapter is no reason to put the book on their shelf; only that chapter is made
+        s.library.remove_entry(uid, novel_id, now)
     if ensure_queued(s, d, novel_id, now) is not None:
         s.works.touch_work(novel_id, now)
 

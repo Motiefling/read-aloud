@@ -1355,6 +1355,7 @@ turns between books (still makes everything).
 stretch being made now. When half of it is used up the stretch moves on, so chapters come in batches. Jobs outside every stretch stay pending: nothing is queued again.
 - **Order:** a single chapter somebody asked for (try again, narrate again), then everybody's next chapters, then the rest of whole books, each from the top of the queue down.
 - **Voices:** a stretch is narrated only in the voice its listener hears. The translation is shared.
+- **Trying one chapter again** of a book that isn't on one's shelf doesn't put it there, and makes only that chapter.
 - **Defaults:** web novels 25 ahead, files whole. A book without any plan is made to the end as before, so the migration changes nothing by itself. A paused book stays paused until somebody
   presses "Continue", which makes 25 chapters, not all of it.
 - **Pausing** is personal while somebody else is listening, otherwise the book's. Whoever starts on a book made for others gets a plan too, or they would run out where the others stopped.
@@ -1363,6 +1364,8 @@ stretch being made now. When half of it is used up the stretch moves on, so chap
 
 **Measured** on a made-up database (39 novels, 124,800 chapters, 68,640 waiting, 78 plans, in the cloud): a worker's question takes 1 to 2 ms when everything rests. Without plans it is as before (about
 50 ms for narration, both versions). What the plans add to the queue page is 0.15 to 0.25 s for all 39 books. Not measured on Alan's server.
+A rehearsal of the trial found one slow question before going live: with a single chapter asked for by itself in a book of 1,000, SQLite read all waiting jobs once for each chapter, about a second a
+time. The query now names its index (0.7 ms), and a test counts its steps.
 
 **Tests:** `tests/compat/test_ahead.py` (Alan's story from start to end, two listeners, two voices), `tests/unit/core/test_ahead.py`, and a random comparison of the SQL with the core rule in
 `test_lease_candidates.py`; also with SQLite 3.45.1, the server's version.

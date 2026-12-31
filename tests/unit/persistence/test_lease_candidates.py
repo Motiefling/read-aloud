@@ -100,3 +100,21 @@ def test_chapters_ahead_of_listeners_follow_the_rule(tmp_path, seed):
         plans, heard = world.store.plans(w), library.narrations_heard(w)
         tiers = [(c.section_id, tier(plans, heard, c.ordinal, c.stage, keys[c.job_id])) for p in (Pool.TRANSLATE, Pool.RENDER) for c in world.store._pending(w, p)]
         assert world.store.due_counts(w) == ((len({x for x, t in tiers if t == 0}), len({x for x, t in tiers if t is not None})) if plans else None)
+
+
+def test_a_chapter_asked_for_doesnt_make_the_question_slow(tmp_path):
+    """Counted in SQLite's steps. Without a named index it read all waiting jobs for each chapter of the book: 20 million here."""
+    w = SqliteWorld(tmp_path / "q.db")
+    con = w.con
+    con.execute("BEGIN")
+    w.add_work("w", position=1)
+    con.executemany("INSERT INTO sections (id, work_id, ordinal, number, created_at) VALUES (?, 'w', ?, ?, ?)", [(f"w-{n}", n, n, T0) for n in range(1, 2001)])
+    con.executemany("INSERT INTO jobs (id, section_id, stage, pool, state, input_hash, config_hash, priority_hint, created_at, updated_at) "
+                    "VALUES (?, ?, 'translate', 'translate', 'pending', 'h', 'h', ?, ?, ?)", [(f"j-{n}", f"w-{n}", int(n == 1900), T0, T0) for n in range(1, 2001)])
+    con.execute("COMMIT")
+    steps = []
+    con.set_progress_handler(lambda: steps.append(1) and None, 1000)
+    found = w.store.lease_candidates(Pool.TRANSLATE, 1)
+    con.set_progress_handler(None, 0)
+    assert found[0].section_id == "w-1900"
+    assert len(steps) < 100, f"{len(steps)} thousand steps"

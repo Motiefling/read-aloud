@@ -175,7 +175,7 @@ class SqliteQueueRepository:
         asked = {r[0] for r in self.con.execute(
             "SELECT DISTINCT s.work_id FROM jobs j INDEXED BY idx_jobs_asked CROSS JOIN sections s ON s.id = j.section_id "
             "WHERE j.pool = ? AND j.state = 'pending' AND j.priority_hint > 0", (Pool(pool).value,))}
-        out = [c for w in works if w["work_id"] in asked for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0")]
+        out = [c for w in works if w["work_id"] in asked for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0", start=self._ASKED)]
         due = self._due({w["work_id"] for w in works}, pool)
         for tier in (SOON, LATER):
             for w in works:
@@ -273,7 +273,13 @@ class SqliteQueueRepository:
                 out.setdefault(r["work_id"], []).append(r["render_key"])
         return out
 
-    def _pending(self, work_id: str, pool: Pool, limit: int = -1, only: str = "1", args: list = [], tier: int = LATER) -> list[Candidate]:
+    # Where to start looking. The few jobs asked for have an index of their own. Without being told, SQLite read all pending
+    # jobs again for each section of the work, which took a second.
+    _BY_SECTION = "sections s CROSS JOIN jobs j ON j.section_id = s.id"
+    _ASKED = "jobs j INDEXED BY idx_jobs_asked CROSS JOIN sections s ON s.id = j.section_id"
+
+    def _pending(self, work_id: str, pool: Pool, limit: int = -1, only: str = "1", args: list = [], tier: int = LATER,
+                 start: str = _BY_SECTION) -> list[Candidate]:
         """One work's first pending jobs, in the order of ``rules.sort_key``."""
         return [Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"], stage=Stage(r["stage"]),
                           attempts=r["attempts"], created_at=r["created_at"], priority_hint=r["priority_hint"],
@@ -284,7 +290,7 @@ class SqliteQueueRepository:
                     "q.position, q.paused, w.kind, s.ordinal, "
                     "EXISTS (SELECT 1 FROM sections f JOIN renders r ON r.section_id = f.id "
                     "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
-                    "FROM sections s CROSS JOIN jobs j ON j.section_id = s.id JOIN works w ON w.id = s.work_id "
+                    f"FROM {start} JOIN works w ON w.id = s.work_id "
                     "JOIN queue_order q ON q.work_id = w.id WHERE s.work_id = ? AND s.removed_at IS NULL "
                     f"AND j.pool = ? AND j.state = 'pending' AND {only} ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
                     "LIMIT ?", (work_id, Pool(pool).value, *args, limit))]
