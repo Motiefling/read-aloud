@@ -1036,3 +1036,22 @@ their site. The step that fetched title and cover for a new book had also been l
 **Checked** on made-up pages that follow what the four sites show; the live server will show whether the books without a cover get one.
 
 (D25: the switch to the new frontend was made on 2026-12-30.)
+
+### D29 (2026-12-31): English titles again
+
+**Why:** the old app translated chapter titles and book titles; the new worker had no step for it, so none of the 5,728 chapters it had
+translated by 2026-12-30 has an English title. Another 2,255 titles from the old app have Chinese left in them.
+- **Contract v1 gets one more kind of work, `TitlesInput` / `TitlesResult`** (up to 40 titles at once, chapters and books). It is only sent to a
+  worker that declares `supports_titles`, so an older worker keeps working and v1 stays v1.
+- **Titles aren't jobs.** They need no lease in the database, no attempts and no migration: `apps/server/title_desk.py` hands them out beside the
+  chapters, and a lost one is found again. It searches once after a start and then hourly, a short session per book (0.09 s at most with
+  80,950 translated chapters on made-up data); a chapter whose translation just arrived is added directly.
+- **The number is read by us** (`core/titles.py`): only what follows 第…章 is translated, and "Chapter 596: " is put before it.
+  A book's or volume's name before the number is dropped (6,776 of the 70,734 Chinese titles on the live server have the number further in),
+  as are authors' notes like （求月票）.
+- **Same rules as the text:** the pinned translations apply, the token block is on, and Chinese, toned pinyin or an overlong answer is asked again
+  and then left out. The old title stays in that case, until the next start.
+- **A book's title** is replaced only while it is Chinese; the original goes to `original_title`.
+
+**Tests:** `tests/unit/core/test_titles.py` (21), `tests/compat/test_titles.py` (5), with a scripted model. Tried with the real one on 80 titles from the live server
+(PERF_LOG, 2026-12-31).

@@ -38,6 +38,10 @@ _NUMBERING_RULE = (
 # numbered_v1: the production system prompt (app/config.py) plus Alan's numbering rule (97769de).
 TEMPLATES: dict[str, str] = {
     "numbered_v1": _LITERARY_ZH_EN + _NUMBERING_RULE,
+    # the old app's title prompt (app/pipeline/translator.py), plus what goes wrong without the last two sentences
+    "title_v1": ("You are a translator. Translate the given Chinese title of a novel or of one of its chapters into English. "
+                 "Output ONLY the translated title, nothing else. Keep it concise. Write names in pinyin without tone marks. "
+                 "Never output Chinese characters."),
 }
 
 

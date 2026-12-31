@@ -160,6 +160,13 @@ class SqliteWorkRepository:
     def set_translated_title(self, section_id: str, title: str | None) -> None:
         self.con.execute("UPDATE sections SET title_translated = ? WHERE id = ?", (title, section_id))
 
+    def translated_titles(self, work_id: str) -> list[tuple[str, str | None, str | None]]:
+        """(section id, title, English title) of the work's translated sections, in reading order."""
+        return [tuple(r) for r in self.con.execute(
+            "SELECT s.id, s.title, s.title_translated FROM sections s JOIN stage_records r ON r.section_id = s.id "
+            "AND r.stage = 'translate' AND r.state = 'done' WHERE s.work_id = ? AND s.removed_at IS NULL ORDER BY s.ordinal",
+            (work_id,))]
+
     def remove_section(self, section_id: str, now: str) -> None:
         """Soft-delete: the section leaves every listing; its jobs, renders and stage records
         go; listened marks and notes keep pointing at it (what the old app did)."""

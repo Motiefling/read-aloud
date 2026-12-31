@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Callable
 
 from ...contracts.v1 import (AlignmentSpan, Block, CallStats, EngineInfo, Lease, RenderResult, StageFailure,
-                             TranslateResult)
+                             TitlesResult, TranslateResult)
 from ...core.ports.translation import EngineUnavailable, TranslationEngine
 from ...core.ports.tts import TTSEngine
 from ...core.stages import render as R
-from ...core.stages.translate import TranslateParams, translate_section
+from ...core.stages.translate import TranslateParams, translate_section, translate_titles
 from ...core.validation import ValidationConfig
 from .rendering import render_section
 
@@ -44,6 +44,17 @@ def translate_job(lease: Lease, engine: TranslationEngine, vcfg: ValidationConfi
     return TranslateResult(lease_id=lease.lease_id, blocks=[Block(id=b, text=t) for b, t in out.blocks],
                            calls=CallStats(count=st["count"], retries=st["retries"], tokens=st["tokens"], seconds=st["seconds"]),
                            engine=EngineInfo(id=engine.id, version=engine.version()), warnings=out.warnings[:20])
+
+
+def titles_job(lease: Lease, engine: TranslationEngine, normalize: Callable[[str], str] | None):
+    try:
+        done = translate_titles([(t.id, t.text) for t in lease.input.titles if t.text], engine, params_from_config(lease.config),
+                                normalize=normalize)
+    except Exception as e:                       # the server finds these titles again by itself
+        log.warning("titles failed: %s: %s", type(e).__name__, e)
+        return StageFailure(lease_id=lease.lease_id, kind="retryable", message=f"{type(e).__name__}: {e}")
+    return TitlesResult(lease_id=lease.lease_id, titles=[Block(id=i, text=t) for i, t in done.items()],
+                        engine=EngineInfo(id=engine.id, version=engine.version()))
 
 
 def render_job(lease: Lease, engine: TTSEngine, data_dir: Path, *, sentence_gap_s: float, block_gap_s: float):

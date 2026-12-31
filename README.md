@@ -193,7 +193,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
     server/                # FastAPI: compat routes (today's /api, /internal), /api/v2 (routes/v2/,
-                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, book covers, startup
+                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, book covers, titles, startup
                            #   checks; python -m readaloud.apps.server
     worker/                # long-poll worker: translate pool, render loops (worker.render_loops),
                            #   engine manager, control loop;

@@ -32,6 +32,13 @@ class TranslateResult(Message):
     warnings: list[str] = []
 
 
+class TitlesResult(Message):
+    type: Literal["titles_result"] = "titles_result"
+    lease_id: str
+    titles: list[Block]             # those it has no good English for are left out
+    engine: EngineInfo
+
+
 class AlignmentSpan(Part):
     block_id: str
     start_s: float
@@ -55,11 +62,11 @@ class StageFailure(Message):
     detail: dict[str, Any] = {}
 
 
-StageResult = Annotated[Union[TranslateResult, RenderResult, StageFailure], Field(discriminator="type")]
+StageResult = Annotated[Union[TranslateResult, TitlesResult, RenderResult, StageFailure], Field(discriminator="type")]
 _STAGE_RESULT = TypeAdapter(StageResult)
 
 
-def parse_stage_result(payload: dict[str, Any]) -> TranslateResult | RenderResult | StageFailure:
+def parse_stage_result(payload: dict[str, Any]) -> TranslateResult | TitlesResult | RenderResult | StageFailure:
     return _STAGE_RESULT.validate_python(payload)
 
 

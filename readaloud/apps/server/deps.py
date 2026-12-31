@@ -12,6 +12,7 @@ from ...adapters.storage.datadir import DataDirStore
 from ...base.clock import Clock, SystemClock, format_ts
 from ...base.models import VoicePreset
 from ...core.validation import ValidationConfig
+from .title_desk import TitleDesk
 
 
 @dataclass
@@ -39,6 +40,8 @@ class ServerDeps:
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
     site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
     sites: list[str] = field(default_factory=list)    # the sites books can be added from; empty = not known
+
+    titles: TitleDesk = field(default_factory=TitleDesk)
 
     def now(self) -> str:
         return format_ts(self.clock.now())
