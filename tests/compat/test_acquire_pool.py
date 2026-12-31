@@ -27,8 +27,8 @@ def chapter_url(n):
 
 class FakeSite:
     id = "fake.example"
-    capabilities = SourceCapabilities(has_toc=True, has_cover=True, has_genres=True)
-    info, picture = WorkInfo("燈", "https://fake.example/7.jpg", ("都市言情",)), b"\xff\xd8\xff picture"
+    capabilities = SourceCapabilities(has_toc=True, has_cover=True)
+    info, picture = WorkInfo("燈", "https://fake.example/7.jpg"), b"\xff\xd8\xff picture"
 
     def __init__(self, n_chapters=6, fail_at=None):
         self.n, self.fail_at, self.fetched, self.asked = n_chapters, fail_at, [], []
@@ -161,8 +161,6 @@ def test_a_new_book_gets_its_title_and_cover_from_the_site(tmp_path):
     drain(d, site)
     work, chapters = work_of(d, nid)
     assert (work.title, work.original_title, chapters) == ("燈", "燈", 1)
-    with d.store.reading() as s:
-        assert s.works.genres("alan@example.com")[nid] == ["都市言情"]
     assert site.asked == [BOOK, "https://fake.example/7.jpg"]
     with TestClient(create_app(d, run_startup_hook=False, pwa_dir=tmp_path / "none", run_acquire_pool=False)) as c:
         url = c.get(f"/api/v2/works/{nid}", headers=ALAN).json()["cover_url"]

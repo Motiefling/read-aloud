@@ -56,13 +56,13 @@ export const paragraphs = (sectionId) => call(`${V2}/sections/${id(sectionId)}/p
 export const correct = (sectionId, changes) => call(`${V2}/sections/${id(sectionId)}/paragraphs`, "PUT", { changes });
 export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
 
-/** One page of the books the caller may see: {total, works}. `find`: {q, tag, sort}, sort being title, newest or longest. `book` parts want a work_id, so it gets one. */
+/** One page of the books the caller may see: {total, works}. `find`: pairs of q, tag, without (both can repeat) and sort. `book` parts want a work_id, so it gets one. */
 export async function catalog(find, offset, limit = 60) {
-  const page = await call(`${V2}/catalog?${new URLSearchParams({ ...find, offset, limit })}`);
+  const page = await call(`${V2}/catalog?${new URLSearchParams([...find, ["offset", offset], ["limit", limit]])}`);
   return { ...page, works: page.works.map((w) => ({ ...w, work_id: w.id })) };
 }
 
-/** The genres and own tags in the catalog, the most used first: [{tag, works}]. */
+/** The caller’s own tags, the most used first: [{tag, works}]. */
 export const catalogTags = () => call(`${V2}/catalog/tags`);
 
 /** The sites a book can be added from: [{site, aliases}]. */

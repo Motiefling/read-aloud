@@ -114,7 +114,7 @@ class Server:
         if m := re.search(r"/sections/s(\d+)$", path):
             return route.fulfill(json=self.section(int(m[1])))
         if path.endswith("/catalog/tags"):
-            return route.fulfill(json=[{"tag": "urban", "works": 1}, {"tag": "fantasy", "works": 1}])
+            return route.fulfill(json=[{"tag": "urban", "works": 1}])
         if path.endswith("/tags"):
             self.tags = body["tags"]
             return route.fulfill(json={**entry, "tags": self.tags})

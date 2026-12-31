@@ -30,31 +30,36 @@ def test_the_catalog_agrees_with_the_api_and_search_is_the_servers(page, site):
     expect(page.get_by_role("status")).to_contain_text("No book in the catalog matches")
 
 
-def test_tags_filter_and_the_books_can_be_sorted(page, site):
+def test_tags_keep_or_hide_books_and_the_books_can_be_sorted(page, site):
     works = page.request.get(f"{site}/api/v2/catalog?sort=longest").json()["works"]
-    with site.deps.store.session() as s:
-        s.works.add_genres(works[0]["id"], ("都市言情",))
+    for work, tags in ((works[0], ["chinese", "cultivation"]), (works[1], ["chinese"])):
+        page.request.put(f"{site}/api/v2/library/{work['id']}")
+        page.request.put(f"{site}/api/v2/library/{work['id']}/tags", data={"tags": tags})
     _open(page, site)
-    tags = page.get_by_role("group", name="Show")
+    tags, titles = page.get_by_role("group", name="Your tags"), page.locator(".catalog h2")
     expect(tags).to_be_visible()
     assert tags.bounding_box()["height"] >= 44      # a long list below must not squash it
-    tags.get_by_role("button", name="romance").click()
-    expect(page.locator(".catalog h2")).to_have_text([works[0]["title"]])
-    expect(page.locator(".catalog .tags")).to_contain_text("urban, romance")
-    expect(tags.get_by_role("button", name="romance")).to_be_focused()
-    page.get_by_role("searchbox").fill("nothing like this")
-    expect(page.get_by_role("status")).to_contain_text("No book in the catalog matches")
-    page.get_by_role("searchbox").fill("")
-    tags.get_by_role("button", name="All").click()
-    expect(page.locator(".catalog li")).to_have_count(len(works))
     page.get_by_label("Sort").select_option("Longest first")
-    expect(page.locator(".catalog h2")).to_have_text([w["title"] for w in works])
+    expect(titles).to_have_text([w["title"] for w in works])
+    tags.get_by_role("button", name="chinese").click()
+    expect(titles).to_have_text([works[0]["title"], works[1]["title"]])
+    expect(page.locator(".catalog .tags").first).to_have_text("chinese, cultivation")
+    tags.get_by_role("button", name="cultivation").click()
+    expect(titles).to_have_text([works[0]["title"]])
+    tags.get_by_role("button", name="cultivation").click()
+    expect(tags.get_by_role("button", name="Not cultivation")).to_be_focused()
+    expect(titles).to_have_text([works[1]["title"]])
+    page.get_by_role("link", name="Shelf", exact=True).click()
+    page.get_by_role("link", name="Catalog", exact=True).click()
+    expect(titles).to_have_text([works[1]["title"]])                   # still chosen
+    tags.get_by_role("button", name="All").click()
+    expect(titles).to_have_text([w["title"] for w in works])
 
 
 def test_the_catalog_works_without_its_tags(page, site):
     page.route("**/api/v2/catalog/tags", lambda r: r.abort())
     _open(page, site)
-    expect(page.get_by_role("group", name="Show")).to_be_hidden()
+    expect(page.get_by_role("group", name="Your tags")).to_be_hidden()
 
 
 def test_add_to_shelf_changes_the_row_and_the_real_shelf(page, site):
@@ -90,7 +95,7 @@ def _made_up(page, total, slow=None):
 def test_long_catalogs_come_in_parts(page, site):
     _made_up(page, 130)
     _open(page, site)
-    assert page.locator(".catalog .muted").all_text_contents()[:3] == ["Couldn’t get the chapters", "1 chapter", "2 chapters"]
+    assert page.locator(".catalog li .muted").all_text_contents()[:3] == ["Couldn’t get the chapters", "1 chapter", "2 chapters"]
     page.get_by_role("button", name="Show more (70 left)").click()
     expect(page.get_by_role("link", name="Book 60")).to_be_focused()
     page.get_by_role("button", name="Show more (10 left)").click()

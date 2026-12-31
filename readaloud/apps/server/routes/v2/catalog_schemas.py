@@ -9,7 +9,7 @@ from .schemas import WorkSummary
 
 class CatalogItem(WorkSummary):
     in_library: bool = Field(description="on the caller's shelf")
-    tags: list[str] = Field(description="its genres on the site it comes from, in English, and the caller's own tags")
+    tags: list[str] = Field(description="the caller's own")
 
 
 class CatalogPage(BaseModel):
@@ -21,4 +21,4 @@ class CatalogPage(BaseModel):
 
 class TagCount(BaseModel):
     tag: str
-    works: int = Field(description="how many works the caller can see have it")
+    works: int = Field(description="how many works on their shelf have it")

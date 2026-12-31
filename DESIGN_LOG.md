@@ -78,7 +78,7 @@ renumbered.
   away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
 - **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
-- **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): tags, filtering and sorting in the catalog (migration 0010).
+- **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1375,17 +1375,17 @@ apart (8 chapters). Chapters already translated are not touched: 555 finished on
 
 ### D44 (2026-12-31): Tags in the catalog
 
-**Asked by Alan, through Port:** "the catalog should have tags on it so you can sort it". People could tag books on their own shelf already, but the catalog showed no tags and knew one order.
+**Asked by Alan, through Port:** "the catalog should have tags on it so you can sort it", meaning the tags he built into the first app (8581e64, 246cbbb). There the library was the list of all books, and its filter window took
+tags to include or exclude, and an order (date added or last played, newest or oldest first).
 
-**What a book's tags are:** the genres its site gives it, and the caller's own tags. Somebody else's tags are personal (D12) and stay out, and so do the genres of their private books.
-- **Genres are content:** table `work_genres` (migration 0010, one new empty table), in the site's own words. `core/genres.py` puts them into a short list of English tags when they are shown, so improving
-  the list needs no new visit to the sites. "都市言情" gives "urban" and "romance". A word the list doesn't know isn't shown; the server logs it.
-- **Written like typed tags** (lowercase), so "urban" from a site and "urban" from a person are one.
-- **Where they come from:** the book page that already gives title and cover, behind a new capability `has_genres`. New books get them before their chapters. The books that are there are asked about after a
-  server start, one at a time, when no chapters wait (the same as for covers, D28).
+**Nothing was lost:** the import put the old shared tags on his library entries. The new catalog didn't show tags and knew one order; the shelf could show one tag at a time and not leave one out. In the backup of
+2026-12-12 all 125 books were tagged "chinese" and 4 also "cultivation", so leaving a tag out matters as much as asking for it.
 
-**In the app:** a row of tags to filter by, the most used first, and an order: by title, newest or longest. `GET /api/v2/catalog` has `tag` and `sort`; `GET /api/v2/catalog/tags` is new.
+**Now:** the catalog shows the caller's tags on each book and as a row of buttons. One tap: only books with the tag; a second: only books without it; a third: it doesn't matter. Several combine. The order is by title, last
+played, newest, oldest or longest. The choice stays while the app is open. `GET /api/v2/catalog` has `tag`, `without` and `sort`; `GET /api/v2/catalog/tags` is new. No migration.
 
-**Rejected:** storing the English (a mistake in the list would need every page fetched again), and translating genres with the model (a dozen fixed words need no GPU, and would vary).
+**Kept:** tags are personal (decision 7, D12). In the first app everybody saw the same ones.
 
-**Tests:** `tests/compat/test_catalog_tags.py`, `tests/unit/core/test_genres.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.
+**Looked at and left out:** genres from the novel sites (funs.me and piaotia.com name one on the book page). Nobody asked for them, and they need a migration.
+
+**Tests:** `tests/compat/test_catalog_tags.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.

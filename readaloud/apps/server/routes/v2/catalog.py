@@ -4,8 +4,7 @@ The catalog is the shared shelf of a media server: everyone browses it, and each
 is their own shelf. Catalog works plus the caller's own private works are listed; another
 user's private works never are.
 
-A work's tags here are its site's genres in English (``core.genres``) plus the caller's own tags.
-Other people's tags are theirs and stay out.
+The tags shown and filtered by are the caller's own, from the works on their shelf.
 """
 
 from __future__ import annotations
@@ -17,18 +16,11 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from .....base.vocab import Visibility
 from .....core.catalog import can_see, visibility_change_refused
-from .....core.genres import english, written_as
 from .catalog_schemas import CatalogPage, TagCount
 from .schemas import VisibilityIn, WorkSummary
 from .works import deps, user, visible_work, work_summary
 
 router = APIRouter()
-
-
-def _all_tags(genres: dict, shelf: dict, work_id: str) -> list[str]:
-    """Genres first, then the caller's own; one that is both is listed once."""
-    entry = shelf.get(work_id)
-    return list(dict.fromkeys([*english(genres.get(work_id, ())), *(entry.tags if entry else ())]))
 
 
 @router.get("/catalog", response_model=CatalogPage, summary="Browse the works visible to the caller",
@@ -38,33 +30,29 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
            source: str | None = Query(None, description="the site, e.g. funs.me"),
            source_lang: str | None = Query(None, description="e.g. zh"),
            in_library: bool | None = Query(None, description="true: only works on your shelf; false: only others"),
-           tag: str | None = Query(None, description="a genre or one of the caller's own tags, as /catalog/tags lists them"),
-           sort: Literal["title", "newest", "longest"] = "title",
+           tag: list[str] = Query([], description="only works with this tag of the caller's own; repeat it for more, all must fit"),
+           without: list[str] = Query([], description="only works without this tag of the caller's own; can be repeated"),
+           sort: Literal["title", "newest", "oldest", "played", "longest"] = "title",
            offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
     uid = user(http)
     with deps(http).store.reading() as s:
-        genres = s.works.genres(uid)
-        known = {g for of_work in genres.values() for g in of_work}
         total, works = s.works.catalog(uid, text=q, kind=kind, source=source, source_lang=source_lang,
-                                       in_library=in_library, tag=tag, genres=written_as(tag, known) if tag else None,
+                                       in_library=in_library, tags=tag, without=without,
                                        sort=sort, offset=offset, limit=limit)
         counts = s.works.status_counts([w.id for w in works])
         queued = {e.work_id for e in s.queue.entries()}
         shelf = {e.work_id: e for e in s.library.entries(uid)}
         items = [{**work_summary(w, counts.get(w.id, {}), w.id in queued, uid), "in_library": w.id in shelf,
-                  "tags": _all_tags(genres, shelf, w.id)}
+                  "tags": list(shelf[w.id].tags) if w.id in shelf else []}
                  for w in works]
         return {"total": total, "offset": offset, "limit": limit, "works": items}
 
 
-@router.get("/catalog/tags", response_model=list[TagCount], summary="The tags in the catalog, the most used first",
-            description="The genres of the works the caller can see, and the caller's own tags.")
+@router.get("/catalog/tags", response_model=list[TagCount], summary="The caller's own tags, the most used first")
 def tags(http: Request):
     uid = user(http)
     with deps(http).store.reading() as s:
-        genres, shelf = s.works.genres(uid), {e.work_id: e for e in s.library.entries(uid)}
-        mine = {id for id in shelf if can_see(s.works.get_work(id), uid)}
-        used = Counter(t for id in genres.keys() | mine for t in _all_tags(genres, shelf, id))
+        used = Counter(t for e in s.library.entries(uid) if e.tags and can_see(s.works.get_work(e.work_id), uid) for t in e.tags)
         return [{"tag": t, "works": n} for t, n in sorted(used.items(), key=lambda x: (-x[1], x[0]))]
 
 

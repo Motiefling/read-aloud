@@ -60,7 +60,6 @@ class SqliteWorkRepository:
             "DELETE FROM sections WHERE work_id = ?",
             "DELETE FROM queue_order WHERE work_id = ?",
             "DELETE FROM work_sources WHERE work_id = ?",
-            "DELETE FROM work_genres WHERE work_id = ?",
             "DELETE FROM compat_work_state WHERE work_id = ?",
         ):
             self.con.execute(sql, (work_id,))
@@ -77,16 +76,6 @@ class SqliteWorkRepository:
     # ---------------- catalog (D12) ----------------
     def catalog(self, user_id: str, **asked) -> tuple[int, list[Work]]:
         return catalog_query.find(self.con, user_id, **asked)
-
-    def genres(self, user_id: str) -> dict[str, list[str]]:
-        return catalog_query.genres(self.con, user_id)
-
-    def add_genres(self, work_id: str, genres: tuple[str, ...]) -> None:
-        self.con.executemany("INSERT OR IGNORE INTO work_genres (work_id, genre) VALUES (?, ?)", [(work_id, g) for g in genres])
-
-    def without_genres(self) -> set[str]:
-        return {r[0] for r in self.con.execute("SELECT id FROM works w WHERE removed_at IS NULL AND NOT EXISTS "
-                                               "(SELECT 1 FROM work_genres g WHERE g.work_id = w.id)")}
 
     def followers(self, work_id: str) -> list[str]:
         """Users with the work on their shelf (library entry not removed)."""

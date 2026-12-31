@@ -1,4 +1,5 @@
-"""Tags in the catalog (DESIGN_LOG D44): the sites' genres in English and the caller's own tags."""
+"""Tags and order in the catalog (DESIGN_LOG D44)."""
+
 
 from .test_catalog import ALAN, NOW, PORT, _private_work, api  # noqa: F401
 
@@ -13,34 +14,31 @@ def _tags(api, who):  # noqa: F811
     return {t["tag"]: t["works"] for t in api.get("/api/v2/catalog/tags", headers=who).json()}
 
 
-def _genres(api, **by_work):  # noqa: F811
-    with api.deps.store.session() as s:
-        for work_id, genres in by_work.items():
-            s.works.add_genres(work_id, genres)
+def _tag(api, who, **by_work):  # noqa: F811
+    for work_id, tags in by_work.items():
+        api.put(f"/api/v2/library/{work_id}", headers=who)
+        assert api.put(f"/api/v2/library/{work_id}/tags", headers=who, json={"tags": tags}).status_code == 200
 
 
-def test_genres_and_own_tags_are_one_list(api):  # noqa: F811
-    a, b, *_ = [w["id"] for w in _catalog(api, PORT)["works"]]
-    _genres(api, **{a: ("都市言情",), b: ("都市", "其他")})
-    for work_id, tags in ((a, ["urban", "slow burn"]), (b, [])):
-        api.put(f"/api/v2/library/{work_id}", headers=ALAN)
-        api.put(f"/api/v2/library/{work_id}/tags", headers=ALAN, json={"tags": tags})
-    shown = {w["id"]: w["tags"] for w in _catalog(api, ALAN)["works"]}
-    assert shown[a] == ["urban", "romance", "slow burn"] and shown[b] == ["urban"]
-    assert _tags(api, ALAN)["urban"] == 2 and _tags(api, ALAN)["slow burn"] == 1
-    for tag, n in _tags(api, ALAN).items():
-        found = _catalog(api, ALAN, tag=tag)
-        assert found["total"] == n and all(tag in w["tags"] for w in found["works"]), tag
+def test_must_have_and_must_not_have(api):  # noqa: F811
+    works = [w["id"] for w in _catalog(api, ALAN)["works"]]
+    _tag(api, ALAN, **{w: [] for w in works})
+    a, b, *others = works
+    _tag(api, ALAN, **{a: ["chinese", "cultivation"], b: ["chinese"]})
+    assert _tags(api, ALAN) == {"chinese": 2, "cultivation": 1}
+    found = lambda **asked: {w["id"] for w in _catalog(api, ALAN, **asked)["works"]}  # noqa: E731
+    assert found(tag="chinese") == {a, b} and found(tag=["chinese", "cultivation"]) == found(tag=["cultivation"] * 2) == {a}
+    assert found(tag="chinese", without="cultivation") == {b} and found(without=["chinese", "cultivation"]) == set(others)
+    assert found(tag="unknown") == set() and _catalog(api, ALAN, tag="chinese", limit=1)["total"] == 2
+    assert {w["id"]: w["tags"] for w in _catalog(api, ALAN)["works"]}[a] == ["chinese", "cultivation"]
 
 
-def test_somebody_elses_tags_and_private_books_stay_out(api):  # noqa: F811
-    _private_work(api)
-    _genres(api, priv=("武侠",))
-    api.put("/api/v2/library/priv", headers=ALAN)
-    api.put("/api/v2/library/priv/tags", headers=ALAN, json={"tags": ["secret"]})
-    assert _tags(api, ALAN)["wuxia"] == _tags(api, ALAN)["secret"] == 1
-    assert not {"wuxia", "secret"} & set(_tags(api, PORT))
-    assert _catalog(api, PORT, tag="secret")["total"] == _catalog(api, PORT, tag="wuxia")["total"] == 0
+def test_tags_are_the_callers_own(api):  # noqa: F811
+    a = _catalog(api, PORT)["works"][0]["id"]
+    _tag(api, ALAN, **{a: ["alans"]})
+    assert "alans" not in _tags(api, PORT) and _catalog(api, PORT, tag="alans")["total"] == 0
+    assert _catalog(api, PORT, without="alans")["total"] == _catalog(api, PORT)["total"]
+    assert all("alans" not in w["tags"] for w in _catalog(api, PORT)["works"])
 
 
 def test_a_tag_goes_with_the_book_off_the_shelf(api):  # noqa: F811
@@ -58,4 +56,8 @@ def test_sorting(api):  # noqa: F811
     longest = [w["sections"] for w in _catalog(api, ALAN, sort="longest")["works"]]
     assert longest == sorted(longest, reverse=True) and len(set(longest)) > 1
     assert _catalog(api, ALAN, sort="newest")["works"][0]["id"] == "priv"      # the fixture's books are older
+    assert _catalog(api, ALAN, sort="oldest")["works"][-1]["id"] == "priv"
+    api.put("/api/v2/library/priv", headers=ALAN)
+    api.put("/api/v2/library/priv/progress", headers=ALAN, json={"section_id": "priv-s1", "position_s": 1})
+    assert _catalog(api, ALAN, sort="played")["works"][0]["id"] == "priv"
     assert api.get("/api/v2/catalog?sort=random", headers=ALAN).status_code == 422

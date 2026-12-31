@@ -11,13 +11,14 @@ import { loading, notice, problem } from "../parts/notice.js";
 import { size } from "../shelf-model.js";
 
 const TYPING_MS = 250; // wait for a pause in the typing before asking the server
-const SORTS = [["title", "By title"], ["newest", "Newest first"], ["longest", "Longest first"]];
+const SORTS = [["title", "By title"], ["played", "Last played"], ["newest", "Newest first"], ["oldest", "Oldest first"], ["longest", "Longest first"]];
+/** Stays while the app is open, so coming back from a book shows the same list. `tags`: tag -> "tag" (must have) or "without". */
+const chosen = { sort: "title", tags: new Map() };
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
 
 export function catalog({ signal }) {
   let asked = 0; // only the newest question's answer is shown
   let timer;
-  let tag = ""; // "" for every book
   const list = h("ul", {});
   const rest = h("div", {});
   const add = () => addSheet(() => search());
@@ -26,17 +27,38 @@ export function catalog({ signal }) {
     oninput: () => { clearTimeout(timer); timer = setTimeout(search, TYPING_MS); },
   });
 
-  const sort = h("select", { "aria-label": "Sort", onchange: () => search() }, SORTS.map(([value, name]) => h("option", { value }, name)));
-  const pills = h("div", { class: "pills", role: "group", "aria-label": "Show", hidden: true });
-  const find = () => ({ q: input.value.trim(), sort: sort.value, ...(tag && { tag }) });
+  const sort = h("select", { "aria-label": "Sort", onchange: () => { chosen.sort = sort.value; search(); } },
+    SORTS.map(([value, name]) => h("option", { value, selected: value === chosen.sort }, name)));
+  const pills = h("div", { class: "pills", role: "group", "aria-label": "Your tags" });
+  const hint = h("p", { class: "muted" }, "Tap a tag again to hide its books instead.");
+  const tags = h("div", { class: "by-tag", hidden: true }, pills, hint);
+  const find = () => [["q", input.value.trim()], ["sort", chosen.sort], ...[...chosen.tags].map(([tag, how]) => [how, tag])];
 
   /** Without them the catalog still works, so a failure here says nothing. */
   async function loadTags() {
-    const tags = (await api.catalogTags().catch(() => [])).map((t) => t.tag);
+    const known = (await api.catalogTags().catch(() => [])).map((t) => t.tag);
     if (signal.aborted) return;
-    const choose = (t) => { tag = t; show(); pills.querySelector('[aria-pressed="true"]').focus(); search(); };
-    const show = () => pills.replaceChildren(...["", ...tags].map((t) => pill(t || "All", t === tag, () => choose(t))));
-    pills.hidden = !tags.length;
+    for (const tag of chosen.tags.keys()) if (!known.includes(tag)) known.push(tag); // or it couldn’t be switched off
+    const next = (tag) => { // must have it, must not have it, doesn’t matter
+      const how = chosen.tags.get(tag);
+      if (how === "without") chosen.tags.delete(tag);
+      else chosen.tags.set(tag, how ? "without" : "tag");
+    };
+    const show = () => {
+      pills.replaceChildren(...["", ...known].map((tag, i) => {
+        const how = chosen.tags.get(tag);
+        const one = pill(tag ? `${how === "without" ? "Not " : ""}${tag}` : "All", tag ? Boolean(how) : !chosen.tags.size, () => {
+          if (tag) next(tag); else chosen.tags.clear();
+          show();
+          pills.children[i].focus();
+          search();
+        });
+        one.classList.toggle("without", how === "without");
+        return one;
+      }));
+      hint.hidden = ![...chosen.tags.values()].includes("tag");
+    };
+    tags.hidden = !known.length;
     show();
   }
 
@@ -70,7 +92,7 @@ export function catalog({ signal }) {
     const shown = list.children.length;
     if (shown < total) rest.replaceChildren(button(`Show more (${count(total - shown)} left)`, { onclick: more }));
     else if (shown) rest.replaceChildren();
-    else if (input.value.trim() || tag) rest.replaceChildren(h("p", { class: "muted", role: "status" }, input.value.trim() ? "No book in the catalog matches. You can add it by its link." : "No book has this tag any more."));
+    else if (input.value.trim() || chosen.tags.size) rest.replaceChildren(h("p", { class: "muted", role: "status" }, input.value.trim() ? "No book in the catalog matches. You can add it by its link." : "No book fits these tags."));
     else rest.replaceChildren(notice("The catalog is empty", "Add the first book by its link.", button("Add a new book", { main: true, onclick: add })));
   }
 
@@ -79,7 +101,7 @@ export function catalog({ signal }) {
   loadTags();
   return h("main", { class: "screen catalog" },
     h("div", { class: "top" }, h("h1", {}, "Catalog"), h("button", { class: "pill", type: "button", onclick: add }, "Add a new book")),
-    h("div", { class: "find" }, input, sort), pills, list, rest);
+    h("div", { class: "find" }, input, sort), tags, list, rest);
 }
 
 function row(b) {

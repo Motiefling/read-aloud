@@ -25,11 +25,8 @@ class WorkRepository(Protocol):
     # catalog (D12): works visible to a user, filtered; who follows a work; sharing
     def catalog(self, user_id: str, *, text: str | None = None, kind: str | None = None, source: str | None = None,
                 source_lang: str | None = None, in_library: bool | None = None,
-                tag: str | None = None, genres: list[str] | None = None, sort: str = "title", offset: int = 0,
-                limit: int = 100) -> tuple[int, list[Work]]: ...   # sort: title, newest, longest
-    def genres(self, user_id: str) -> dict[str, list[str]]: ...   # as the sites write them, of the works the user may see
-    def add_genres(self, work_id: str, genres: tuple[str, ...]) -> None: ...
-    def without_genres(self) -> set[str]: ...
+                tags: list[str] | None = None, without: list[str] | None = None, sort: str = "title", offset: int = 0,
+                limit: int = 100) -> tuple[int, list[Work]]: ...   # sort: title, newest, oldest, played, longest
     def followers(self, work_id: str) -> list[str]: ...
     def set_visibility(self, work_id: str, visibility: str, now: str) -> None: ...
     # sections
