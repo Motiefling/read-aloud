@@ -9,6 +9,7 @@ from .....base.models import Progress
 from .....core.catalog import can_see
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
+from ...ahead import listened
 from .entries import entry_out, progress_out
 from .schemas import (AddToLibraryIn, LibraryEntryOut, ListenedThroughIn, ListenedThroughOut, ProgressIn, ProgressOut,
                       TagsIn)
@@ -143,4 +144,8 @@ def save_progress(work_id: str, body: ProgressIn, http: Request):
         s.library.save_progress(uid, work_id, Progress(entry_id=entry.id, section_id=sec.id, updated_at=now,
                                                        position_s=body.position_s, block_id=body.block_id,
                                                        **extra), now)
-        return progress_out(s.library.progress(uid, work_id))
+        due = listened(s, d, uid, work_id, now)
+        saved = progress_out(s.library.progress(uid, work_id))
+    if due:
+        d.wake()
+    return saved

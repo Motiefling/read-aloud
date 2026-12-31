@@ -122,6 +122,8 @@ queue:
   heartbeat_seconds: 30
   max_attempts: 3
   long_poll_max_seconds: 30
+  ready_ahead: 25                  # chapters of a web novel kept ready ahead of each listener, until they choose
+  ready_ahead_choices: [10, 25, 50]
   worker_offline_after_s: 60       # no report from the worker for this long: the app says it is off
 uploads:                           # new server only: books added as files
   max_mb: 200

@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from .....adapters.persistence.sqlite.compat_store import CompatWorkState
 from .....base.models import Progress
 from .....base.vocab import Stage
+from ...ahead import listened, rest_first
 from ...narration import narrate_source_again
 from .common import (chapter_rows, deps, enqueue_render, enqueue_translate, ensure_queued, section_status,
                      user_id)
@@ -61,19 +62,20 @@ def delete_chapter(novel_id: str, chapter_num: int, http: Request):
     return {"status": "deleted"}
 
 
-def _requeue(s, d, novel_id: str, now: str) -> None:
+def _requeue(s, d, uid: str, novel_id: str, now: str) -> None:
+    rest_first(s, d, uid, novel_id, now)
     if ensure_queued(s, d, novel_id, now) is not None:
         s.works.touch_work(novel_id, now)
 
 
-def _narrated_as_it_is(s, d, novel_id: str, section, now: str) -> bool:
+def _narrated_as_it_is(s, d, uid: str, novel_id: str, section, now: str) -> bool:
     """True once a chapter that needs no translation is queued again. False: it needs one."""
     work = s.works.get_work(novel_id)
     if work.needs_translation:
         return False
-    if not narrate_source_again(s, d, work, section, now):
+    if not narrate_source_again(s, d, work, section, now, asked=True):
         raise HTTPException(400, "This chapter's text can't be narrated. Check the word fixes for this book.")
-    _requeue(s, d, novel_id, now)
+    _requeue(s, d, uid, novel_id, now)
     d.wake()
     return True
 
@@ -90,13 +92,13 @@ def retry_chapter(novel_id: str, chapter_num: int, http: Request):
         status = section_status(s, sec.id)
         if status not in ("error", "scraped", "audio_ready", "translated"):
             raise HTTPException(400, f"Chapter is {status}, not retryable")
-        if _narrated_as_it_is(s, d, novel_id, sec, now):
+        if _narrated_as_it_is(s, d, user_id(http), novel_id, sec, now):
             return {"status": "queued"}
         zh = s.works.stage_record(sec.id, Stage.NORMALIZE)
         if zh is None or not zh.output_key or not d.files.exists(zh.output_key):
             raise HTTPException(400, "Chapter has no Chinese text file to process")
-        enqueue_translate(s, sec.id, now)
-        _requeue(s, d, novel_id, now)
+        enqueue_translate(s, sec.id, now, asked=True)
+        _requeue(s, d, user_id(http), novel_id, now)
     d.wake()
     return {"status": "queued"}
 
@@ -113,14 +115,14 @@ def reprocess_chapter_tts(novel_id: str, chapter_num: int, http: Request):
         status = section_status(s, sec.id)
         if status not in ("audio_ready", "translated", "error"):
             raise HTTPException(400, f"Chapter is {status}, cannot re-TTS")
-        if _narrated_as_it_is(s, d, novel_id, sec, now):
+        if _narrated_as_it_is(s, d, user_id(http), novel_id, sec, now):
             return {"status": "queued"}
         en = s.works.stage_record(sec.id, Stage.TRANSLATE)
         if en is None or not en.output_key or not d.files.exists(en.output_key):
             raise HTTPException(400, "No English text on disk for this chapter; use the regular "
                                      "Re-process to re-translate.")
-        enqueue_render(s, d, sec.id, now)
-        _requeue(s, d, novel_id, now)
+        enqueue_render(s, d, sec.id, now, asked=True)
+        _requeue(s, d, user_id(http), novel_id, now)
     d.wake()
     return {"status": "queued"}
 
@@ -159,10 +161,14 @@ def save_playback_state(novel_id: str, state: PlaybackStateUpdate, http: Request
     bug 12, fixed: nothing dangling is stored)."""
     d = deps(http)
     now = d.now()
+    due = False
     with d.store.session() as s:
         sec = s.works.section_by_number(novel_id, state.chapter_number) if s.works.get_work(novel_id) else None
         if sec is not None:
             s.library.save_progress(user_id(http), novel_id, Progress(
                 entry_id="", section_id=sec.id, position_s=state.position_seconds, speed=state.playback_speed,
                 updated_at=now), now)
+            due = listened(s, d, user_id(http), novel_id, now)
+    if due:
+        d.wake()
     return {"status": "saved"}

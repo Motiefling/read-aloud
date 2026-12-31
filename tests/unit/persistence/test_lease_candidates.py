@@ -1,12 +1,15 @@
 """The store only looks at the front of the queue, so it is compared with looking at every job."""
 
 import random
+from dataclasses import replace
 
 import pytest
 
+from readaloud.adapters.persistence.sqlite.library_repo import SqliteLibraryRepository
 from readaloud.base.vocab import Pool, Stage, WorkKind
 from readaloud.core.queue import rules
-from tests.unit.core.queue_worlds import SqliteWorld
+from readaloud.core.queue.ahead import Plan, tier
+from tests.unit.core.queue_worlds import T0, SqliteWorld
 
 UPLOAD = next(k for k in WorkKind if k.is_upload)
 
@@ -53,3 +56,47 @@ def test_a_long_upload_is_not_read_to_the_end(tmp_path):
     assert ids(5) == ["a-s1", "b-s1"]                       # the others wait for the first section's audio
     world.add_render("a-s1")
     assert ids(5) == ["a-s1", "b-s1", "a-s2", "a-s3", "a-s4", "a-s5", "a-s6"]
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_chapters_ahead_of_listeners_follow_the_rule(tmp_path, seed):
+    """The conditions in SQL against ``ahead.tier``, with listeners who have, lack or paused a plan, in two voices."""
+    r = random.Random(seed)
+    world = SqliteWorld(tmp_path / "q.db")
+    library = SqliteLibraryRepository(world.con)
+    for voice in ("bella", "adam", "emma"):
+        world.con.execute("INSERT INTO voice_presets (hash, name, body, created_at) VALUES (?, ?, '{}', ?)", (voice, voice, T0))
+    for position, w in enumerate(r.sample("abcdef", 6), 1):
+        world.add_work(w, kind=r.choice([WorkKind.WEB_SERIAL, UPLOAD]), position=position, paused=r.random() < 0.1)
+        for ordinal in range(1, 13):
+            section = world.add_section(w, ordinal)
+            asked = int(r.random() < 0.05)
+            if r.random() < 0.5:
+                world.store.enqueue(section, Stage.TRANSLATE, T0, input_hash="h", config_hash="c", priority_hint=asked)
+            for voice in r.sample(["bella", "adam", "emma"], r.randint(0, 2)):
+                world.store.enqueue(section, Stage.RENDER, T0, render_key=voice, input_hash="h", config_hash="c", priority_hint=asked)
+        if r.random() < 0.5:
+            world.add_render(f"{w}-s1")
+        for user in ("alan", "port"):
+            if r.random() < 0.7:
+                library.add_entry(user, w, T0)
+                if r.random() < 0.8:
+                    library.choose_narration(user, w, r.choice(["bella", "adam"]))
+                if r.random() < 0.7:
+                    first = r.randint(1, 12)
+                    world.store.save_plan(Plan(user, w, r.choice([None, 3, 5]), first, first + r.randint(0, 5), r.random() < 0.2), T0)
+                if r.random() < 0.15:
+                    library.remove_entry(user, w, T0)
+    keys = dict(world.con.execute("SELECT id, render_key FROM jobs").fetchall())
+    for pool in (Pool.TRANSLATE, Pool.RENDER):
+        everything = []
+        for (w,) in world.con.execute("SELECT work_id FROM queue_order WHERE NOT paused").fetchall():
+            plans, heard = world.store.plans(w), library.narrations_heard(w)
+            everything += [replace(c, tier=tier(plans, heard, c.ordinal, c.stage, keys[c.job_id])) for c in world.store._pending(w, pool)]
+        for limit in (1, 4, 100):
+            found, wanted = (rules.pick(cs, limit) for cs in (world.store.lease_candidates(pool, limit), everything))
+            assert [c.job_id for c in found] == [c.job_id for c in wanted]
+    for (w,) in world.con.execute("SELECT work_id FROM queue_order").fetchall():
+        plans, heard = world.store.plans(w), library.narrations_heard(w)
+        tiers = [(c.section_id, tier(plans, heard, c.ordinal, c.stage, keys[c.job_id])) for p in (Pool.TRANSLATE, Pool.RENDER) for c in world.store._pending(w, p)]
+        assert world.store.due_counts(w) == ((len({x for x, t in tiers if t == 0}), len({x for x, t in tiers if t is not None})) if plans else None)

@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ...base.models import Render, Work
 from ...core.same_place import same_place
+from .ahead import hears_another
 from .deps import ServerDeps
 from .narration import main_narration, queue_preset, voice_preset
 
@@ -45,6 +46,8 @@ def ask_for(s, d: ServerDeps, uid: str, work: Work, key: str | None, now: str) -
         queue_preset(s, work, section_id, ordinal, preset, input_hash, now)
     if chapters and s.queue.entry(work.id) is None:
         s.queue.add(work.id, now, requested_by=uid)
+    if s.library.narration(uid, work.id) == key:
+        hears_another(s, d, uid, work, now, whole=True)
     return len(chapters)
 
 
@@ -62,6 +65,7 @@ def choose(d: ServerDeps, uid: str, work: Work, key: str) -> None:
         s.library.change_narration(work.id, None, main_narration(s, d, work, now))
         s.library.add_entry(uid, work.id, now)
         s.library.choose_narration(uid, work.id, key)
+        hears_another(s, d, uid, work, now)
         if place is not None and s.library.progress(uid, work.id) == view:       # else they went on listening meanwhile
             s.library.save_progress(uid, work.id, replace(view.progress, position_s=place, updated_at=now), now)
 

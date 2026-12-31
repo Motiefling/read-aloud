@@ -65,17 +65,17 @@ def speech_rules(s, work_id: str) -> list[tuple[str, str]]:
     return [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work_id)]
 
 
-def queue_render(s, d: ServerDeps, work: Work, section: Section, speech_hash: str, now: str) -> None:
+def queue_render(s, d: ServerDeps, work: Work, section: Section, speech_hash: str, now: str, *, asked: bool = False) -> None:
     for preset in narrations_wanted(s, d, work, now):
-        queue_preset(s, work, section.id, section.ordinal, preset, speech_hash, now)
+        queue_preset(s, work, section.id, section.ordinal, preset, speech_hash, now, asked=asked)
 
 
-def queue_preset(s, work: Work, section_id: str, ordinal: int, preset: VoicePreset, speech_hash: str, now: str) -> None:
+def queue_preset(s, work: Work, section_id: str, ordinal: int, preset: VoicePreset, speech_hash: str, now: str, *, asked: bool = False) -> None:
     s.queue.enqueue(section_id, Stage.RENDER, now, render_key=preset.hash, input_hash=speech_hash,
-                    config_hash=content_hash(preset.to_dict()), priority_hint=boost_for(work.kind, ordinal))
+                    config_hash=content_hash(preset.to_dict()), priority_hint=boost_for(work.kind, ordinal, asked=asked))
 
 
-def narrate_source_again(s, d: ServerDeps, work: Work, section: Section, now: str) -> bool:
+def narrate_source_again(s, d: ServerDeps, work: Work, section: Section, now: str, *, asked: bool = False) -> bool:
     """For a chapter that needs no translation, "again" always starts from its own text, so today's word fixes
     reach it. False if the text is gone or can't be narrated."""
     doc = section_doc(s, d, section, work)
@@ -87,5 +87,5 @@ def narrate_source_again(s, d: ServerDeps, work: Work, section: Section, now: st
     for r in records:
         s.works.record_stage(r)
     s.queue.finish_active(section.id, JobState.CANCELLED, now)
-    queue_render(s, d, work, section, outcome.speech_hash, now)
+    queue_render(s, d, work, section, outcome.speech_hash, now, asked=asked)
     return True

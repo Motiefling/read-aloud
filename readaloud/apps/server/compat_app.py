@@ -175,5 +175,6 @@ def build_deps(settings: Settings) -> ServerDeps:
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
                       internal_token=settings.internal_api.token or None,
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
+                      ready_ahead=settings.queue.ready_ahead, ready_ahead_choices=tuple(settings.queue.ready_ahead_choices),
                       site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites),
                       uploads=settings.uploads, document_readers=document_readers(settings.uploads))

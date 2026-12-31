@@ -7,6 +7,8 @@ A user's *library* holds *entries* (one per work they follow) with their progres
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 STATUSES = ("pending | scraped | translated | audio_ready | error (the compat API's computed chapter status, "
@@ -228,7 +230,33 @@ class NarrationsOut(BaseModel):
     yours: NarrationOut = Field(description="the one in the caller's own voice, whether it exists or not")
 
 
-class QueueItemOut(BaseModel):
+class AheadOut(BaseModel):
+    keep: int | None = Field(description="chapters kept ready ahead of the caller; null: the whole work is made")
+    paused: bool
+    place: int = Field(description="the ordinal of the section the caller is in; 0 before the start")
+    ready: int = Field(description="chapters after that with audio, in the version the caller hears")
+
+
+class DueOut(BaseModel):
+    paused: bool = Field(description="nothing is made: the caller paused it and nobody else is listening")
+    to_do: int = Field(description="chapters that will be made now")
+    soon: int = Field(description="those of them that are the next chapters of a listener, which go before the rest of whole works")
+    for_others: bool = Field(description="it is made for somebody else only")
+    ahead: AheadOut | None = Field(description="the caller's own choice; null: they made none")
+
+
+class AheadChoicesOut(DueOut):
+    in_queue: bool
+    choices: list[int]
+    usual: int
+
+
+class AheadIn(BaseModel):
+    chapters: int | Literal["whole", "none"] | None = Field(None, description="how many to keep ready; `none` pauses; null: as the "
+                                                            "caller chose before, or what is usual")
+
+
+class QueueItemOut(DueOut):
     work_id: str
     title: str
     original_title: str | None = None
@@ -238,7 +266,6 @@ class QueueItemOut(BaseModel):
     acquire_state: str
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     position: int
-    paused: bool
     sections: int
     status_counts: dict[str, int]
 

@@ -10,7 +10,8 @@ from ....base.ids import stable_id
 from ....base.models import Job, QueueEntry
 from ....base.vocab import STAGE_POOL, JobState, Pool, Stage, WorkKind
 from ....core.ports.queue import Candidate
-from ....core.queue.rules import STAGE_RANK, eligible, may_jump
+from ....core.queue.ahead import LATER, SOON, Plan
+from ....core.queue.rules import STAGE_RANK, eligible
 
 
 def _entry(r: sqlite3.Row) -> QueueEntry:
@@ -166,25 +167,118 @@ class SqliteQueueRepository:
 
     # ---------------- JobStore (the queue service's port) ----------------
     def lease_candidates(self, pool: Pool, limit: int) -> list[Candidate]:
-        """Walks the unpaused works from the front and stops once there are enough. Reading every pending
-        job took a second with 70,000 of them, and a waiting worker asks twice a second (PERF_LOG)."""
+        """Walks the unpaused works from the front, first for what is due soon and then for the rest, and stops once
+        there are enough. Reading every pending job took a second with 70,000 of them, and a waiting worker asks
+        twice a second (PERF_LOG)."""
         works = self.con.execute("SELECT q.work_id, w.kind FROM queue_order q JOIN works w ON w.id = q.work_id "
                                  "WHERE NOT q.paused AND w.removed_at IS NULL ORDER BY q.position").fetchall()
-        out = [c for w in works if may_jump(w["kind"]) for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0")]
-        for w in works:
-            if sum(map(eligible, out)) >= limit:
-                break
-            # The jobs that wait for an upload's first section stay out: they would use up the limit.
-            out += self._pending(w["work_id"], pool, limit, "j.priority_hint <= 0" + (
-                " AND (s.ordinal = 1 OR j.stage != 'translate' OR first_done)" if may_jump(w["kind"]) else ""))
+        asked = {r[0] for r in self.con.execute(
+            "SELECT DISTINCT s.work_id FROM jobs j INDEXED BY idx_jobs_asked CROSS JOIN sections s ON s.id = j.section_id "
+            "WHERE j.pool = ? AND j.state = 'pending' AND j.priority_hint > 0", (Pool(pool).value,))}
+        out = [c for w in works if w["work_id"] in asked for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0")]
+        due = self._due({w["work_id"] for w in works}, pool)
+        for tier in (SOON, LATER):
+            for w in works:
+                if sum(map(eligible, out)) >= limit:
+                    return out
+                condition = due[w["work_id"]][tier] if w["work_id"] in due else ("1", []) if tier == LATER else None
+                if condition is None:
+                    continue
+                # The jobs that wait for an upload's first section stay out: they would use up the limit.
+                out += self._pending(w["work_id"], pool, limit, f"j.priority_hint <= 0 AND {condition[0]}" + (
+                    " AND (s.ordinal = 1 OR j.stage != 'translate' OR first_done)" if WorkKind(w["kind"]).is_upload else ""),
+                    condition[1], tier)
         return out
 
-    def _pending(self, work_id: str, pool: Pool, limit: int = -1, only: str = "1") -> list[Candidate]:
+    # ---------------- chapters ahead of each listener (core/queue/ahead.py) ----------------
+    def plans(self, work_id: str | None = None) -> list[Plan]:
+        return [Plan(user_id=r["user_id"], work_id=r["work_id"], keep=r["keep"], first=r["first"], through=r["through"],
+                     paused=bool(r["paused"]), on_shelf=r["removed_at"] is None, heard=r["preset_hash"])
+                for r in self.con.execute(
+                    "SELECT a.*, e.user_id, e.work_id, e.removed_at, e.preset_hash FROM ready_ahead a JOIN library_entries e "
+                    "ON e.id = a.entry_id" + (" WHERE e.work_id = ?" if work_id else "") + " ORDER BY e.added_at, e.id",
+                    (work_id,) if work_id else ())]
+
+    def save_plan(self, plan: Plan, now: str) -> None:
+        """For somebody with the work on their shelf."""
+        self.con.execute(
+            "INSERT INTO ready_ahead (entry_id, keep, paused, first, through, updated_at) "
+            "SELECT id, ?, ?, ?, ?, ? FROM library_entries WHERE user_id = ? AND work_id = ? "
+            "ON CONFLICT(entry_id) DO UPDATE SET keep = excluded.keep, paused = excluded.paused, first = excluded.first, "
+            "through = excluded.through, updated_at = excluded.updated_at",
+            (plan.keep, int(plan.paused), plan.first, plan.through, now, plan.user_id, plan.work_id))
+
+    def ready_after(self, work_id: str, ordinal: int, narration: str | None) -> int:
+        """Chapters with audio after this one."""
+        return self.con.execute(
+            "SELECT COUNT(DISTINCT s.id) FROM sections s JOIN renders r ON r.section_id = s.id WHERE s.work_id = ? AND s.ordinal > ? "
+            "AND s.removed_at IS NULL AND (? IS NULL OR r.preset_hash = ?)", (work_id, ordinal, narration, narration)).fetchone()[0]
+
+    def due_counts(self, work_id: str) -> tuple[int, int] | None:
+        """How many chapters are being made for the listeners' next stretches, and how many in all, or None for a work
+        nobody has a plan for."""
+        due = self._due({work_id}, Pool.RENDER).get(work_id)
+        if due is None:
+            return None
+        both = [c for c in due.values() if c]
+        return tuple(self._sections_with_jobs(work_id, which) for which in ([c for c in [due[SOON]] if c], both))
+
+    def _sections_with_jobs(self, work_id: str, conditions: list[tuple[str, list]]) -> int:
+        if not conditions:
+            return 0
+        return self.con.execute(
+            "SELECT COUNT(DISTINCT s.id) FROM sections s CROSS JOIN jobs j ON j.section_id = s.id WHERE s.work_id = ? AND s.removed_at IS NULL "
+            f"AND j.state IN ('pending', 'leased') AND ({' OR '.join(c for c, _ in conditions)})",
+            (work_id, *(a for _, args in conditions for a in args))).fetchone()[0]
+
+    def _due(self, work_ids: set[str], pool: Pool) -> dict[str, dict[int, tuple[str, list] | None]]:
+        """``ahead.tier`` as SQL conditions, per tier, for the works somebody has a plan for. None: nothing can be due.
+        The ones for LATER hold only for jobs that aren't due SOON."""
+        plans: dict[str, list[Plan]] = {}
+        for p in self.plans():
+            if p.work_id in work_ids:
+                plans.setdefault(p.work_id, []).append(p)
+        unheard = self._unheard(set(plans)) if plans and Pool(pool) is Pool.RENDER else {}
+        out = {}
+        for work_id, mine in plans.items():
+            active = [p for p in mine if p.active]
+            soon = self._any([(f"s.ordinal BETWEEN ? AND ? AND {self._voice(p)}", [p.first, p.through, *self._voice_args(p)]) for p in active])
+            later = self._any([(self._voice(p), self._voice_args(p)) for p in active if p.keep is None]
+                              + [("j.stage = 'render' AND j.render_key = ?", [key]) for key in unheard.get(work_id, ())])
+            if soon and later:
+                later = (f"{later[0]} AND NOT {soon[0]}", [*later[1], *soon[1]])
+            out[work_id] = {SOON: soon, LATER: later}
+        return out
+
+    @staticmethod
+    def _any(conditions: list[tuple[str, list]]) -> tuple[str, list] | None:
+        return ("(" + " OR ".join(f"({c})" for c, _ in conditions) + ")", [a for _, args in conditions for a in args]) if conditions else None
+
+    @staticmethod
+    def _voice(p: Plan) -> str:
+        return "1" if p.heard is None else "(j.stage != 'render' OR j.render_key = ?)"
+
+    @staticmethod
+    def _voice_args(p: Plan) -> list[str]:
+        return [] if p.heard is None else [p.heard]
+
+    def _unheard(self, work_ids: set[str]) -> dict[str, list[str]]:
+        """The narrations with waiting jobs that nobody with the work on their shelf hears."""
+        out: dict[str, list[str]] = {}
+        for r in self.con.execute(
+                "SELECT DISTINCT s.work_id, j.render_key FROM jobs j INDEXED BY idx_jobs_lease CROSS JOIN sections s ON s.id = j.section_id "
+                "WHERE j.pool = 'render' AND j.state IN ('pending', 'leased') AND NOT EXISTS (SELECT 1 FROM library_entries e "
+                "WHERE e.work_id = s.work_id AND e.removed_at IS NULL AND (e.preset_hash IS NULL OR e.preset_hash = j.render_key))"):
+            if r["work_id"] in work_ids:
+                out.setdefault(r["work_id"], []).append(r["render_key"])
+        return out
+
+    def _pending(self, work_id: str, pool: Pool, limit: int = -1, only: str = "1", args: list = [], tier: int = LATER) -> list[Candidate]:
         """One work's first pending jobs, in the order of ``rules.sort_key``."""
         return [Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"], stage=Stage(r["stage"]),
                           attempts=r["attempts"], created_at=r["created_at"], priority_hint=r["priority_hint"],
                           position=r["position"], paused=bool(r["paused"]), work_kind=WorkKind(r["kind"]),
-                          ordinal=r["ordinal"], first_section_done=bool(r["first_done"]))
+                          ordinal=r["ordinal"], first_section_done=bool(r["first_done"]), tier=tier)
                 for r in self.con.execute(
                     "SELECT j.id, j.section_id, s.work_id, j.stage, j.attempts, j.created_at, j.priority_hint, "
                     "q.position, q.paused, w.kind, s.ordinal, "
@@ -193,7 +287,7 @@ class SqliteQueueRepository:
                     "FROM sections s CROSS JOIN jobs j ON j.section_id = s.id JOIN works w ON w.id = s.work_id "
                     "JOIN queue_order q ON q.work_id = w.id WHERE s.work_id = ? AND s.removed_at IS NULL "
                     f"AND j.pool = ? AND j.state = 'pending' AND {only} ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
-                    "LIMIT ?", (work_id, Pool(pool).value, limit))]
+                    "LIMIT ?", (work_id, Pool(pool).value, *args, limit))]
 
     def expired_leases(self, now: str) -> list[Job]:
         return [job_from_row(r) for r in self.con.execute(

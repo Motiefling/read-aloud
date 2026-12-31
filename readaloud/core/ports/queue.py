@@ -25,6 +25,7 @@ class Candidate:
     ordinal: int
     first_section_done: bool
     priority_hint: int = 0
+    tier: int | None = 1        # core.queue.ahead: when it is due; None = not until a listener gets near
 
 
 class JobStore(Protocol):
