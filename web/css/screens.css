@@ -48,6 +48,13 @@
 .queue .tools { display: flex; justify-content: space-between; }
 .queue .tools > div { display: flex; }
 .queue .tools > div:first-child { margin-left: -12px; }
+.queue summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 16px; background: var(--panel); cursor: pointer; list-style: none; }
+.queue summary::-webkit-details-marker { display: none; }
+.queue summary .name { font: 600 17px/1.2 var(--serif); }
+.queue summary .muted { flex: 1; }
+.queue summary::after { content: ""; width: 9px; height: 9px; margin: -5px 6px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.queue details[open] summary::after { transform: rotate(225deg); margin-top: 5px; }
+.queue details ul { gap: 1px; padding-top: 1px; }
 .queue .word { min-height: var(--touch); padding: 0 12px; font-weight: 600; }
 
 /* book */

@@ -1,14 +1,16 @@
-/** The books being translated and narrated, in order, and whether the worker is on. */
+/** The books being translated and narrated, in order, and whether the worker is on. Books with nothing to do, and paused
+ *  ones, can stay for months, so they are folded away under the list. */
 import { act } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
+import { count } from "../format.js";
 import { addSheet } from "../parts/add-sheet.js";
 import { button, iconButton } from "../parts/buttons.js";
 import { cover } from "../parts/cover.js";
 import { dragHandle } from "../parts/drag-handle.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
-import { current, moved, note, percent, status } from "../queue-model.js";
+import { current, groups, moved, note, percent, status } from "../queue-model.js";
 
 const EVERY_MS = 10_000;
 
@@ -18,6 +20,7 @@ export function queue({ signal }) {
   let busy = 0;
   let dragging = false; // the rows stay as they are while one is held
   let last = Promise.resolve();
+  const unfolded = new Set(); // the folds that are open, to keep them so when the rows are drawn again
   const body = h("div", { class: "queue" }, loading("Loading the queue"));
 
   async function load() {
@@ -52,27 +55,62 @@ export function queue({ signal }) {
     const focused = body.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
     const working = current(items, worker);
     const line = items.length || !["working", "idle"].includes(worker?.state) ? status(worker) : "";
+    const { todo, resting, paused } = groups(items);
     body.replaceChildren(...[
       line && h("p", { role: "status" }, line),
-      items.length > 0 && h("ul", {}, items.map((item, i) => row(item, i, item === working))),
+      todo.length > 0 && h("ul", {}, todo.map((item, i) => row(item, i, todo, item === working))),
+      resting.length > 0 && fold("resting", "Nothing to do right now", resting),
+      paused.length > 0 && fold("paused", "Paused", paused),
       !items.length && notice("Nothing is waiting", "Add a book and it will show up here.",
         button("Add a book", { main: true, onclick: () => addSheet(load) })),
     ].filter(Boolean));
     if (focused) refocus(focused);
   }
 
-  /** Keep the keyboard where it was. At the top "up" is off, so it lands on "down", and the other way round. */
+  /** Keep the keyboard where it was. At the top "up" is off, so it lands on "down", and the other way round.
+   *  A book that went into a closed fold takes it to that fold. */
   function refocus(key) {
     const same = body.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    const closed = same?.closest("details:not([open])");
+    if (closed) { closed.querySelector("summary").focus(); return; }
     (same?.disabled ? same.parentElement.querySelector("button:not(:disabled)") : same)?.focus();
   }
 
-  function row(item, index, isCurrent) {
+  const key = (name, id) => ({ "data-key": `${name} ${id}` });
+
+  function fold(name, title, books) {
+    return h("details", {
+      open: unfolded.has(name),
+      ontoggle: (e) => { if (e.target.isConnected) unfolded[e.target.open ? "add" : "delete"](name); },
+    }, h("summary", key("fold", name), h("span", { class: "name" }, title), h("span", { class: "muted" }, books.length === 1 ? "1 book" : `${count(books.length)} books`)),
+    h("ul", {}, books.map((item) => h("li", {}, about(item, false, 40), h("div", { class: "tools" }, h("div", {}), words(item))))));
+  }
+
+  const about = (item, isCurrent, width, handle) => h("div", { class: "book" }, cover(item, width), h("div", { class: "about" },
+    h("a", { href: `#/book/${encodeURIComponent(item.work_id)}`, ...key("title", item.work_id) }, h("h2", {}, item.title)),
+    h("span", { class: "muted" }, note(item, isCurrent)),
+    h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } }))), handle);
+
+  /** "Pause" and "Remove". */
+  function words(item) {
     const id = item.work_id;
-    const key = (name) => ({ "data-key": `${name} ${id}` });
+    const pause = () => change(() => api.pauseBook(id, !item.paused), item.paused ? "Back in the queue" : "Paused. You’ll find it at the bottom.");
+    const remove = async () => {
+      const before = items.slice(0, items.indexOf(item)).map((i) => i.work_id);
+      if (await change(() => api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(() => putBack(item, before)) });
+    };
+    return h("div", {},
+      h("button", { class: "word", type: "button", "aria-label": `${item.paused ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause", id) }, item.paused ? "Continue" : "Pause"),
+      h("button", { class: "word", type: "button", "aria-label": `Remove ${item.title} from the queue`, onclick: remove, ...key("remove", id) }, "Remove"));
+  }
+
+  /** A book with something to do. `todo`: all of those, among which it can be moved. */
+  function row(item, index, todo, isCurrent) {
+    const id = item.work_id;
     const move = (to) => {
-      items = moved(items, index, to);
-      const first = items.slice(0, Math.max(index, to) + 1).map((i) => i.work_id); // those below stay as they are
+      const order = moved(todo, index, to);
+      const first = order.slice(0, Math.max(index, to) + 1).map((i) => i.work_id); // those below stay as they are
+      items = [...order, ...items.filter((i) => !todo.includes(i))];
       draw();
       change(() => api.putFirst(first));
     };
@@ -84,25 +122,13 @@ export function queue({ signal }) {
         if (to === undefined) load(); else move(to);
       },
     });
-    const pause = () => change(() => api.pauseBook(id, !item.paused));
-    const remove = async () => {
-      const before = items.slice(0, index).map((i) => i.work_id);
-      if (await change(() => api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(() => putBack(item, before)) });
-    };
-    return h("li", {},
-      h("div", { class: "book" }, cover(item, 52), h("div", { class: "about" },
-        h("a", { href: `#/book/${encodeURIComponent(id)}`, ...key("title") }, h("h2", {}, item.title)),
-        h("span", { class: "muted" }, note(item, isCurrent)),
-        h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } }))),
-        items.length > 1 && handle()),
+    return h("li", {}, about(item, isCurrent, 52, todo.length > 1 && handle()),
       h("div", { class: "tools" },
         h("div", {},
-          iconButton("top", `Move ${item.title} to the top`, () => move(0), { disabled: index === 0, ...key("top") }),
-          iconButton("up", `Move ${item.title} up`, () => move(index - 1), { disabled: index === 0, ...key("up") }),
-          iconButton("down", `Move ${item.title} down`, () => move(index + 1), { disabled: index === items.length - 1, ...key("down") })),
-        h("div", {},
-          h("button", { class: "word", type: "button", "aria-label": `${item.paused ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause") }, item.paused ? "Continue" : "Pause"),
-          h("button", { class: "word", type: "button", "aria-label": `Remove ${item.title} from the queue`, onclick: remove, ...key("remove") }, "Remove"))));
+          iconButton("top", `Move ${item.title} to the top`, () => move(0), { disabled: index === 0, ...key("top", id) }),
+          iconButton("up", `Move ${item.title} up`, () => move(index - 1), { disabled: index === 0, ...key("up", id) }),
+          iconButton("down", `Move ${item.title} down`, () => move(index + 1), { disabled: index === todo.length - 1, ...key("down", id) })),
+        words(item)));
   }
 
   const timer = setInterval(() => { if (!busy && !document.hidden) load(); }, EVERY_MS);

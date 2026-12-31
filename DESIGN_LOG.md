@@ -74,6 +74,8 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
+- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Built: folding
+  away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1329,3 +1331,19 @@ rule had hit 10 numbers and none of them was a note number; nothing else in thei
 
 **What the queue said (Port, same day):** the first real scan (11 pages, read in a minute) was finished, but the queue said "Waiting for chapters", its words for a novel that waits for the site. Files
 now say "Finished", a scan says how far it is, and novels "Waiting for new chapters". The shelf didn't know either that a book was a scan: it said "Getting chapters".
+
+### D42 (2026-12-31): A queue for long novels
+
+**Asked by Alan, through Port:** he lines up whole novels but listens to several at different speeds. He wants about ten chapters of each made, and the book then out of the way without being
+queued again. 39 paused books (68,700 chapters) filled the queue. He paused them instead of removing them because the first app deleted fetched chapters on removal. This one doesn't: removing
+and adding back a made-up book of 45 chapters in every status left all rows, statuses and files as they were.
+
+**Chosen by Port:** a book keeps a number of chapters ready ahead of each listener and tops itself up as they listen. Rejected: only making a batch when asked (one has to remember to), and taking
+turns between books (still makes everything).
+
+**Step 1, folding (no server change):** the list holds only books with something to do. Those with nothing to do and the paused ones are two closed folds under it, with "Continue" and "Remove".
+- A book without chapters yet counts as busy while they are being fetched or read, and as having nothing to do if that failed.
+- Moving a book sends only the listed ones, which go first, so paused books end up behind them on the server too.
+- Folds stay open while the screen updates. From the keyboard, pausing a book lands on the fold it went into.
+
+**Tests:** `tests/web/test_queue.py`.
