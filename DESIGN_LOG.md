@@ -1331,6 +1331,7 @@ rule had hit 10 numbers and none of them was a note number; nothing else in thei
 
 **What the queue said (Port, same day):** the first real scan (11 pages, read in a minute) was finished, but the queue said "Waiting for chapters", its words for a novel that waits for the site. Files
 now say "Finished", a scan says how far it is, and novels "Waiting for new chapters". The shelf didn't know either that a book was a scan: it said "Getting chapters".
+It also said so until the page was loaded again. Now the shelf asks every 15 s (5 s while a book has no chapters) as long as a book isn't finished, and changes only the lines under the covers.
 
 ### D42 (2026-12-31): A queue for long novels
 

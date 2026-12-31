@@ -36,6 +36,9 @@ export function matches(book, words, filter) {
   return inFilter && text.includes(words.trim().toLowerCase());
 }
 
+/** The books whose line can still change by itself: chapters are on their way, or being narrated. */
+export const unfinished = (books) => books.filter((b) => (b.sections ? ready(b) < b.sections : b.acquire_state !== "failed"));
+
 /** The line in the catalog. */
 export const size = (b) => (b.sections ? `${count(b.sections)} ${b.sections === 1 ? "chapter" : "chapters"}` : fetching(b));
 
@@ -44,7 +47,7 @@ export function note(b) {
   if (!b.sections) return fetching(b);
   if (b.progress?.number) return b.progress.number > b.sections ? `Chapter ${count(b.progress.number)}` : `${count(b.progress.number)} of ${count(b.sections)}`;
   if (ready(b) < b.sections) return `${count(ready(b))} of ${count(b.sections)} ready`;
-  return `${count(b.sections)}, not started`;
+  return b.sections === 1 ? "Not started" : `${count(b.sections)}, not started`;
 }
 
 /** "Chapter 12 of 100". Sites skip numbers, so the last chapters can be numbered past the total. */
