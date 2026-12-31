@@ -70,7 +70,7 @@ renumbered.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
-  MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and leaving citations out of the narration.
+  MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and the rest of the PDF Reader's controls.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1126,5 +1126,24 @@ change above joined a sentence that a picture used to cut in two. The slowest is
 the printed pages; the PDF Reader's own check found 85% of the words on those pages kept on average, the rest being mostly what is left out on purpose. **Tests:**
 `tests/unit/documents/test_pdf.py`, on papers drawn in the test, and one PDF from upload to audio in `tests/compat/test_uploads.py`.
 
-**Limits:** scans need OCR (Tesseract), not decided yet. Citations like "(Rawls 1971)" are still read aloud, which the PDF Reader leaves out; that belongs
-to speech prep and comes next.
+**Limits:** scans need OCR (Tesseract), not decided yet. Citations like "(Rawls 1971)" are still read aloud, which the PDF Reader leaves out: [D33](#d33-2026-12-31-uploaded-texts-are-shown-as-written-and-said-as-spoken).
+
+### D33 (2026-12-31): Uploaded texts are shown as written and said as spoken
+
+**Why:** speech prep was made for our own translations, which are plain prose. A paper read that way says every "(Weaver, 1958, pp. 26, 33)" aloud, and
+stops after "Dr." and "p.", because every full stop ended a sentence.
+
+**What:** a text that needs no translation goes through `core/stages/as_written.py`, with the rules of the PDF Reader's `textprep.py`:
+- **Sentences** don't end at titles, initials, "e.g.", "p. 5", a list number, or before a small letter ("Is it you?" she asked).
+- **Said differently:** "e.g." is "for example", "pp. 12–14" is "pages 12 to 14", web addresses are left out.
+- **Citations** ("(Weaver 1958)", "[12]") are left out if the chapter has at least three. With fewer it is not a paper, and "(London, 1890)" in a novel stays.
+- **Read-along still shows the text as written,** citations included. The text is cut into sentences first and each is then put into spoken form, so the two match one to one.
+  A paragraph with nothing to say (a web address, "* * *") is shown and passed over.
+
+**Told apart by the text itself:** these speech layers hold one sentence per line, each ending in a newline, and `speech_prep.prepare` splits those at the newlines. No schema or contract change,
+and the worker needs no update. Translated novels are prepared exactly as before, and finished narrations keep their times. Books uploaded before this keep the narration they have.
+
+**Checked** on the text of Port's course PDFs: every character shown is in the original, and the sentences sent to the voice match those shown in number, in all 23. Between 0 and 7 citations per document
+are still read aloud, most because the PDF's text is damaged there. Not listened to yet. **Tests:** `tests/unit/core/test_as_written.py`.
+
+**Limits:** formulas are read letter by letter, as in the PDF Reader. "Holt et al. (2011)" keeps its year, since the sentence needs the name. A sentence that ends in an abbreviation ("in the U.S.") runs on into the next.

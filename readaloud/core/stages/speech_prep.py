@@ -6,7 +6,8 @@
 1. the speech-prep replacement rules (whole word, case-insensitive; ``core.rules``);
 2. tone marks stripped from pinyin-looking words ("Lín Fēng" -> "Lin Feng"), so a romanized
    name the model kept never reaches TTS with tone marks (English loanwords like "café" stay);
-3. sentences, split on sentence ends and kept under ``max_sentence_chars`` for Kokoro.
+3. sentences, split on sentence ends and kept under ``max_sentence_chars`` for Kokoro. A text that comes with
+   one sentence per line, each ending in a newline (``as_written``), is split there instead.
 
 Block ids are kept, so every sentence knows its block (the alignment file's key).
 """
@@ -47,7 +48,7 @@ def strip_tone_marks(text: str) -> str:
     return P.WORD.sub(fix, text)
 
 
-def _split_long(sentence: str, limit: int) -> list[str]:
+def split_long(sentence: str, limit: int) -> list[str]:
     if len(sentence) <= limit:
         return [sentence]
     out, cur = [], ""
@@ -77,10 +78,11 @@ def prepare(blocks: list[tuple[str, str]], rules: list[tuple[str, str]], *,
     speech: list[tuple[str, str]] = []
     sentences: list[Sentence] = []
     for bid, text in blocks:
+        by_line = text.endswith("\n")
         t = strip_tone_marks(apply_post_replacements(plain_forms(text), rules)).strip()
         speech.append((bid, t))
-        for s in P.SENTENCE_SPLIT.split(t):
-            for piece in _split_long(s.strip(), max_sentence_chars):
+        for s in (t.split("\n") if by_line else P.SENTENCE_SPLIT.split(t)):
+            for piece in split_long(s.strip(), max_sentence_chars):
                 if piece:
                     sentences.append(Sentence(bid, len(sentences), piece))
     return speech, sentences

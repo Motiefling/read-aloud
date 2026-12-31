@@ -12,7 +12,6 @@ same speech prep, the same last check.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, replace
 from typing import Callable
 
@@ -24,7 +23,7 @@ from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
 from ..validation import Report, ValidationConfig, validate_speech, validate_translation
 from ..validation import patterns as P
-from . import speech_prep
+from . import as_written, speech_prep
 
 VERSION = "validate/1"
 
@@ -69,7 +68,7 @@ def gate_source(store: SectionStore, doc: SectionDoc, speech_rules: list[tuple[s
     shown) and counted. Writes the document and returns the records, so a whole book can be prepared without holding
     the database."""
     dropped = sum(P.ideograph_count(b.text) for b in doc.source.blocks)
-    speech, _ = speech_prep.prepare([(b.id, _without_ideographs(b.text)) for b in doc.source.blocks], speech_rules)
+    speech = as_written.speech([(b.id, b.text) for b in doc.source.blocks], speech_rules)
     report = validate_speech(speech)
     in_hash = content_hash([[b.id, b.text] for b in doc.source.blocks])
     records = [StageRecord(
@@ -83,20 +82,13 @@ def gate_source(store: SectionStore, doc: SectionDoc, speech_rules: list[tuple[s
             detail={"findings": report.as_dicts()[:50], "by_check": report.by_check()}))
         return GateOutcome(False, report), records
     speech_hash, new_doc = _record_passed(records.append, store, doc.section_id, doc, doc.source.lang, speech, speech_rules,
-                                          in_hash, now, cfg, characters_not_spoken=dropped)
+                                          in_hash, now, cfg, version=as_written.VERSION, characters_not_spoken=dropped)
     return GateOutcome(True, report, speech_hash, new_doc), records
-
-
-def _without_ideographs(text: str) -> str:
-    if not P.ideograph_count(text):
-        return text
-    t = re.sub(r"[(\[（]\s*[)\]）]", "", P.IDEOGRAPH.sub("", text))
-    return re.sub(r"\s+([,.;:!?)])", r"\1", " ".join(t.split()))
 
 
 def _record_passed(record: Callable[[StageRecord], None], store: SectionStore, section_id: str, doc: SectionDoc, lang: str,
                    speech: list[tuple[str, str]], speech_rules: list[tuple[str, str]], in_hash: str, now: str,
-                   cfg: ValidationConfig, **detail) -> tuple[str, SectionDoc]:
+                   cfg: ValidationConfig, *, version: str = speech_prep.VERSION, **detail) -> tuple[str, SectionDoc]:
     layer = TextLayer(lang=lang, alignment="blocks", blocks=tuple(Block(b, t) for b, t in speech))
     new_doc = replace(doc, speech=layer)
     store.write_doc(new_doc)
@@ -104,7 +96,7 @@ def _record_passed(record: Callable[[StageRecord], None], store: SectionStore, s
     rules_hash = content_hash(sorted(speech_rules))
     record(StageRecord(
         section_id=section_id, stage=Stage.SPEECH_PREP, state=StageState.DONE,
-        input_hash=content_hash([in_hash, rules_hash]), config_hash=content_hash(speech_prep.VERSION),
+        input_hash=content_hash([in_hash, rules_hash]), config_hash=content_hash(version),
         output_hash=speech_hash, output_key=store.doc_key(doc.work_id, doc.section_id), updated_at=now))
     record(StageRecord(
         section_id=section_id, stage=Stage.VALIDATE, state=StageState.DONE, input_hash=speech_hash,

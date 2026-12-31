@@ -171,7 +171,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
   core/                    # layer 2: rules written against ports
     ports/                 # interfaces: works, library, rules, queue, storage, identity,
                            #   source, document (uploaded files), translation, tts
-    stages/                # normalize, translate/ (numbered chunks + retries), speech_prep,
+    stages/                # normalize, translate/ (numbered chunks + retries), speech_prep, as_written (uploads),
                            #   validate (the gate before TTS), render (layout + alignment file)
     validation/            # the checks: missing, CJK, pinyin, length band, loops, duplicates
     worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)

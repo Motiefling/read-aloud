@@ -68,11 +68,11 @@ def test_text_that_needs_no_translation_is_prepared_and_shown_as_written():
     source = [Block("s0001.b0001", "The word jen 仁 (仁) means humaneness, says José."), Block("s0001.b0002", "Dr. Nguyen agreed.")]
     outcome, records = gate_source(Files(), SectionDoc("w", "s", TextLayer("en", blocks=tuple(source))), [("Nguyen", "Win")], "now")
     assert outcome.passed
-    assert [b.text for b in outcome.doc.speech.blocks] == ["The word jen means humaneness, says Jose.", "Dr. Win agreed."]
+    assert [b.text for b in outcome.doc.speech.blocks] == ["The word jen means humaneness, says Jose.\n", "Dr. Win agreed.\n"]
     assert [(r.stage.value, r.state.value) for r in records] == [("translate", "skipped"), ("speech_prep", "done"), ("validate", "done")]
     assert records[-1].detail["characters_not_spoken"] == 2
     shown, _ = read_along(outcome.doc, [], None)
-    assert " ".join(s.text for s in shown[1].sentences) == "Dr. Win agreed." or shown[1].sentences[-1].text == "Nguyen agreed."
+    assert [[s.text for s in p.sentences] for p in shown] == [[source[0].text], [source[1].text]]
 
 
 def test_a_word_fix_cant_put_chinese_into_the_narration():
