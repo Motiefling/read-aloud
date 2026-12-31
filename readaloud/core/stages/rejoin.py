@@ -5,17 +5,21 @@ Given "[7] ...he would of course not be poli" and "[8] te.", the model translate
 become one block, under the first piece's id. The other ids are gone from the chapter, in every layer alike; the pieces as
 they were fetched stay in the document's ``meta["joined"]``.
 
-A cut is only assumed where the text shows one:
-- the next paragraph starts with something no paragraph starts with (a comma, a full stop, a closing quote), or
-- the paragraph ends with a comma, or with a bare character although it is prose (it has punctuation further in, or is
-  itself the rest of a cut), and the next one goes on with a character.
-Headings, lists and "he said" before a quote end without punctuation too, and stay as they are. So does a chapter in which
-bare endings are common: there it is how the author writes.
+A cut is only assumed where the text shows one, and when in doubt the paragraphs stay apart:
+- the next paragraph starts with something no paragraph starts with: a comma or full stop though the sentence had not ended,
+  or the closing quote of a quote that is still open;
+- the paragraph ends with a comma, and the next one doesn't look new;
+- the paragraph ends with a bare character, and either a quote is still open or the next one is short (what was left of a
+  sentence) and doesn't look new. A paragraph without any punctuation must also stand between finished ones: headings, verse
+  and lists come in rows, or at the top.
+"Looks new": it starts with the same two characters as another paragraph of the chapter, as a character's name does. In a
+chapter where bare endings are common they are how the author writes, and are no sign of a cut.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import replace
 from typing import Sequence
 
@@ -26,11 +30,15 @@ from .source_text import without_junk
 
 JOINED = "joined"                   # first block id -> the texts of the pieces
 
-_CONTINUES = re.compile(r"^[，、。；：！？”’」』）》】]")
-_OPEN_END = re.compile(r"[，、]$")
+_CONTINUES = re.compile(r"^[，、。；：！？]")
+_ENDED = re.compile(r"[，、。；：！？…][」』”’）》】]?$")
+_PAIRS = {"」": "「", "』": "『", "”": "“", "’": "‘", "）": "（", "》": "《", "】": "【"}
+_COMMA_END = re.compile(r"(?<![。！？…])，$")
 _INNER = re.compile(r"[，。！？；…]")
-_HEADING = re.compile(r"^\W*第\s*[0-9０-９〇零一二三四五六七八九十百千两兩]+\s*[章节節回卷集]")
+_HEADING = re.compile(r"^\W*(?:第\s*[0-9０-９〇零一二三四五六七八九十百千两兩]+\s*[章節节回卷集]|\w{0,2}作者[：:])")
 MIN_BLOCKS_FOR_STYLE = 8            # fewer paragraphs than this say nothing about the author's style
+MAX_REST = 45                       # characters: the rest of a sentence is short, a paragraph after a forgotten full stop isn't
+SURELY_REST = 12                    # as short as this it may start like another paragraph
 
 
 def _starts_bare(text: str) -> bool:
@@ -41,41 +49,70 @@ def _ends_bare(text: str) -> bool:
     return bool(IDEOGRAPH.match(text[-1]))
 
 
-def cuts(texts: list[str], style_share: float = 0.25) -> list[bool]:
+def _is_open(text: str, closing: str) -> bool:
+    return text.count(_PAIRS[closing]) > text.count(closing)
+
+
+def cuts(texts: list[str], style_share: float = 0.15) -> list[bool]:
     """For each paragraph, whether it is the rest of the one before it. ``style_share``: with more bare endings than
     this share, they are the author's style."""
     texts = [t.strip() for t in texts]
-    out = [False] * len(texts)
-    bare = sum(bool(t) and _ends_bare(t) and bool(_INNER.search(t)) for t in texts)
-    by_style = len(texts) >= MIN_BLOCKS_FOR_STYLE and bare > style_share * len(texts)
-    for i in range(1, len(texts)):
-        a, b = texts[i - 1], texts[i]
-        if not a or not b or not IDEOGRAPH.search(a) or not IDEOGRAPH.search(b) or _HEADING.match(a) or _HEADING.match(b):
-            continue
-        if _CONTINUES.match(b):
-            out[i] = True
-        elif _starts_bare(b):
-            prose = bool(_INNER.search(a)) or out[i - 1]
-            out[i] = bool(_OPEN_END.search(a)) or (_ends_bare(a) and prose and not by_style)
+    prose = [t for t in texts if IDEOGRAPH.search(t)]
+    by_style = len(prose) >= MIN_BLOCKS_FOR_STYLE and sum(map(_ends_bare, prose)) > style_share * len(prose)
+    starts = Counter(t.lstrip("「“『")[:2] for t in prose)
+
+    def goes_on(head: str, rest: str, before: str) -> bool:
+        if not IDEOGRAPH.search(head) or not IDEOGRAPH.search(rest) or _HEADING.match(head) or _HEADING.match(rest):
+            return False
+        if _CONTINUES.match(rest):
+            return not _ENDED.search(head)
+        if rest[0] in _PAIRS:
+            return _is_open(head, rest[0])
+        if not _starts_bare(rest):
+            return False
+        looks_new = len(rest) > SURELY_REST and starts[rest[:2]] > 1
+        if _COMMA_END.search(head):
+            return not looks_new
+        if not _ends_bare(head) or by_style:
+            return False
+        if _is_open(head, "」") or _is_open(head, "”"):
+            return True
+        between_finished = bool(before) and not _ends_bare(before) and not _ends_bare(rest)
+        return len(rest) <= MAX_REST and not looks_new and (bool(_INNER.search(head)) or between_finished)
+
+    out: list[bool] = []
+    head = before = ""              # the paragraph so far, with what was joined to it, and the one before it
+    for text in texts:
+        out.append(bool(head) and bool(text) and goes_on(head, text, before))
+        if out[-1]:
+            head += text
+        else:
+            head, before = text, head or before
     return out
 
 
-def rejoined(doc: SectionDoc, style_share: float = 0.25, junk: Sequence[str] = ()) -> SectionDoc:
+def rejoined(doc: SectionDoc, style_share: float = 0.15, junk: Sequence[str] = ()) -> SectionDoc:
     """The document with its cut source paragraphs joined; the same document if there are none. A paragraph somebody
     corrected by hand is left alone, because the correction belongs to that paragraph's id. ``junk``: the site's own
-    text (``source_text``), which is no part of a sentence."""
-    blocks = doc.source.blocks
+    text (``source_text``), which is no part of a sentence. Joining what is already joined changes nothing."""
+    while (joined := _join_once(doc, style_share, junk)) is not doc:
+        doc = joined                # with fewer paragraphs, what counts as the author's style can change
+    return doc
+
+
+def _join_once(doc: SectionDoc, style_share: float, junk: Sequence[str]) -> SectionDoc:
     fixed = edited_blocks(doc)
+    texts = {b.id: without_junk(b.text, junk).strip() for b in doc.source.blocks}
     groups: list[list[Block]] = []
-    for b, is_rest in zip(blocks, cuts([without_junk(b.text, junk) for b in blocks], style_share)):
-        if is_rest and groups and b.id not in fixed and groups[-1][-1].id not in fixed and groups[-1][0].id not in fixed:
+    for b, is_rest in zip(doc.source.blocks, cuts(["" if i in fixed else t for i, t in texts.items()], style_share)):
+        if is_rest:
             groups[-1].append(b)
         else:
             groups.append([b])
-    joined = {g[0].id: [b.text for b in g] for g in groups if len(g) > 1}
-    if not joined:
+    if len(groups) == len(doc.source.blocks):
         return doc
-    source = tuple(g[0] if len(g) == 1 else Block(g[0].id, "".join(without_junk(b.text, junk).strip() for b in g))
-                   for g in groups)
-    return replace(doc, source=replace(doc.source, blocks=source),
-                   meta={**doc.meta, JOINED: {**doc.meta.get(JOINED, {}), **joined}})
+    earlier = doc.meta.get(JOINED, {})
+    pieces = {g[0].id: [p for b in g for p in earlier.get(b.id, [b.text])] for g in groups if len(g) > 1}
+    source = tuple(g[0] if len(g) == 1 else Block(g[0].id, "".join(texts[b.id] for b in g)) for g in groups)
+    kept = {i: p for i, p in earlier.items() if i in {b.id for b in source}}
+    return replace(doc, source=replace(doc.source, blocks=source), meta={**doc.meta, JOINED: {**kept, **pieces}})

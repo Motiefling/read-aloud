@@ -45,6 +45,8 @@ class ValidationConfig:
     near_duplicate_ratio: float = 0.9
     near_duplicate_source_ratio: float = 0.75
     near_duplicate_source_min_chars: int = 6
+    near_duplicate_source_contained: float = 0.6
+    near_duplicate_source_contained_min_chars: int = 8
     repeated_min_count: int = 3
 
 
@@ -124,10 +126,22 @@ def _shared_sentence(a: str, b: str, cfg: ValidationConfig) -> str | None:
 
 
 def _source_repeats(a: str, b: str, cfg: ValidationConfig) -> bool:
-    """Whether the source blocks say (nearly) the same thing themselves, as in a row of bids at an auction."""
-    long_a, long_b = ([s for s in P.SOURCE_SENTENCE.findall(t) if len(s) >= cfg.near_duplicate_source_min_chars] for t in (a, b))
-    return any(SequenceMatcher(None, x, y, autojunk=False).ratio() >= cfg.near_duplicate_source_ratio
-               for x in long_a for y in long_b)
+    """Whether the source blocks say (nearly) the same thing themselves: a row of bids at an auction, or a line that is
+    taken up again inside a longer one."""
+    pairs = [(x, y, SequenceMatcher(None, x, y, autojunk=False))
+             for x in P.SOURCE_SENTENCE.findall(a) for y in P.SOURCE_SENTENCE.findall(b)]
+    return any(_alike(x, y, m, cfg) or _contained(x, y, m, cfg) for x, y, m in pairs)
+
+
+def _alike(x: str, y: str, m: SequenceMatcher, cfg: ValidationConfig) -> bool:
+    return min(len(x), len(y)) >= cfg.near_duplicate_source_min_chars and m.ratio() >= cfg.near_duplicate_source_ratio
+
+
+def _contained(x: str, y: str, m: SequenceMatcher, cfg: ValidationConfig) -> bool:
+    """Most of the shorter one is in the longer one. Single characters in common say nothing."""
+    shorter = min(len(x), len(y))
+    return (shorter >= cfg.near_duplicate_source_contained_min_chars
+            and sum(k.size for k in m.get_matching_blocks() if k.size > 1) >= cfg.near_duplicate_source_contained * shorter)
 
 
 def validate_translation(source: Sequence[tuple[str, str]], out: Mapping[str, str],

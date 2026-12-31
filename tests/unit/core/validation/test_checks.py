@@ -124,3 +124,13 @@ def test_the_gate_compares_with_what_the_model_was_given():
     line = "他点了点头。" + ad
     assert "too_short" in checks(line, "He nodded.")
     assert checks(apply_pre_replacements(line, [(ad, "")]), "He nodded.") == []
+
+
+def test_a_line_taken_up_again_is_no_near_duplicate():
+    english = "Open the northern gate and let the caravan through at once!"
+    out = {"a": f"The captain raised his hand to the guards on the wall. {english}", "b": english}
+    assert validate_translation([("a", "队长向城墙上的卫兵举起手，大声说道，打开北边的城门，让商队马上通过！"),
+                                 ("b", "打开北边的城门，让商队马上通过！")], out).ok
+    slipped = validate_translation([("a", "队长向城墙上的卫兵举起手，大声说道，打开北边的城门，让商队马上通过！"),
+                                    ("b", "卫兵们互相看了看，谁也没有动，城门依然关着。")], out)
+    assert slipped.by_check()["near_duplicate"] == 2

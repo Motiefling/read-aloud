@@ -108,7 +108,7 @@ def _to_translate(d: ServerDeps, doc: SectionDoc | None) -> SectionDoc | None:
     stage = d.translate_config.get("translate_stage", {})
     if doc is None or not stage.get("rejoin_cut_paragraphs", True):
         return doc
-    return rejoined(doc, stage.get("cut_style_share", 0.25), _junk(d))
+    return rejoined(doc, stage.get("cut_style_share", 0.15), _junk(d))
 
 
 def _junk(d: ServerDeps) -> list[str]:
