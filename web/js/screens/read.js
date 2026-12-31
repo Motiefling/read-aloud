@@ -8,6 +8,7 @@ import { keepAwake } from "../parts/keep-awake.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { follow, left, playButton, skipButton } from "../parts/player-parts.js";
 import { player } from "../player/player.js";
+import { toSentence } from "../player/sentences.js";
 import { withPlayer } from "./with-player.js";
 
 const NEAR_S = 0.05; // a seek can land just before the sentence it was for
@@ -20,7 +21,7 @@ export const read = withPlayer((signal) => {
   let keepUp = true; // until the reader scrolls
   const place = h("p", { class: "muted" });
   const rest = h("p", {});
-  const text = h("article", { onclick: (e) => { if (getSelection().isCollapsed) jump(e.target); }, onkeydown: keys }); // selecting words isn’t a tap
+  const text = h("article", { onclick: tap, onkeydown: keys });
   const page = h("div", { class: "text", tabindex: 0, role: "region", "aria-label": "Chapter text" }, text);
   const again = h("button", { class: "btn main return", type: "button", hidden: true, onclick: () => { stay(true); show(); } }, "Back to the voice");
 
@@ -88,6 +89,12 @@ export const read = withPlayer((signal) => {
     page.scrollTo({ top: page.scrollTop + line.top - box.top - box.height * 0.2, behavior: calm.matches ? "auto" : "smooth" });
   }
 
+  function tap(e) {
+    if (!getSelection().isCollapsed) return; // selecting words isn’t a tap
+    jump(e.target);
+    document.activeElement?.blur(); // so the arrow keys move the voice, not the focus
+  }
+
   function jump(el) {
     const spot = spots.find((s) => s.el === el);
     if (!spot) return;
@@ -124,5 +131,6 @@ export const read = withPlayer((signal) => {
     h("div", { class: "bar" }, place, iconButton("close", "Close read along", back)),
     page, again,
     h("div", { class: "reading" }, playButton(signal, { size: 28, class: "icon-btn" }), rest,
-      skipButton(-1, 32, { class: "icon-btn" }), skipButton(1, 32, { class: "icon-btn" })));
+      skipButton(-1, 32, { class: "icon-btn" }), iconButton("back", "Previous sentence", () => toSentence(-1)),
+      iconButton("forward", "Next sentence", () => toSentence(1)), skipButton(1, 32, { class: "icon-btn" })));
 });

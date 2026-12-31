@@ -1,4 +1,5 @@
 /** Picks the screen from the address: #/shelf, #/book/<id>, ... */
+import { listenForKeys } from "./keys.js";
 import { wentTo } from "./navigate.js";
 import { dock } from "./parts/dock.js";
 import { miniPlayer } from "./parts/mini-player.js";
@@ -57,6 +58,7 @@ function route() {
 
 apply();
 connect(player);
+listenForKeys();
 player.addEventListener("message", (e) => toast(e.detail));
 wide.addEventListener("change", () => { if (location.hash === "#/player") route(); });
 app.append(beside);

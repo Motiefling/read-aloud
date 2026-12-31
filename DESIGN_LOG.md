@@ -1211,3 +1211,13 @@ out from the stored MP3 when asked for (0.05 s for an hour, plus reading the fil
 **Measured** in Chromium with an hour of sound that says what time it is, after eight seeks: MP3 up to 15 s off, MP4 within 0.1 s. **Tests:** `test_mp3_in_mp4.py`, `test_seekable_audio.py`, `tests/web/test_exact_seeking.py`.
 
 **Also:** a stopping server now waits 5 s for open connections (`server.stop_after_s`). A player keeps one open, so a restart while somebody listened took 90 s.
+
+### D38 (2026-12-31): From sentence to sentence, and keys
+
+**What:** the PDF Reader's way of moving, for read-along: two buttons for the previous and next sentence, and keys on every screen while a book is in the player: Space, Left and Right (sentence), `[` and `]` (speed).
+- **"Previous" starts the sentence again** if more than 1.5 s of listening went into it, as in the PDF Reader. A chapter without sentence times goes 15 seconds instead.
+- **Keys do nothing** while somebody types, in an open sheet, or with Ctrl or Cmd. Space on a button presses the button.
+- **In the text,** a sentence focused with Tab still moves the focus with the arrows and plays with Enter. After a click the arrows move the voice.
+- **Left out:** volume keys (Up and Down scroll the page here, and devices have their own), a second speed that makes the voice itself talk faster (it would mean narrating again), and the headphone buttons, which stay at 15 seconds.
+
+**Tests:** `tests/web/test_keys.py`. Needs D37: before that, a jump in a long chapter landed seconds beside the sentence.
