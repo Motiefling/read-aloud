@@ -34,7 +34,8 @@ def main(argv=None) -> int:
         return EXIT_CODE
     shown = settings.server.frontend
     app = create_app(deps, pwa_dir=PROJECT_ROOT / shown, preview_dir=PROJECT_ROOT / "web" if shown == "pwa" else None)
-    uvicorn.run(app, host=a.host, port=a.port or settings.server.port, log_level="info")
+    uvicorn.run(app, host=a.host, port=a.port or settings.server.port, log_level="info",
+                timeout_graceful_shutdown=settings.server.stop_after_s)
     return 0
 
 

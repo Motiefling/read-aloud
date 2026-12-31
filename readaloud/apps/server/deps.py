@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from ...adapters.audio.mp3_in_mp4 import Mp3InMp4
 from ...adapters.documents.registry import document_readers
 from ...adapters.identity.tailscale import TailscaleIdentity
 from ...adapters.persistence.sqlite import SqliteStore
@@ -15,6 +16,7 @@ from ...base.config import UploadSettings
 from ...base.models import VoicePreset
 from ...core.ports.document import DocumentReader
 from ...core.validation import ValidationConfig
+from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
 
 
@@ -46,6 +48,7 @@ class ServerDeps:
     document_readers: tuple[DocumentReader, ...] = field(default_factory=document_readers)   # files people can add
     uploads: UploadSettings = field(default_factory=UploadSettings)
 
+    seekable: SeekableFiles = field(default_factory=lambda: SeekableFiles(Mp3InMp4()))
     titles: TitleDesk = field(default_factory=TitleDesk)
 
     def now(self) -> str:

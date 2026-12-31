@@ -60,6 +60,11 @@ def test_an_english_book_goes_from_file_to_audio_without_translation(api, tmp_pa
     assert first["title"] == "Chapter 1" and first["stages"]["translate"]["state"] == "skipped"
     text = api.get(f"/api/v2/sections/{first['id']}/text", headers=PORT).json()
     assert text["timed"] and text["lang"] == "en"
+    render = first["render"]
+    assert api.get(render["audio_url"], headers=PORT).headers["content-type"] == "audio/mpeg"
+    exact = api.get(render["seekable_url"], headers=PORT)
+    assert exact.status_code == 200 and (exact.headers["content-type"], exact.content[4:8]) == ("audio/mp4", b"ftyp")
+    assert api.get(render["seekable_url"], headers=ALAN).status_code == 404                 # a private book
     assert text["paragraphs"][1]["sentences"][0]["text"] == "It was a quiet evening, and the lantern burned low."
 
 
