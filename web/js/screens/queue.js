@@ -10,7 +10,7 @@ import { cover } from "../parts/cover.js";
 import { dragHandle } from "../parts/drag-handle.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
-import { current, groups, moved, note, percent, status } from "../queue-model.js";
+import { canPause, current, groups, more, moved, note, percent, status, stopped } from "../queue-model.js";
 
 const EVERY_MS = 10_000;
 
@@ -91,16 +91,20 @@ export function queue({ signal }) {
     h("span", { class: "muted" }, note(item, isCurrent)),
     h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } }))), handle);
 
-  /** "Pause" and "Remove". */
+  /** "25 more", "Pause" and "Remove". */
   function words(item) {
     const id = item.work_id;
-    const pause = () => change(() => api.pauseBook(id, !item.paused), item.paused ? "Back in the queue" : "Paused. You’ll find it at the bottom.");
+    const off = stopped(item);
+    const pause = () => change(() => api.setAhead(id, off ? null : "none"), (now) => toast(off ? "Back in the queue"
+      : now.for_others ? "Paused for you. Somebody else is still listening." : "Paused. You’ll find it at the bottom."));
     const remove = async () => {
       const before = items.slice(0, items.indexOf(item)).map((i) => i.work_id);
       if (await change(() => api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(() => putBack(item, before)) });
     };
+    const n = more(item);
     return h("div", {},
-      h("button", { class: "word", type: "button", "aria-label": `${item.paused ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause", id) }, item.paused ? "Continue" : "Pause"),
+      n > 0 && h("button", { class: "word", type: "button", "aria-label": `Get ${n} more chapters of ${item.title} ready`, onclick: () => change(() => api.getMoreReady(id), `${n} more are on their way`), ...key("more", id) }, `${n} more`),
+      canPause(item) && h("button", { class: "word", type: "button", "aria-label": `${off ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause", id) }, off ? "Continue" : "Pause"),
       h("button", { class: "word", type: "button", "aria-label": `Remove ${item.title} from the queue`, onclick: remove, ...key("remove", id) }, "Remove"));
   }
 

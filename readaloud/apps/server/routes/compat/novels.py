@@ -17,6 +17,7 @@ from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
 from ...narration import start_narration
+from ...ahead import rest_first
 from ..pictures import PICTURES
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
 from .visibility import hidden_works
@@ -59,6 +60,7 @@ async def request_novel(request: NovelRequest, http: Request):
             s.works.add_source(WorkSource(novel_id, source_of(request.url, d.site_aliases),
                                           canonical_url(request.url, d.site_aliases), request.url))
             s.compat.save_state(CompatWorkState(novel_id))
+        rest_first(s, d, uid, novel_id, now)
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)
         s.works.touch_work(novel_id, now)
@@ -157,6 +159,7 @@ async def add_chapters(novel_id: str, request: AddChaptersRequest, http: Request
         if request.max_chapters:
             step = f"Queued — scraping {request.max_chapters} more chapters"
         s.compat.add_job(_job(job_id, novel_id, "scrape", "queued", step, now))
+        rest_first(s, d, user_id(http), novel_id, now)
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)
         s.works.touch_work(novel_id, now)

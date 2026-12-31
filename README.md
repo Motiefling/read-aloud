@@ -175,7 +175,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   validate (the gate before TTS), render (layout + alignment file)
     validation/            # the checks: missing, CJK, pinyin, length band, loops, duplicates
     worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)
-    queue/                 # lease rules, queue service, lease inputs, result recording
+    queue/                 # lease rules, chapters ahead of each listener, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
     uploads.py             # rules for uploaded files: language, chapter length, identity
     part.py                # only some pages or chapters of an uploaded file

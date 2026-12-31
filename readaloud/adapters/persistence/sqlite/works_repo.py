@@ -52,6 +52,7 @@ class SqliteWorkRepository:
             f"DELETE FROM entry_tags WHERE entry_id IN ({ent})",
             f"DELETE FROM listened_sections WHERE entry_id IN ({ent})",
             f"DELETE FROM progress WHERE entry_id IN ({ent})",
+            f"DELETE FROM ready_ahead WHERE entry_id IN ({ent})",
             "DELETE FROM library_entries WHERE work_id = ?",
             "DELETE FROM notes WHERE work_id = ?",
             f"DELETE FROM jobs WHERE section_id IN ({sec})",

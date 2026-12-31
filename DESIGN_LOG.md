@@ -74,8 +74,8 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
-- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Built: folding
-  away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
+- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
+  away books with nothing to do is live (2026-12-31). Built, not deployed: chapters ahead of each listener (migration 0009, which only adds a table and an index).
 - **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
 - **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar. Open: the Add
@@ -1352,6 +1352,30 @@ turns between books (still makes everything).
 - Folds stay open while the screen updates. From the keyboard, pausing a book lands on the fold it went into.
 
 **Tests:** `tests/web/test_queue.py`.
+
+**Step 2, chapters ahead (migration 0009):** a plan per person and book (`ready_ahead`) says how many chapters to keep ready (10, 25, 50 or the whole book; `queue.ready_ahead`, 25) and holds the
+stretch being made now. When half of it is used up the stretch moves on, so chapters come in batches. Jobs outside every stretch stay pending: nothing is queued again.
+- **Order:** a single chapter somebody asked for (try again, narrate again), then everybody's next chapters, then the rest of whole books, each from the top of the queue down.
+- **Voices:** a stretch is narrated only in the voice its listener hears. The translation is shared.
+- **Trying one chapter again** of a book that isn't on one's shelf doesn't put it there, and makes only that chapter.
+- **Defaults:** web novels 25 ahead, files whole. A book without any plan is made to the end as before, so the migration changes nothing by itself. A paused book stays paused until somebody
+  presses "Continue", which makes 25 chapters, not all of it.
+- **Pausing** is personal while somebody else is listening, otherwise the book's. Whoever starts on a book made for others gets a plan too, or they would run out where the others stopped.
+- **Privacy:** the queue says only that a book is made "for another listener", never who or where they are.
+- **In the app:** "Chapters ready ahead" in a book's menu (it replaces "Add to the queue"), and "25 more" in the queue for a book that rests.
+
+**Measured** on a made-up database (39 novels, 124,800 chapters, 68,640 waiting, 78 plans, in the cloud): a worker's question takes 1 to 2 ms when everything rests. Without plans it is as before (about
+50 ms for narration, both versions). What the plans add to the queue page is 0.15 to 0.25 s for all 39 books.
+**Tried on a copy of the real library** on Alan's server (126 books, 130,962 chapters, 33 paused): the first 300 translation jobs come in the same order as before; the migration takes 5.5 s and changes no
+count; with all 33 paused books continued the queue page takes 0.33 s, and a worker's question 2 ms for translation and 41 ms for narration.
+A rehearsal of the trial found one slow question before going live: with a single chapter asked for by itself in a book of 1,000, SQLite read all waiting jobs once for each chapter, about a second a
+time. The query now names its index (0.7 ms), and a test counts its steps.
+
+**Tests:** `tests/compat/test_ahead.py` (Alan's story from start to end, two listeners, two voices), `tests/unit/core/test_ahead.py`, and a random comparison of the SQL with the core rule in
+`test_lease_candidates.py`; also with SQLite 3.45.1, the server's version.
+
+**Limits:** the first app's pause and resume know nothing of plans: resuming there a book nobody chose anything for makes all of it. A failed chapter isn't tried again by itself and leaves a gap in the
+stretch. Getting chapters from the site still fetches all that were asked for; only translation and narration wait.
 
 ### D43 (2026-12-31): Paragraphs the site cut in two
 

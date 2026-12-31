@@ -125,18 +125,19 @@ def input_hash(s: Session, section_id: str, stage: Stage) -> str:
     return rec.input_hash if rec else legacy_hash(None)
 
 
-def enqueue_translate(s: Session, section_id: str, now: str) -> None:
+def enqueue_translate(s: Session, section_id: str, now: str, *, asked: bool = False) -> None:
     s.queue.finish_active(section_id, JobState.CANCELLED, now)
     s.queue.enqueue(section_id, Stage.TRANSLATE, now, input_hash=input_hash(s, section_id, Stage.TRANSLATE),
-                    config_hash=legacy_hash(None))
+                    config_hash=legacy_hash(None), priority_hint=int(asked))
 
 
-def enqueue_render(s: Session, d: ServerDeps, section_id: str, now: str) -> None:
+def enqueue_render(s: Session, d: ServerDeps, section_id: str, now: str, *, asked: bool = False) -> None:
     presets = narrations_wanted(s, d, s.works.get_work(s.works.section(section_id).work_id), now)
     s.queue.finish_active(section_id, JobState.CANCELLED, now)
     for preset in presets:
         s.queue.enqueue(section_id, Stage.RENDER, now, render_key=preset.hash,
-                        input_hash=input_hash(s, section_id, Stage.SPEECH_PREP), config_hash=legacy_hash(None))
+                        input_hash=input_hash(s, section_id, Stage.SPEECH_PREP), config_hash=legacy_hash(None),
+                        priority_hint=int(asked))
 
 
 def enqueue_eligible(s: Session, d: ServerDeps, work_id: str, now: str) -> None:
