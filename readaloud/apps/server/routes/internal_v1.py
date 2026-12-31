@@ -60,7 +60,11 @@ def _preset(s, render_key: str) -> VoicePreset | None:
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
-        titles = d.titles.lease(d)
+        try:
+            titles = d.titles.lease(d)
+        except Exception:                # the chapters are leased already: they still have to reach the worker
+            log.exception("no titles handed out")
+            titles = None
         if titles is not None:
             out.append(titles)
     return out
@@ -198,7 +202,11 @@ async def results(request: Request):
 def _record(d: ServerDeps, msg) -> dict | JSONResponse:
     """In a thread: waiting for the database or the share here would stop every other request."""
     if d.titles.owns(msg.lease_id):
-        d.titles.record(d, msg)
+        try:
+            d.titles.record(d, msg)
+        except Exception as e:           # they are found again; an error would leave the worker thinking it is busy
+            log.exception("titles not recorded")
+            return Ack(accepted=False, reason=f"{type(e).__name__}: {e}").model_dump(mode="json")
         return Ack(accepted=True).model_dump(mode="json")
     now = d.now()
     try:

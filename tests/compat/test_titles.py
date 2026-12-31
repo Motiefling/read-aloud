@@ -80,6 +80,36 @@ def test_a_title_changed_meanwhile_stays(book):
         assert s.works.get_work(work).title == "My own name"
 
 
+def test_a_chapter_title_someone_typed_meanwhile_stays(book):
+    client, deps, dipper, *_ = book
+    got, = titles(client)
+    with deps.store.session() as s:
+        s.works.set_translated_title(dipper, "My own title")
+    answer(client, got, {dipper: "The Big Dipper"})
+    assert stored(deps, dipper) == "My own title"
+
+
+def test_trouble_with_titles_does_not_lose_the_chapters(server, monkeypatch):
+    client, deps, *_ = server
+
+    def trouble(d):
+        raise RuntimeError("the database is locked")
+
+    monkeypatch.setattr(deps.titles, "lease", trouble)
+    assert [x["input"]["type"] for x in lease(client, "translate", **CAN)] == ["translate"]
+
+
+def test_titles_that_cannot_be_stored_are_only_refused(book, monkeypatch):
+    client, deps, dipper, *_ = book
+    got, = titles(client)
+
+    def trouble(*_):
+        raise RuntimeError("the database is locked")
+
+    monkeypatch.setattr(deps.titles, "record", trouble)
+    assert answer(client, got, {dipper: "The Big Dipper"})["accepted"] is False
+
+
 def test_the_worker_answers_titles_and_chapters_together(server):
     from pathlib import Path
 

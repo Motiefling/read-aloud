@@ -95,7 +95,8 @@ class TitleDesk:
                     continue
                 if kind == "section":
                     section = s.works.section(id)
-                    if section is not None and section.title == title:     # not changed meanwhile
+                    if section is not None and section.title == title \
+                            and T.needs_english(title, section.title_translated):            # nobody changed it meanwhile
                         s.works.set_translated_title(id, T.join(number, text))
                 else:
                     work = s.works.get_work(id)
