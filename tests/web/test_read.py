@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from .made_up import Server
+from .made_up import Server, until
 from .test_player import _resume
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -40,11 +40,12 @@ def test_a_tap_goes_to_that_sentence(page, site):
     _open(page, site)
     page.get_by_text("Sentence 109 ").click()
     expect(page.locator(NOW)).to_contain_text("Sentence 109 ")
-    page.wait_for_function("import('/js/player/player.js').then((m) => Math.abs(m.player.position - 872) < 1)")
+    until(page, "import('/js/player/player.js').then((m) => Math.abs(m.player.position - 872) < 1)")
 
 
 def test_scrolling_away_stops_following_until_asked(page, site):
     _open(page, site)
+    expect(page.locator(NOW)).to_be_visible()
     page.wait_for_function(IN_VIEW)
     page.wait_for_timeout(500)
     page.locator(".read .text").hover()
@@ -58,6 +59,36 @@ def test_scrolling_away_stops_following_until_asked(page, site):
     back.click()
     page.wait_for_function(IN_VIEW)
     expect(back).to_be_hidden()
+
+
+def test_the_keyboard_goes_from_sentence_to_sentence(page, site):
+    _open(page, site)
+    now = page.locator(NOW)
+    expect(now).to_contain_text("Sentence 106 ")
+    expect(page.locator("article [tabindex='0']")).to_have_count(1)
+    now.focus()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    target = page.get_by_role("button", name="Sentence 108 ")
+    expect(target).to_be_focused()
+    expect(now).to_contain_text("Sentence 106 ")
+    page.keyboard.press(" ")
+    expect(now).to_contain_text("Sentence 108 ")
+    expect(page.get_by_role("button", name="Back to the voice")).to_be_hidden()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    expect(now).to_contain_text("Sentence 107 ")
+
+
+def test_dragging_the_scrollbar_stops_following(page, site):
+    _open(page, site)
+    expect(page.locator(NOW)).to_be_visible()
+    page.add_style_tag(content=".read .text { border-right: 20px solid; }")      # stands where a scrollbar is; the test browser hides them
+    box = page.locator(".read .text").bounding_box()
+    page.mouse.click(box["x"] + 5, box["y"] + 200)
+    expect(page.get_by_role("button", name="Back to the voice")).to_be_hidden()
+    page.mouse.click(box["x"] + box["width"] - 8, box["y"] + 200)
+    expect(page.get_by_role("button", name="Back to the voice")).to_be_visible()
 
 
 def test_the_next_chapter_brings_its_own_text(page, site):

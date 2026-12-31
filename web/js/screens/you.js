@@ -1,11 +1,12 @@
 /** The person's own settings, and the two that count for everybody: the voice and gaming mode. */
-import { act } from "../actions.js";
+import { act, inTurn } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
 import { speed } from "../format.js";
 import { pill } from "../parts/buttons.js";
 import { icon } from "../parts/icons.js";
 import { loading, problem } from "../parts/notice.js";
+import { follow } from "../parts/player-parts.js";
 import { toast } from "../parts/toast.js";
 import { nearestSpeed, player, SPEED } from "../player/player.js";
 import { choose, chosen } from "../theme.js";
@@ -23,7 +24,7 @@ export function you({ signal }) {
     try {
       const [me, voices, gaming] = await Promise.all([api.me(), api.voices(), api.gaming()]);
       if (signal.aborted) return;
-      rest.replaceChildren(usualSpeed(me.settings.playback_speed), gamingMode(gaming), voiceList(voices, signal));
+      rest.replaceChildren(usualSpeed(me.settings.playback_speed, signal), gamingMode(gaming), voiceList(voices, signal));
     } catch (error) {
       if (!signal.aborted) rest.replaceChildren(problem(error, load));
     }
@@ -49,7 +50,7 @@ function choices(label, options, now, pick) {
   return el;
 }
 
-function usualSpeed(saved) {
+function usualSpeed(saved, signal) {
   player.usualSpeed ??= saved ?? SPEED.usual;
   const now = h("span", { class: "speed-now", role: "status" });
   let timer;
@@ -61,18 +62,20 @@ function usualSpeed(saved) {
   };
   const step = (sign, label, by) => h("button", { class: "round", type: "button", "aria-label": label, onclick: change(by) }, sign);
   const show = () => { now.textContent = speed(player.usualSpeed); };
-  show();
+  follow(signal, show, "change"); // the player beside this page changes it too
   return group("Speed for new books", h("div", { class: "speed" }, step("−", "Slower", -SPEED.step), now, step("+", "Faster", SPEED.step)),
     h("p", { class: "muted" }, "A book you have started keeps its own speed. Changing the speed in the player changes this one too."));
 }
 
 function gamingMode(setting) {
+  const next = inTurn();
   const why = h("p", { class: "muted" }, GAMING[setting][1]);
-  const pick = (to) => act(api.setGaming(to), () => { setting = to; why.textContent = GAMING[to][1]; });
+  const pick = (to) => next(() => act(api.setGaming(to), () => { setting = to; why.textContent = GAMING[to][1]; }));
   return group("Gaming mode", choices("Gaming mode", Object.entries(GAMING).map(([value, [name]]) => [value, name]), () => setting, pick), why);
 }
 
 function voiceList({ current_voice: now, voices }, signal) {
+  const next = inTurn();
   const sample = new Audio();
   let heard; // the voice whose sample plays
   const rows = new Map();
@@ -89,7 +92,7 @@ function voiceList({ current_voice: now, voices }, signal) {
       toast(`${voice.name}’s sample didn’t load`);
     });
   };
-  const pick = async (voice) => {
+  const pick = (voice) => next(async () => {
     const before = now;
     if (await act(api.chooseVoice(voice.id))) {
       now = voice.id;
@@ -97,7 +100,7 @@ function voiceList({ current_voice: now, voices }, signal) {
       toast(`${voice.name} will read new chapters`, old && old !== voice && { name: "Undo", go: () => pick(old) });
     }
     show();
-  };
+  });
   const row = (voice) => {
     const radio = h("input", { type: "radio", name: "voice", onchange: () => pick(voice) });
     const listen = h("button", { class: "listen", type: "button", onclick: () => hear(voice) });

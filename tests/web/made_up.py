@@ -45,6 +45,16 @@ def text(timed=True):
         {"block_id": f"b{p}", "sentences": [one(p * 3 + k) for k in range(3)]} for p in range(CHAPTER_S // SENTENCE_S // 3)]}
 
 
+def until(page, script, tries=100):
+    """Waits for an async script to answer true. Playwright's wait_for_function doesn't wait for a
+    promise: it takes the promise itself for a yes."""
+    for _ in range(tries):
+        if page.evaluate(script):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(f"never true: {script}")
+
+
 def silence(seconds):
     out = io.BytesIO()
     with wave.open(out, "wb") as w:

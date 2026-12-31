@@ -156,6 +156,39 @@ def test_a_change_that_fails_can_be_tried_again(page, site, book):
     assert _fixes(page, site, book) == {("甲", "A", False)}
 
 
+def test_the_other_kind_and_back_shows_what_was_just_typed(page, site, book):
+    page.request.post(f"{site}/api/novels/{book}/replacements/pre", data={"find_text": "甲", "replace_text": "A"})
+    page.goto(f"{site}/#/words/{book}")
+    use = _card(page, "甲").get_by_label("Use instead")
+    held = []
+    page.route("**/api/replacements/**", lambda r: held.append(r))
+    use.fill("Jia")
+    page.get_by_role("button", name="Pronunciation").click()
+    page.get_by_role("button", name="Translation").click()
+    page.wait_for_timeout(200)
+    held[0].continue_()
+    expect(_card(page, "甲").get_by_label("Use instead")).to_have_value("Jia")
+
+
+def test_a_fix_that_could_not_be_narrowed_leaves_nothing_behind(page, site, book):
+    page.request.post(f"{site}/api/novels/{book}/replacements/pre", data={"find_text": "甲", "replace_text": "A", "is_global": True})
+    page.goto(f"{site}/#/words/{book}")
+    refused = []
+
+    def once(route):
+        if route.request.method == "DELETE" and not refused:
+            refused.append(route.fulfill(status=503))
+        else:
+            route.continue_()
+
+    page.route("**/api/replacements/**", once)
+    every = _card(page, "甲").get_by_label("Use in every book")
+    with page.expect_response(lambda r: r.request.method == "DELETE" and r.ok):
+        every.click()
+    expect(every).to_be_checked()
+    assert [(r["find_text"], r["is_global"]) for r in page.request.get(f"{site}/api/novels/{book}/replacements/pre").json()] == [("甲", True)]
+
+
 def test_the_book_menu_and_chapter_menu_lead_here(page, site, book):
     page.goto(f"{site}/#/book/{book}")
     page.get_by_role("button", name="More for this book").click()

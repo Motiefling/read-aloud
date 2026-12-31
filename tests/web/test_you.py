@@ -70,6 +70,40 @@ def test_a_voice_that_could_not_be_chosen_is_not_shown_as_chosen(page, site):
     expect(page.get_by_role("radio", name="Bella")).to_be_checked()
 
 
+def test_quick_choices_are_sent_one_after_the_other(page, site):
+    _open(page, site)
+    held = []
+    page.route("**/worker/gaming", lambda r: held.append(r))
+    page.route("**/voices/select", lambda r: held.append(r))
+
+    def answer(first, second):
+        page.wait_for_timeout(150)
+        assert len(held) == 1, "the second waits for the first"
+        assert held[0].request.post_data_json.items() >= first.items()
+        held.pop().fulfill(json={})
+        page.wait_for_timeout(150)
+        assert held[0].request.post_data_json.items() >= second.items()
+        held.pop().fulfill(json={})
+
+    page.get_by_role("button", name="On", exact=True).click()
+    page.get_by_role("button", name="Off", exact=True).click()
+    answer({"gaming": "on"}, {"gaming": "off"})
+    expect(page.get_by_role("button", name="Off", exact=True)).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("radio", name="George").click()
+    page.get_by_role("radio", name="Bella").click()
+    answer({"voice": "bm_george"}, {"voice": "af_bella"})
+    expect(page.locator(".toast")).to_contain_text("Bella will read")
+    expect(page.get_by_role("radio", name="Bella")).to_be_checked()
+
+
+def test_the_speed_follows_the_player_beside_it(page, site):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    _open(page, site)
+    expect(page.locator(".you .speed-now")).to_have_text("2x")
+    page.evaluate("import('/js/player/player.js').then((m) => m.player.setSpeed(1.5))")
+    expect(page.locator(".you .speed-now")).to_have_text("1.5x")
+
+
 def test_one_sample_at_a_time(page, site):
     _open(page, site)
     page.get_by_role("button", name="Hear Bella").click()

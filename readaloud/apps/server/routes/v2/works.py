@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
 from .....core.catalog import can_see
-from .....core.read_along import read_along
+from .....core.read_along import is_of_this_text, read_along
 from ...section_docs import section_doc
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
@@ -167,10 +167,12 @@ def get_text(section_id: str, http: Request):
         doc = section_doc(s, d, sec, s.works.get_work(sec.work_id))
         rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]
         render = s.works.latest_render(section_id)
+        prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
     if doc is None or doc.translation is None:
         raise HTTPException(404, "no translated text for this section")
     times = None
-    if render is not None and render.audio_key and render.alignment.value == "full":
+    if render is not None and render.audio_key and render.alignment.value == "full" \
+            and (doc.speech is None or is_of_this_text(render, prepared)):
         raw = d.files.read_text(render.audio_key.rsplit(".", 1)[0] + ".align.json")
         times = json.loads(raw) if raw else None
     paragraphs, timed = read_along(doc, rules, times)

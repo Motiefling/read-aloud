@@ -936,8 +936,8 @@ The timing file has times and lengths but no words, so `core/read_along.py` spli
 `render_input` did and matches the two.
 - It shows the translation, not the respelled words of the pronunciation fixes, and puts back the closing
   quotes that the narrator's sentence split drops.
-- The times are used only if the sentences are the same ones per paragraph and most have the same length. A fix
-  added later changes a few lengths; another translation changes nearly all, and then nothing is marked.
+- The times are used only if the sentences are the same ones per paragraph and as long as they were. For text of
+  the old app, whose spoken form isn't stored, a few may differ, since a fix may have been added later.
 
 **Limits:**
 - Chapters narrated by the old app have no times. Their text shows, with a line saying why nothing is marked;
@@ -954,5 +954,17 @@ The timing file has times and lengths but no words, so `core/read_along.py` spli
 phone (sound with the screen off, lock-screen buttons, the water lock), serve `web/` and retire the old service
 worker, and decide whether offline use is needed on the first day.
 
-**Tests:** `tests/web/test_you.py` (6), `test_notes_words.py` (9), `test_read.py` (8), 21 more widths in
-`test_wide.py`, `tests/unit/core/test_read_along.py` (7) and one in `tests/compat/test_api_v2.py`.
+**Fixed after GitHub's automatic review of the pull request** (9 findings, all real):
+- The times of older audio could be put on newer text whose sentences happened to be as long. They are now used only
+  when the audio was made from the text the chapter has now, going by the recorded hashes.
+- A shorter respelling can move the point where a very long sentence is cut. Such a paragraph is now shown as
+  it was narrated.
+- Sentences in read along can be reached and chosen with the keyboard, and dragging the scrollbar also stops
+  the page from following.
+- Quick changes to gaming mode, the voice or a word fix go to the server one after the other, and the fixes
+  are read again only after the last one is saved. A fix that can't be moved to one book leaves no copy behind.
+- The speed on the You page follows the player beside it.
+
+**Tests:** `tests/web/test_you.py` (8), `test_notes_words.py` (11), `test_read.py` (10), 21 more widths in
+`test_wide.py`, `tests/unit/core/test_read_along.py` (10) and one in `tests/compat/test_api_v2.py`. Some waits in the
+browser tests were waiting for nothing: Playwright takes a promise for a yes. They now use `made_up.until`.

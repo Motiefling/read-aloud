@@ -1,8 +1,8 @@
 """Read-along: the text shown, matched to the times of the narration, whatever happened since."""
 
-from readaloud.base.models import Block, ReplacementRule, SectionDoc, TextLayer, VoicePreset
+from readaloud.base.models import Block, Render, ReplacementRule, SectionDoc, StageRecord, TextLayer, VoicePreset
 from readaloud.core.queue.inputs import render_input
-from readaloud.core.read_along import read_along
+from readaloud.core.read_along import is_of_this_text, read_along
 from readaloud.core.stages import render as R
 from readaloud.core.stages import speech_prep
 
@@ -66,6 +66,27 @@ def test_a_paragraph_the_rules_split_differently_is_shown_as_narrated():
     doc = _doc(rules=rules)
     paragraphs, timed = read_along(doc, rules, _narrate(doc))
     assert timed and _words(paragraphs)[1] == ["It rained.", "Hard."]
+
+
+def test_a_long_sentence_cut_elsewhere_is_shown_as_narrated():
+    text = "Nguyen " * 30 + "walked on, " + "and the road went over the hill, " * 9 + "Nguyen said."
+    doc = _doc((("b1", text),), SAY)
+    align = _narrate(doc)
+    paragraphs, timed = read_along(doc, SAY, align)
+    assert timed and len(align["sentences"]) == 2
+    assert [len(s) for s in _words(paragraphs)[0]] == [s["chars"] for s in align["sentences"]]
+
+
+def test_times_need_every_sentence_as_long_as_it_was():
+    other = _doc((TEXT[0], ("b2", "It poured down."), TEXT[2]))
+    assert read_along(other, [], _narrate(_doc()))[1] is False
+
+
+def test_which_audio_belongs_to_the_text():
+    now = StageRecord("s", "speech_prep", "done", "made-from", "c", "", output_hash="layer")
+    for made_from, fits in (("layer", True), ("made-from", True), ("another", False)):
+        assert is_of_this_text(Render("s", "p", made_from, "full", ""), now) is fits
+    assert not is_of_this_text(Render("s", "p", "layer", "full", ""), None)
 
 
 def test_old_text_narrated_again_keeps_its_lines_and_survives_a_later_rule():

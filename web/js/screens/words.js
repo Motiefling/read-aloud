@@ -1,5 +1,5 @@
 /** Word fixes: words to swap before a chapter is translated or narrated. Everybody shares them. */
-import { act } from "../actions.js";
+import { act, inTurn } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
 import { button, pill } from "../parts/buttons.js";
@@ -12,6 +12,8 @@ const KINDS = {
   post: { name: "Pronunciation", help: "Swaps words in the English text just before it is narrated. Spell them the way they should sound." },
 };
 
+const next = inTurn(); // one save at a time, each compared with what the last one left
+
 /** With a book: its fixes and the ones for every book. Without: only those. */
 export function words({ args: [workId], signal }) {
   let kind = "pre";
@@ -22,8 +24,8 @@ export function words({ args: [workId], signal }) {
   const list = h("div", { class: "fixes" });
   if (workId) api.work(workId).then((b) => { about.textContent = `For ${b.title}`; }, () => {});
 
-  async function show(next) {
-    kind = next;
+  async function show(to) {
+    kind = to;
     view.abort();
     view = new AbortController();
     const mine = view.signal;
@@ -31,6 +33,8 @@ export function words({ args: [workId], signal }) {
     help.textContent = KINDS[kind].help;
     list.replaceChildren(loading("Loading the fixes"));
     try {
+      await next(() => {}); // what was typed last may still be on its way
+      if (mine.aborted) return;
       const fixes = await api.fixes(workId, kind);
       if (mine.aborted) return;
       const place = { workId, kind, signal: mine, again: () => { if (!mine.aborted) show(kind); } };
@@ -69,9 +73,7 @@ function saved(fix, place) {
   const { kind, workId, signal, again } = place;
   const { find, every, parts, values } = boxes(fix, place);
   const card = h("div", { class: "fix", onchange: () => save() }, parts);
-  let last = Promise.resolve(); // one change at a time, each compared with what the last one left
-
-  const save = () => { last = last.then(change); };
+  const save = () => next(change);
 
   async function change() {
     if (!fix) return;
@@ -85,7 +87,12 @@ function saved(fix, place) {
 
   async function narrow(now) {
     const own = await api.addFix(workId, kind, now);
-    await api.deleteFix(kind, fix.id);
+    try {
+      await api.deleteFix(kind, fix.id);
+    } catch (error) {
+      await api.deleteFix(kind, own.id).catch(again); // take it back, or show what the server has now
+      throw error;
+    }
     return own;
   }
 
@@ -93,10 +100,10 @@ function saved(fix, place) {
     const gone = fix;
     if (!await act(api.deleteFix(kind, gone.id))) { find.value = gone.find_text; return; }
     fix = null;
-    const next = card.nextElementSibling ?? card.previousElementSibling;
+    const near = card.nextElementSibling ?? card.previousElementSibling;
     const here = card.contains(document.activeElement);
     card.remove();
-    if (here) next?.querySelector("input")?.focus();
+    if (here) near?.querySelector("input")?.focus();
     const undo = async () => { if (await act(api.addFix(workId, kind, gone), "The fix is back")) again(); };
     toast(`Deleted the fix for ${gone.find_text}`, { name: "Undo", go: undo });
   }

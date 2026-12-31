@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from .made_up import Server
+from .made_up import Server, until
 from .test_player import PLAYER, _now
 from .test_shelf import _shelf, _titles
 
@@ -144,7 +144,7 @@ def test_pressing_play_wins_from_a_newer_place_that_is_still_loading(desk, site)
     server = Server(desk)
     desk.goto(site)
     expect(_dock(desk)).to_contain_text("Lantern 1126")
-    desk.wait_for_function(PLAYER % "player.playing === false")
+    until(desk, PLAYER % "player.playing === false")
     desk.route("**/library/say/progress", lambda r: r.fulfill(json=NEWER) if r.request.method == "GET" else r.fulfill(json={}))
     server.hold = "/sections/s1200$"
     with desk.expect_request("**/sections/s1200"):

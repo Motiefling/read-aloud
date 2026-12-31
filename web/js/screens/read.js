@@ -20,7 +20,7 @@ export const read = withPlayer((signal) => {
   let keepUp = true; // until the reader scrolls
   const place = h("p", { class: "muted" });
   const rest = h("p", {});
-  const text = h("article", { onclick: jump });
+  const text = h("article", { onclick: (e) => { if (getSelection().isCollapsed) jump(e.target); }, onkeydown: keys }); // selecting words isn’t a tap
   const page = h("div", { class: "text", tabindex: 0, role: "region", "aria-label": "Chapter text" }, text);
   const again = h("button", { class: "btn main return", type: "button", hidden: true, onclick: () => { stay(true); show(); } }, "Back to the voice");
 
@@ -41,7 +41,7 @@ export const read = withPlayer((signal) => {
       const found = await api.sectionText(section.id);
       if (signal.aborted || shown !== section) return;
       const sentence = ({ text: words, start_s: start }) => {
-        const el = h("span", { class: found.timed && "timed" }, words);
+        const el = h("span", found.timed ? { class: "timed", role: "button", tabindex: -1 } : {}, words);
         if (found.timed) spots.push({ el, start });
         return el;
       };
@@ -75,6 +75,7 @@ export const read = withPlayer((signal) => {
     if (el !== current) {
       current?.removeAttribute("aria-current");
       el?.setAttribute("aria-current", "true");
+      if (el && !text.contains(document.activeElement)) reach(el);
       current = el;
     }
     if (el && keepUp) bringIn(el);
@@ -87,16 +88,31 @@ export const read = withPlayer((signal) => {
     page.scrollTo({ top: page.scrollTop + line.top - box.top - box.height * 0.2, behavior: calm.matches ? "auto" : "smooth" });
   }
 
-  function jump(e) {
-    const spot = spots.find((s) => s.el === e.target);
-    if (!spot || !getSelection().isCollapsed) return; // selecting words isn't a tap
+  function jump(el) {
+    const spot = spots.find((s) => s.el === el);
+    if (!spot) return;
     stay(true);
     player.seek(spot.start);
+  }
+
+  /** Tab stops at one sentence, not at hundreds: the arrows go on from there. */
+  function reach(el) {
+    text.querySelector('[tabindex="0"]')?.setAttribute("tabindex", -1);
+    el.setAttribute("tabindex", 0);
+  }
+
+  function keys(e) {
+    const i = spots.findIndex((s) => s.el === e.target);
+    const to = spots[i + { ArrowRight: 1, ArrowLeft: -1 }[e.key]]?.el;
+    if (i < 0 || !(to || e.key === "Enter" || e.key === " ")) return;
+    e.preventDefault();
+    if (to) { reach(to); to.focus(); } else { e.stopPropagation(); jump(e.target); }
   }
 
   for (const name of ["wheel", "touchmove", "keydown"]) {
     page.addEventListener(name, (e) => { if (name !== "keydown" || /^(Arrow|Page|Home|End| )/.test(e.key)) stay(false); }, { signal, passive: true });
   }
+  page.addEventListener("pointerdown", (e) => { if (e.target === page && e.offsetX >= page.clientWidth) stay(false); }, { signal }); // the scrollbar
   follow(signal, () => {
     if (!player.section) return;
     place.textContent = `Chapter ${count(player.number)}, ${player.book.title}`;
