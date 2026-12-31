@@ -39,6 +39,19 @@ def test_chapters_of_a_novel(api):
     assert whole["work_id"] != id and _add(api, data) == {"work_id": whole["work_id"], "known": True}
 
 
+def test_a_file_that_was_looked_into_is_not_read_again(api, monkeypatch):
+    epub = next(r for r in api.deps.document_readers if r.id == "epub")
+    read, real = [], type(epub).read
+    monkeypatch.setattr(type(epub), "read", lambda self, data: read.append(1) or real(self, data))
+    data = novel(5)
+    _look(api, data)
+    _part(api, data, chapters="2")
+    assert len(read) == 1 and api.deps.looked_into is None
+    _look(api, data)
+    other = _part(api, novel(4), chapters="2")["work_id"]
+    assert len(read) == 3 and len(_sections(api, other)) == 1
+
+
 def test_what_cant_be_chosen(api):
     data = novel(3)
     assert "no pages of its own" in _part(api, data, pages="1", code=422)["detail"]

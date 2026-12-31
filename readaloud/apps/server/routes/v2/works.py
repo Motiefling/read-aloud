@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from .....base.vocab import Stage
 from .....core.catalog import can_see
 from ..pictures import PICTURES
-from .entries import cover_url, entry_out
+from .entries import cover_url, entry_out, reading_out
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
@@ -90,7 +90,7 @@ def get_work(work_id: str, http: Request):
         out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts)
                    if entry is not None and entry.removed_at is None else None,
                    sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
-                   reading=dict(zip(("done", "of"), deps(http).scans.progress[work_id])) if work_id in deps(http).scans.progress else None,
+                   reading=reading_out(deps(http), work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out

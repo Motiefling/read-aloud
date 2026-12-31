@@ -98,6 +98,17 @@ def test_what_the_worker_is_doing(page, site, worker, says, first_note):
     expect(line).to_contain_text(says) if says else expect(line).to_have_count(0)
 
 
+def test_files_are_finished_and_novels_wait_for_new_chapters(page, site):
+    scan = {**_item("c", "Paper", 0, sections=0), "kind": "upload_pdf", "acquire_state": "pending"}
+    Queue(page, [{**_item("a", "Book", 5, sections=5), "kind": "upload_epub"}, {**_item("b", "Novel", 5, sections=5), "kind": "web_serial"},
+                 {**_item("f", "Odd", 4, rest="failed", sections=5), "kind": "upload_pdf"},
+                 {**scan, "reading": {"done": 2, "of": 12}}, {**scan, "title": "Smudge", "work_id": "d", "acquire_state": "failed"}])
+    _open(page, site)
+    expect(page.locator(".queue li .muted")).to_have_text([
+        "Finished, 5 of 5 ready", "Waiting for new chapters, 5 of 5 ready", "Some chapters failed, 4 of 5 ready",
+        "Reading the scan: page 3 of 12", "Couldn’t read this scan"])
+
+
 def test_moving_keeps_the_keyboard_on_the_book(page, site):
     q = Queue(page, THREE)
     _open(page, site)

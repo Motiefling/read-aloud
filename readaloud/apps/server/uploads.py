@@ -52,6 +52,7 @@ def look_into(d: ServerDeps, data: bytes, filename: str) -> Contents:
     except OnlyPictures as e:
         return Contents(title_of(_if_readable(reader, e), filename), e.about.page_count, [])
     language_of(doc, d.uploads.languages)            # better refused now than after choosing
+    d.looked_into = (content_hash(data), doc)        # most likely it is added next, and a long PDF takes long to read
     return Contents(title_of(doc, filename), doc.page_count, chapters_of(doc, d.uploads.max_chapter_chars))
 
 
@@ -59,6 +60,11 @@ def _if_readable(reader: DocumentReader, e: OnlyPictures) -> Document:
     if not reader.reads_pictures:
         raise DocumentError(f"{e} This server isn’t set up to read scans.") from None
     return e.about
+
+
+def _whole(d: ServerDeps, reader: DocumentReader, data: bytes) -> Document:
+    known, d.looked_into = d.looked_into, None       # one file at a time, and not longer than it takes to add it
+    return known[1] if known and known[0] == content_hash(data) else reader.read(data)
 
 
 def _read_part(d: ServerDeps, reader: DocumentReader, data: bytes, pages: str, chapters: str
@@ -71,7 +77,7 @@ def _read_part(d: ServerDeps, reader: DocumentReader, data: bytes, pages: str, c
         raise DocumentError("This kind of file has no pages of its own. Choose chapters instead.")
     part = part_of("page", pages, reader.count_pages(data)) if pages.strip() else None
     try:
-        doc = reader.read_pages(data, frozenset(part.numbers)) if part else reader.read(data)
+        doc = reader.read_pages(data, frozenset(part.numbers)) if part else _whole(d, reader, data)
     except OnlyPictures as e:
         doc = _if_readable(reader, e)
         if chapters.strip():

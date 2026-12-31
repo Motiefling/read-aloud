@@ -196,6 +196,7 @@ class LibraryEntryOut(BaseModel):
     title: str
     original_title: str | None = None
     source_lang: str
+    kind: str
     acquire_state: str
     visibility: str
     cover_url: str | None = None
@@ -233,6 +234,9 @@ class QueueItemOut(BaseModel):
     original_title: str | None = None
     source_lang: str
     cover_url: str | None = None
+    kind: str
+    acquire_state: str
+    reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     position: int
     paused: bool
     sections: int
@@ -287,4 +291,5 @@ class ApiIndex(BaseModel):
     unfinished: list[str]
 
 
-WorkDetail.model_rebuild()          # LibraryEntryOut comes after it
+WorkDetail.model_rebuild()          # LibraryEntryOut and ReadingOut come after them
+QueueItemOut.model_rebuild()

@@ -1,5 +1,6 @@
 /** What the queue shows, worked out from the API's answers. No DOM in here. */
 import { ago, count } from "./format.js";
+import { fetching } from "./shelf-model.js";
 
 const ready = (item) => item.status_counts.audio_ready ?? 0;
 const waiting = (item) => (item.status_counts.scraped ?? 0) + (item.status_counts.translated ?? 0);
@@ -11,8 +12,14 @@ export const current = (items, worker) =>
   (worker?.state === "working" ? items.find((i) => !i.paused && waiting(i)) : undefined);
 
 export function note(item, isCurrent) {
-  const state = item.paused ? "Paused" : isCurrent ? "Working on it" : waiting(item) || !item.sections ? "Waiting" : "Waiting for chapters";
-  return item.sections ? `${state}, ${count(ready(item))} of ${count(item.sections)} ready` : `${state}, no chapters yet`;
+  const isFile = item.kind?.startsWith("upload_");
+  if (!item.sections) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : "Waiting, no chapters yet";
+  const state = isFile && ready(item) === item.sections ? "Finished"
+    : item.paused ? "Paused"
+    : isCurrent ? "Working on it"
+    : waiting(item) ? "Waiting"
+    : isFile ? "Some chapters failed" : "Waiting for new chapters";
+  return `${state}, ${count(ready(item))} of ${count(item.sections)} ready`;
 }
 
 /** What the worker is doing, in a sentence. "" when the server can't say. */

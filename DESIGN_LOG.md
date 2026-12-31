@@ -1294,6 +1294,11 @@ chosen by page.
 
 **Limits:** more chapters can't be added to a part later; that makes a second book. A book that is on the shelf already stays whole.
 
+**Used by Port the same day,** with a textbook of 1,152 pages: choosing works, but looking into the file takes long. No single step is slow (449 pages take 9 s, spread over all of the cleaning), so:
+- **It was read twice,** to look into it and again to add chapters. The server now keeps what it read of the last file until that one is added, or another is looked into (`looked_into`).
+  Choosing by page still reads it again.
+- The app says that a long PDF can take half a minute.
+
 ### D41 (2026-12-31): Reading scans
 
 **What (Port):** a PDF that is only pictures of pages, or whose fonts don't say which letters they show, is read by text recognition (OCR) instead of being refused.
@@ -1321,3 +1326,6 @@ word before them and are heard with it.
 guesses a word's size from its width, so a narrow "1" was 6.6 points beside words of 9 to 10 and was left out as a note number. The words of a recognized
 line now all get the line's size (`even_sizes`). After it, all 132 numbers of a made-up scan in four sizes came through. In the two real scans, that
 rule had hit 10 numbers and none of them was a note number; nothing else in their text changed.
+
+**What the queue said (Port, same day):** the first real scan (11 pages, read in a minute) was finished, but the queue said "Waiting for chapters", its words for a novel that waits for the site. Files
+now say "Finished", a scan says how far it is, and novels "Waiting for new chapters". The shelf didn't know either that a book was a scan: it said "Getting chapters".

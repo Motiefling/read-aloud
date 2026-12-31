@@ -14,7 +14,7 @@ from ...adapters.storage.datadir import DataDirStore
 from ...base.clock import Clock, SystemClock, format_ts
 from ...base.config import UploadSettings
 from ...base.models import VoicePreset
-from ...core.ports.document import DocumentReader
+from ...core.ports.document import Document, DocumentReader
 from ...core.validation import ValidationConfig
 from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
@@ -56,6 +56,7 @@ class ServerDeps:
     seekable: SeekableFiles = field(default_factory=lambda: SeekableFiles(Mp3InMp4()))
     titles: TitleDesk = field(default_factory=TitleDesk)
     scans: Any = field(default_factory=_scan_desk)
+    looked_into: tuple[str, Document] | None = None   # (hash, contents) of the file somebody is choosing a part of
 
     def now(self) -> str:
         return format_ts(self.clock.now())
