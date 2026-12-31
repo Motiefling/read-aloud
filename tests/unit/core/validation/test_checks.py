@@ -5,6 +5,7 @@ from readaloud.core.stages.speech_prep import prepare, strip_tone_marks
 from readaloud.core.validation import check_block, validate_speech, validate_translation
 
 SRC = "他看着远方的山峰，心中涌起一股难以言喻的感慨，仿佛过去的一切都在这一刻重新浮现在眼前。"   # 44 characters
+OTHER = "少年握紧手中的长剑，沿着蜿蜒的山路一步一步向上走去，身后的村庄渐渐消失在浓雾之中。"
 GOOD = ("He gazed at the distant peaks, and an indescribable feeling welled up in his heart, as if "
         "everything from the past had resurfaced before his eyes in this one moment.")
 
@@ -51,7 +52,7 @@ def test_repeated_sentence_inside_a_block():
 
 
 def test_near_duplicate_across_neighbours_like_a_retry_adding_text_twice():
-    src = [("s1.b1", SRC), ("s1.b2", SRC)]
+    src = [("s1.b1", SRC), ("s1.b2", OTHER)]
     dup = {"s1.b1": GOOD, "s1.b2": GOOD.replace("this one moment", "this single moment")}
     rep = validate_translation(src, dup)
     assert rep.by_check() == {"near_duplicate": 2}
@@ -100,3 +101,36 @@ def test_separator_lines_and_boilerplate_rules_dont_fail_the_gate():
     # Chinese characters are never silently dropped by speech prep: they still fail the gate
     leaked, _ = prepare([("b", "He said 你好「」.")], [])
     assert [f.check for f in validate_speech(leaked).findings] == ["cjk"]
+
+
+def test_neighbours_whose_source_repeats_itself_may_repeat_in_english():
+    src = [("s1.b1", "“我出价一百七十万灵石！”"), ("s1.b2", "“我出价一百八十万灵石！”")]
+    out = {"s1.b1": '"I bid one million seven hundred thousand spirit stones!"',
+           "s1.b2": '"I bid one million eight hundred thousand spirit stones!"'}
+    assert validate_translation(src, out).ok
+    # the same English for two different sentences is still text that slipped
+    slipped = [src[0], ("s1.b2", "他冷冷地看着台上的拍卖师，没有说话。")]
+    assert validate_translation(slipped, out).by_check() == {"near_duplicate": 2}
+
+
+def test_drawn_out_dots_are_not_length():
+    assert checks("等等............", "Wait...") == []
+    assert "length_band" in checks("他点了点头，转身离开了房间。", "He nodded.")
+
+
+def test_the_gate_compares_with_what_the_model_was_given():
+    from readaloud.core.rules.replacements import apply_pre_replacements
+    ad = "更多精彩内容请访问我们的网站并且记得收藏本站网址以便下次继续阅读最新章节谢谢大家的支持和理解"
+    line = "他点了点头。" + ad
+    assert "too_short" in checks(line, "He nodded.")
+    assert checks(apply_pre_replacements(line, [(ad, "")]), "He nodded.") == []
+
+
+def test_a_line_taken_up_again_is_no_near_duplicate():
+    english = "Open the northern gate and let the caravan through at once!"
+    out = {"a": f"The captain raised his hand to the guards on the wall. {english}", "b": english}
+    assert validate_translation([("a", "队长向城墙上的卫兵举起手，大声说道，打开北边的城门，让商队马上通过！"),
+                                 ("b", "打开北边的城门，让商队马上通过！")], out).ok
+    slipped = validate_translation([("a", "队长向城墙上的卫兵举起手，大声说道，打开北边的城门，让商队马上通过！"),
+                                    ("b", "卫兵们互相看了看，谁也没有动，城门依然关着。")], out)
+    assert slipped.by_check()["near_duplicate"] == 2

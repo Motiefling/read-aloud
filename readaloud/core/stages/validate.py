@@ -26,7 +26,7 @@ from ..validation import Report, ValidationConfig, validate_speech, validate_tra
 from ..validation import patterns as P
 from . import as_written, speech_prep
 
-VERSION = "validate/1"
+VERSION = "validate/2"
 
 
 @dataclass
@@ -38,9 +38,10 @@ class GateOutcome:
 
 
 def gate_translation(works: WorkRepository, store: SectionStore, jobs: JobStore, job: Job, doc: SectionDoc,
-                     speech_rules: list[tuple[str, str]], now: str, *, cfg: ValidationConfig = ValidationConfig(),
-                     max_attempts: int = 3) -> GateOutcome:
-    source = [(b.id, b.text) for b in doc.source.blocks]
+                     speech_rules: list[tuple[str, str]], now: str, *, sent: list[Block] | None = None,
+                     cfg: ValidationConfig = ValidationConfig(), max_attempts: int = 3) -> GateOutcome:
+    """``sent``: the source as the model was given it (``source_text.to_translate``), if that isn't the document's."""
+    source = [(b.id, b.text) for b in (doc.source.blocks if sent is None else sent)]
     translated = {b.id: b.text for b in (doc.translation.blocks if doc.translation else ())}
     report = validate_translation(source, translated, cfg)
     by_hand = edited_blocks(doc)     # its length and wording are a person's choice; it still has to be speakable
