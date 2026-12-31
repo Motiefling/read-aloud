@@ -20,7 +20,7 @@ from ...core.stages import normalize
 from ...core.stages.validate import gate_source
 from ...core.uploads import SOURCE, chapters_of, identities, language_of, title_of
 from .deps import ServerDeps
-from .narration import queue_render, speech_rules
+from .narration import queue_render, speech_rules, start_narration
 
 
 @dataclass(frozen=True)
@@ -120,6 +120,7 @@ def _record(s, d: ServerDeps, work: Work, uid: str, name: str, chapters: list[_C
     s.works.save_work(work)
     s.works.add_source(WorkSource(work.id, SOURCE, name, None))
     s.library.add_entry(uid, work.id, now)
+    start_narration(s, d, uid, work.id, now)
     s.queue.add(work.id, now, requested_by=uid)
     for c in chapters:
         s.works.add_section(c.section)

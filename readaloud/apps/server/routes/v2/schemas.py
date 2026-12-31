@@ -92,7 +92,7 @@ class SectionOut(BaseModel):
     source_url: str | None = None
     status: str = Field(description=f"computed from the stages, never stored: {STATUSES}")
     stages: dict[str, StageOut] = Field(description="acquire, normalize, translate, speech_prep, validate")
-    render: RenderOut | None = Field(None, description="the latest render, if any")
+    render: RenderOut | None = Field(None, description="its audio in the narration the caller hears, if there is any")
 
 
 class JobOut(BaseModel):
@@ -170,10 +170,30 @@ class LibraryEntryOut(BaseModel):
     cover_url: str | None = None
     added_at: str
     tags: list[str]
-    preset_hash: str | None = Field(None, description="the entry's own voice; null = the user's default")
+    preset_hash: str | None = Field(None, description="the narration the user hears; null: the work has only one")
     progress: ProgressOut | None = None
     sections: int
     status_counts: dict[str, int]
+
+
+class NarrationIn(BaseModel):
+    id: str | None = None
+
+
+class NarrationOut(BaseModel):
+    id: str = Field(description="the voice preset's hash, a render's preset_hash")
+    voice: str = Field(description="a voice id, as in /api/settings/voices")
+    ready: int = Field(description="chapters narrated")
+    waiting: int = Field(description="chapters in the queue for it")
+    missing: int = Field(description="chapters whose text is ready, that it doesn't have and isn't getting")
+    missing_s: int | None = Field(None, description="about how many seconds of audio that is")
+    heard: bool = Field(description="the one the caller hears")
+    in_use: bool = Field(description="somebody has the work on their shelf and hears this one; new chapters get it")
+
+
+class NarrationsOut(BaseModel):
+    narrations: list[NarrationOut]
+    yours: NarrationOut = Field(description="the one in the caller's own voice, whether it exists or not")
 
 
 class QueueItemOut(BaseModel):

@@ -53,11 +53,6 @@ def _queue(d: ServerDeps, s) -> QueueService:
     return QueueService(s.queue, d.clock, lease_seconds=d.lease_seconds, max_attempts=d.max_attempts)
 
 
-def _preset(s, render_key: str) -> VoicePreset | None:
-    row = s.con.execute("SELECT body FROM voice_presets WHERE hash = ?", (render_key,)).fetchone()
-    return VoicePreset.from_dict(json.loads(row[0])) if row else None
-
-
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
@@ -122,7 +117,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
     read_doc = doc_reader(s, d, section, work)
     translate = job.stage is Stage.TRANSLATE
     rules = s.rules.rules_for(Stage.TRANSLATE if translate else Stage.SPEECH_PREP, work.id)
-    preset = None if translate else _preset(s, job.render_key)
+    preset = None if translate else s.works.preset(job.render_key)
 
     def build() -> Lease | str:
         doc = read_doc()

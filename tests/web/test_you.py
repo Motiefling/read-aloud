@@ -56,7 +56,7 @@ def test_choosing_a_voice_can_be_undone(page, site):
     george, bella = page.get_by_role("radio", name="George"), page.get_by_role("radio", name="Bella")
     expect(bella).to_be_checked()
     george.check()
-    expect(page.locator(".toast")).to_contain_text("George will read new chapters")
+    expect(page.locator(".toast")).to_contain_text("George will read the books you add")
     page.get_by_role("button", name="Undo").click()
     expect(bella).to_be_checked()
     assert server.writes("voices/select") == [{"voice": "bm_george"}, {"voice": "af_bella"}]

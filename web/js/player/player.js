@@ -188,6 +188,23 @@ class Player extends EventTarget {
     this.open(this.book, this.chapters, this.index, this.section, { position });
   }
 
+  /** Go on in another voice. `change` tells the server, which moves the saved place to the same sentence, so the
+   *  place is saved first. The player closes if the new voice doesn't have this chapter yet. */
+  async changeNarration(change) {
+    const { book, section, playing } = this;
+    this.pause();
+    this.save();
+    const last = this.#unsaved.get(book.work_id);
+    if (last) await api.saveProgress(book.work_id, last.progress);
+    this.dropUnsaved(book.work_id);
+    await change();
+    const fresh = await api.book(book.work_id);
+    if (this.section !== section) return; // something else was opened meanwhile
+    this.#heard = false;
+    if (!fresh.progress) { this.close(); return; }
+    if (await this.resume(fresh, { play: playing }) === false) this.close();
+  }
+
   /** Stop and forget the book, without saving. */
   close() {
     if (this.book) this.dropUnsaved(this.book.work_id);

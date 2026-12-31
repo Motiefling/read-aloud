@@ -76,3 +76,25 @@ def test_removed_sections_are_left_out_of_lists_and_counts(tmp_path):
         assert len(s.works.statuses(work_id="w")) == len(s.works.chapter_listing("w"))
         assert sum(s.works.status_counts(["w"])["w"].values()) == len(s.works.chapter_listing("w"))
         assert "s001" in s.works.statuses(section_id="s001")   # one section by id: removed or not
+
+
+def test_one_narration_counts_only_its_own_audio_and_jobs(tmp_path):
+    """Another voice's render, job or failure doesn't change what somebody who hears this one sees."""
+    db = tmp_path / "s.db"
+    migrate(db, now=NOW)
+    with SqliteStore(db).session() as s:
+        n = _build(s.con)                              # all audio is of preset 'p', the jobs of none in particular
+        s.con.execute("INSERT INTO voice_presets (hash, name, body, created_at) VALUES ('q', 'q', '{}', ?)", (NOW,))
+        for state in ("pending", "failed", "done"):    # preset 'q' on top, in turn
+            s.con.execute("DELETE FROM jobs WHERE render_key = 'q'")
+            s.con.execute("INSERT INTO jobs (id, section_id, stage, render_key, pool, state, input_hash, config_hash, created_at, updated_at) "
+                          "SELECT 'q' || id, id, 'render', 'q', 'render', ?, 'h', 'c', ?, ? FROM sections", (state, NOW, NOW))
+            for preset in ("p", "q"):
+                facts = s.works.section_facts(work_id="w", preset=preset)
+                sql = s.works.statuses(work_id="w", preset=preset)
+                assert sql == {k: chapter_status(f) for k, f in facts.items()} and len(sql) == n
+                assert {c.id: c.status for c in s.works.chapter_listing("w", preset=preset)} == sql
+                assert s.works.status_counts(["w"], {"w": preset})["w"] == Counter(sql.values())
+                assert any(f.has_render for f in facts.values()) is (preset == "p")
+            s.con.execute("DELETE FROM jobs WHERE render_key = 'q'")
+            assert s.works.statuses(work_id="w", preset="p") == s.works.statuses(work_id="w")

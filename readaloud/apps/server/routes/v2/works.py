@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -44,8 +45,8 @@ def render_out(section_id: str, r) -> dict | None:
         return None
     return {"preset_hash": r.preset_hash, "duration_s": r.duration_s, "bytes": r.bytes, "alignment": r.alignment.value,
             "created_at": r.created_at,
-            "audio_url": f"/api/v2/sections/{section_id}/audio" if r.audio_key else None,
-            "alignment_url": f"/api/v2/sections/{section_id}/alignment" if r.alignment.value == "full" else None}
+            "audio_url": f"/api/v2/sections/{section_id}/audio?narration={quote(r.preset_hash)}" if r.audio_key else None,
+            "alignment_url": f"/api/v2/sections/{section_id}/alignment?narration={quote(r.preset_hash)}" if r.alignment.value == "full" else None}
 
 
 def section_out(sec, status: str, records: dict, render) -> dict:
@@ -83,7 +84,7 @@ def get_work(work_id: str, http: Request):
     with deps(http).store.reading() as s:
         work = visible_work(s, work_id, uid)
         q = s.queue.entry(work_id)
-        counts = s.works.status_counts([work_id]).get(work_id, {})
+        counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}).get(work_id, {})
         entry = s.library.entry(uid, work_id)
         out = work_summary(work, counts, q is not None, uid)
         out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts)
@@ -108,15 +109,17 @@ def get_cover(work_id: str, http: Request):
 
 
 @router.get("/works/{work_id}/sections", response_model=SectionPage,
-            summary="A work's sections in reading order, with stage states and the latest render")
+            summary="A work's sections in reading order, with stage states and their audio in the version the caller hears")
 def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000)):
     with deps(http).store.reading() as s:
-        visible_work(s, work_id, user(http))
+        uid = user(http)
+        visible_work(s, work_id, uid)
+        narration = s.library.narration(uid, work_id)
         total, page = s.works.sections_page(work_id, offset, limit)
         ids = [x.id for x in page]                      # only this page: a book can have thousands
-        statuses = s.works.statuses(section_ids=ids)
+        statuses = s.works.statuses(section_ids=ids, preset=narration)
         records = s.works.stage_records(ids)
-        renders = s.works.latest_renders(ids)
+        renders = s.works.latest_renders(ids, narration)
         return {"work_id": work_id, "total": total, "offset": offset, "limit": limit,
                 "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id)) for x in page]}
 
@@ -133,29 +136,30 @@ def _section_or_404(s, section_id: str, uid: str):
 def get_section(section_id: str, http: Request):
     with deps(http).store.reading() as s:
         sec = _section_or_404(s, section_id, user(http))
+        narration = s.library.narration(user(http), sec.work_id)
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
-        out = section_out(sec, s.works.statuses(section_id=section_id).get(section_id, "pending"), records,
-                          s.works.latest_render(section_id))
+        out = section_out(sec, s.works.statuses(section_id=section_id, preset=narration).get(section_id, "pending"), records,
+                          s.works.latest_render(section_id, narration))
         out["active_jobs"] = [JobOut(stage=j.stage.value, state=j.state.value, attempts=j.attempts,
                                      last_error=j.last_error) for j in s.queue.active_jobs(section_id)]
         return out
 
 
-@router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's latest render")
+@router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's audio in the version the caller hears")
 def get_render(section_id: str, http: Request):
     with deps(http).store.reading() as s:
-        _section_or_404(s, section_id, user(http))
-        r = render_out(section_id, s.works.latest_render(section_id))
+        sec = _section_or_404(s, section_id, user(http))
+        r = render_out(section_id, s.works.latest_render(section_id, s.library.narration(user(http), sec.work_id)))
     if r is None:
         raise HTTPException(404, "no audio for this section yet")
     return r
 
 
-def _render_file(http: Request, section_id: str, suffix: str | None):
+def _render_file(http: Request, section_id: str, suffix: str | None, narration: str | None):
     d = deps(http)
     with d.store.reading() as s:
-        _section_or_404(s, section_id, user(http))
-        r = s.works.latest_render(section_id)
+        sec = _section_or_404(s, section_id, user(http))
+        r = s.works.latest_render(section_id, narration or s.library.narration(user(http), sec.work_id))
     if r is None or not r.audio_key:
         raise HTTPException(404, "no audio for this section yet")
     key = r.audio_key if suffix is None else r.audio_key.rsplit(".", 1)[0] + suffix
@@ -165,15 +169,15 @@ def _render_file(http: Request, section_id: str, suffix: str | None):
     return path
 
 
-@router.get("/sections/{section_id}/audio", summary="The latest render's MP3",
+@router.get("/sections/{section_id}/audio", summary="The MP3, in the version the caller hears or the one asked for",
             responses={200: {"content": {"audio/mpeg": {}}}})
-def get_audio(section_id: str, http: Request):
-    return FileResponse(str(_render_file(http, section_id, None)), media_type="audio/mpeg")
+def get_audio(section_id: str, http: Request, narration: str | None = None):
+    return FileResponse(str(_render_file(http, section_id, None, narration)), media_type="audio/mpeg")
 
 
-@router.get("/sections/{section_id}/alignment", summary="Sentence timings of the latest render (read-along)")
-def get_alignment(section_id: str, http: Request):
-    path = _render_file(http, section_id, ".align.json")
+@router.get("/sections/{section_id}/alignment", summary="Sentence timings of the same audio (read-along)")
+def get_alignment(section_id: str, http: Request, narration: str | None = None):
+    path = _render_file(http, section_id, ".align.json", narration)
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
 
 
@@ -185,7 +189,7 @@ def get_text(section_id: str, http: Request):
         sec = _section_or_404(s, section_id, user(http))
         read_doc = doc_reader(s, d, sec, s.works.get_work(sec.work_id))
         rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]
-        render = s.works.latest_render(section_id)
+        render = s.works.latest_render(section_id, s.library.narration(user(http), sec.work_id))
         prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
     doc = read_doc()
     if doc is None or doc.reading is None:
