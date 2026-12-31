@@ -1312,4 +1312,12 @@ chosen by page.
 "(see fig. 2)." stay. **Tests:** `test_recognized.py`, `tests/compat/test_scans.py`, `tests/web/test_uploads.py`.
 
 **Limits:** English only. Words are misread now and then, mostly in titles over decoration; D39 is there for those. A page that starts in the middle of a paragraph sometimes makes a new one, which is heard as a
-short pause. A PDF with only some scanned pages is read without those. How long it takes on Alan's server isn't measured.
+short pause. A PDF with only some scanned pages is read without those. Raised note numbers are recognized as part of the
+word before them and are heard with it.
+
+**Live since 2026-12-31, 10:40 AM Central:** 4.2 s a page on Alan's server, with 250 MB of memory.
+
+**A lone "1" went missing (found while testing on the server, fixed the same day):** "there were 1 lanterns" lost its number, 6 times out of 6. OCR
+guesses a word's size from its width, so a narrow "1" was 6.6 points beside words of 9 to 10 and was left out as a note number. The words of a recognized
+line now all get the line's size (`even_sizes`). After it, all 132 numbers of a made-up scan in four sizes came through. In the two real scans, that
+rule had hit 10 numbers and none of them was a note number; nothing else in their text changed.

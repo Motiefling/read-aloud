@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("pymupdf")
 
 from readaloud.adapters.documents.pdf import recognized                       # noqa: E402
+from readaloud.adapters.documents.pdf.fragments import collect_frags        # noqa: E402
 from readaloud.adapters.documents.pdf.model import Line                       # noqa: E402
 from readaloud.adapters.documents.pdf.pictures import language_data           # noqa: E402
 from readaloud.adapters.documents.pdf.reader import PdfReader                 # noqa: E402
@@ -33,6 +34,15 @@ def test_what_is_seen_in_a_drawing_goes_and_an_odd_line_in_prose_stays():
                    "Xf a3 VSvA |", "ee— RA Dh", "7 oak st ee | OC 5", "Then the evening was quiet and the lane was dark.")
     recognized.mend([lines])
     assert [ln.drop for ln in lines] == [None, None, None, *[recognized.NOISE] * 3, None]
+
+
+def test_a_narrow_number_is_not_taken_for_a_note_number():
+    spans = [{"text": t, "size": s, "flags": 12, "font": "GlyphLessFont"} for t, s in
+             [("There", 9.7), (" ", 9.9), ("were", 9.9), (" ", 6.6), ("1", 6.6), (" ", 8.9), ("lanterns", 8.9)]]
+    page = {"blocks": [{"type": 0, "lines": [{"dir": (1.0, 0.0), "bbox": (70, 142, 295, 151), "spans": spans}]}]}
+    assert collect_frags(page)[0].text != "There were 1 lanterns"
+    [frag] = collect_frags(recognized.even_sizes(page))
+    assert frag.text == "There were 1 lanterns" and frag.size == 9.3
 
 
 def test_a_scan_says_so_and_what_is_known_about_it():

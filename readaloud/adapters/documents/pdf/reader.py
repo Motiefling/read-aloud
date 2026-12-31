@@ -27,7 +27,7 @@ from .lines import page_lines
 from .model import Line, Paragraph, body_size
 from .pictures import LANGUAGE, language_data, read_apart
 from .paragraphs import blocks_are_paragraphs, build_paragraphs, cut_references, merge_across_pages
-from .recognized import mend
+from .recognized import even_sizes, mend
 from .words import COMMON_WORDS, plain_letters
 
 _one_at_a_time = threading.Lock()              # PyMuPDF doesn't work in several threads at once
@@ -160,7 +160,7 @@ class PdfReader:
                 progress(done, len(numbers))
                 page = doc.load_page(n)
                 text = page.get_textpage_ocr(flags=0, language=LANGUAGE, dpi=self.cfg.ocr_dpi, full=True, tessdata=ocr_data)
-                seen[n] = page.get_text("dict", textpage=text)
+                seen[n] = even_sizes(page.get_text("dict", textpage=text))
             about, toc = _about(doc), doc.get_toc()
             try:
                 paras = _clean(doc, self.cfg, seen)

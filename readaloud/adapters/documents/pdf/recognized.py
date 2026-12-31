@@ -1,11 +1,13 @@
-"""Mending text that was read from pictures of pages (OCR). Two things go wrong that never do in a file's own text: words
-are "seen" in drawings and photographs, and small words are glued to the next one ("ofthe", "asa"): in italics and tight lines the gap is hard to see.
+"""Mending text that was read from pictures of pages (OCR). Three things go wrong that never do in a file's own text: words
+are "seen" in drawings and photographs, small words are glued to the next one ("ofthe", "asa"): in italics and tight lines the
+gap is hard to see, and a word's size is only a guess from its width.
 """
 
 from __future__ import annotations
 
 import collections
 import re
+import statistics
 from typing import Sequence
 
 from .model import Line
@@ -17,6 +19,17 @@ _TOKEN = re.compile(r"\b[A-Za-z]?[a-z]{2,}\b|\b[Oo]f[A-Z][a-z]+\b")
 _GLUED = re.compile(r"([Oo]f|to|in|as|is)([A-Za-z][a-z]{2,})|([a-z]{2,})(a)")
 _READS = 0.72                    # the share of real words from which on a line is prose
 _POOR, _HOPELESS = 0.55, 0.4     # what two doubtful lines together, and one alone, must stay below to go
+
+
+def even_sizes(raw: dict) -> dict:
+    """Gives all words of a line the line's size. A "1" is narrow, so it is guessed to be small, and would be left out as
+    a note number. Real note numbers aren't lost sight of by this: they come glued to their word, in its size."""
+    for block in raw.get("blocks", []):
+        for ln in block.get("lines", []):
+            sizes = [s["size"] for s in ln["spans"] if s["text"].strip()]
+            for s in ln["spans"] if sizes else []:
+                s["size"] = statistics.median(sizes)
+    return raw
 
 
 def mend(pages: Sequence[list[Line]]) -> None:
