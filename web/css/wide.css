@@ -63,6 +63,7 @@
 @media (min-width: 1320px) {
   .app > .book-page { display: grid; grid-template: auto minmax(0, 1fr) / 250px minmax(0, 1fr); }
   .book-page > .bar { grid-column: 1; padding: 24px 12px 0 28px; }
+  .book-page .quick { display: none; } /* no room in the narrow column: the menu has them */
   .book-page .head { grid-column: 1; flex-direction: column; padding: 14px 24px 32px 40px; gap: 22px; }
   .book-page .head .cover { --w: 172px !important; }
   .book-page .about { flex: none; justify-content: flex-start; gap: 20px; }

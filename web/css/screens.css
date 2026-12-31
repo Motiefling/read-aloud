@@ -62,6 +62,13 @@
 .book-page .head { display: flex; gap: 16px; padding: 4px var(--gutter) 18px; }
 .book-page .about { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
 .book-page h1 { font-size: 20px; margin-bottom: 4px; overflow-wrap: anywhere; }
+.book-page .quick { flex: 1; min-width: 0; max-width: 400px; margin-left: auto; display: flex; }
+.book-page .quick .tool { flex: 1; }
+.book-page .original { display: block; padding: 8px 0; margin: -8px 0; }
+.book-page .original svg { display: inline; vertical-align: -1px; color: var(--muted); }
+.book-page .ending { white-space: nowrap; }
+.book-page .untranslated { display: block; padding: 6px 0; font: 400 15px/1.4 var(--cjk); color: var(--muted); overflow-wrap: anywhere; }
+.book-page .untranslated svg { display: inline; vertical-align: -2px; }
 .book-page .about .btn { width: 100%; min-height: var(--touch); }
 .book-page .paper { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
 .jump { display: flex; gap: 10px; padding: 14px var(--gutter) 10px; }

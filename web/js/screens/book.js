@@ -3,17 +3,18 @@ import { Chapters, isReady, numberOf, titleOf } from "../chapters.js";
 import { h } from "../dom.js";
 import { count, minutes } from "../format.js";
 import { back, showPlayer } from "../navigate.js";
-import { button, iconButton } from "../parts/buttons.js";
+import { button, iconButton, OUTSIDE, toolButton } from "../parts/buttons.js";
 import { chapterList } from "../parts/chapter-list.js";
 import { cover } from "../parts/cover.js";
 import { icon } from "../parts/icons.js";
 import { loading, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
 import { explain } from "../actions.js";
+import { originalOf } from "../links.js";
 import { player, SPEED } from "../player/player.js";
 import { summary } from "../shelf-model.js";
 import { wide } from "../wide.js";
-import { bookMenu, chapterMenu } from "./book-menus.js";
+import { bookMenu, chapterMenu, quickActions } from "./book-menus.js";
 
 const CHECK_EVERY_MS = 15_000;
 const SOON_MS = 5000; // while it has no chapters yet
@@ -79,8 +80,13 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 
   const [words, main] = [h("p", { class: "muted" }), h("div", {})];
   const say = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
+  const original = originalOf(b);
   const header = () => {
     say();
+    if (original && !b.sections && b.acquire_state === "failed") { // nothing to play, but it can be read over there
+      main.replaceChildren(button("Open original site", { main: true, icon: "external", href: original.href, outside: true }));
+      return;
+    }
     main.replaceChildren(mine() && player.playing
       ? wide.matches ? button("Pause", { main: true, icon: "pause", onclick: () => player.pause() }) : button("Open player", { main: true, href: "#/player" })
       : button(b.progress || mine() ? "Resume" : "Start", { main: true, icon: "play", onclick: resume }));
@@ -98,8 +104,8 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   let jump = b.sections > 0 && await jumpBar(chapters, list);
   if (signal.aborted) return;
   screen.replaceChildren(
-    bar(iconButton("more", "More for this book", () => bookMenu(b, reload))),
-    h("div", { class: "head" }, cover(b, 92), h("div", { class: "about" }, h("div", {}, h("h1", {}, b.title), words), main)),
+    bar(h("div", { class: "quick" }, quickActions(b, reload).map(toolButton)), iconButton("more", "More for this book", () => bookMenu(b, reload))),
+    h("div", { class: "head" }, cover(b, 92), h("div", { class: "about" }, h("div", {}, h("h1", {}, titleLine(b.title, original)), untranslated(b), words), main)),
     h("div", { class: "paper" }, jump, list.el));
 
   let shown = nowId();
@@ -129,7 +135,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
       await list.update();
       if (signal.aborted) return;
       Object.assign(b, { sections, status_counts, acquire_state, reading });
-      say();
+      if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {
         const bar = await jumpBar(chapters, list);
         jump.replaceWith(bar);
@@ -141,6 +147,28 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   signal.addEventListener("abort", () => clearInterval(timer));
 
   await list.show(await place(b, chapters, mine()), { before: true });
+}
+
+/** Text with a small icon after it, which never ends up alone on a line: the last word (or characters, in
+ *  Chinese) goes with it. */
+function endingIn(text, picture) {
+  const last = text.match(/[\u2e80-\uffef]{1,2}$|\S{1,16}$/)?.[0] ?? "";
+  return [text.slice(0, text.length - last.length), h("span", { class: "ending" }, last, "\u00a0", picture)];
+}
+
+/** The title opens the book's page on the site it came from. */
+const titleLine = (title, original) => (original
+  ? h("a", { class: "original", href: original.href, title: `Open on ${original.host}`, ...OUTSIDE }, endingIn(title, icon("external", 15)))
+  : title);
+
+/** The title in the book's own language. Tapping copies it, to look the book up elsewhere; browsers only allow
+ *  that on a secure address, so anywhere else it is plain text to select. */
+function untranslated({ title, original_title: text, source_lang: lang }) {
+  if (!text || text === title) return null;
+  if (!navigator.clipboard) return h("p", { class: "untranslated", lang }, text);
+  const copy = () => navigator.clipboard.writeText(text).then(() => toast("Original title copied"), () => toast("Couldn’t copy the title"));
+  return h("button", { class: "untranslated", type: "button", title: "Copy the original title", onclick: copy },
+    h("span", { lang }, endingIn(text, icon("copy", 14))));
 }
 
 /** Where the list opens: at the current chapter. */

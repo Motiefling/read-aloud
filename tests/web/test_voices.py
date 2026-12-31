@@ -48,7 +48,7 @@ def _narrate(site, id, times=10):
 def _sheet(page, site, id):
     page.goto(f"{site}/#/book/{id}")
     page.get_by_role("button", name="More for this book").click()
-    page.get_by_role("button", name="Voice", exact=True).click()
+    page.locator(".sheet").get_by_role("button", name="Voice", exact=True).click()
     sheet = page.get_by_role("dialog", name="Voice for this book")
     expect(sheet.get_by_role("radio", name="Bella")).to_be_checked()
     return sheet
@@ -106,7 +106,7 @@ def test_switching_while_listening_goes_on_at_the_same_sentence(page, site, book
     long = page.evaluate("p.duration")
     page.goto(f"{site}/#/book/{book}")
     page.get_by_role("button", name="More for this book").click()
-    page.get_by_role("button", name="Voice", exact=True).click()
+    page.locator(".sheet").get_by_role("button", name="Voice", exact=True).click()
     page.get_by_role("radio", name="Michael").check()
     expect(page.locator(".toast")).to_contain_text("You hear Michael in this book now")
     page.wait_for_function(f"p.playing && p.duration > {long} + 5")
@@ -125,7 +125,7 @@ def test_a_chapter_the_new_voice_does_not_have_closes_the_player(page, site, boo
     page.wait_for_function("window.p?.playing && window.p.position > 0")
     page.goto(f"{site}/#/book/{book}")
     page.get_by_role("button", name="More for this book").click()
-    page.get_by_role("button", name="Voice", exact=True).click()
+    page.locator(".sheet").get_by_role("button", name="Voice", exact=True).click()
     page.get_by_role("radio", name="Michael").check()
     expect(page.locator(".toast")).to_contain_text("Michael hasn’t narrated your chapter yet")
     assert page.evaluate("p.section") is None

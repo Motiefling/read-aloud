@@ -78,6 +78,8 @@ renumbered.
   away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
 - **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
+- **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar. Open: the Add
+  screen refuses links from sites the scraper doesn't know, so such a book can't be kept as a bookmark any more.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1371,3 +1373,20 @@ A slip that is short enough passes them: see the control chapters in [PERF_LOG](
 
 **Limits:** outside the chapters that are cut a lot, about a third of the joins are still wrong (20 of 61). What that does is merge two neighbouring paragraphs. A site notice between two halves keeps them
 apart (8 chapters). Chapters already translated are not touched: 555 finished ones have a cut.
+
+### D45 (2026-12-31): The book page on phones
+
+**Asked by Alan, through Port:** the title no longer opens the book's own site, which he used as a bookmark for books from sites the scraper doesn't support yet. And everything was behind the
+three dots, with the bar beside them empty.
+
+**What changed:**
+- The title is a link to the address the book was added with (`added_url`, as in the old app), with a small arrow. `/api/v2/works/{id}` now gives it as `sources[].page_url`; it is null for files, whose title stays plain
+  text. Only http and https addresses become links, and the site isn't told where it was opened from.
+- A book whose chapters couldn't be fetched has nothing to play, so its big button is "Open original site" instead of "Start".
+- The original, untranslated title is under the English one, where there is one (asked by Alan too: it was stored, but only seen on drawn covers, cut off). A tap copies it.
+- The bar has Notes, Tags, Voice and Get more, each an icon with its word. Word fixes takes the place of one that a book doesn't have (a file has no more chapters to get). The menu still has everything: from 1320 px the
+  bar is in a narrow column without room for the buttons.
+
+**Limits:** which four are in the bar is a guess, not yet confirmed by Alan. The Add screen refuses links from unknown sites (D22), so new bookmarks of that kind can't be made.
+
+**Tests:** `tests/web/test_book.py` (sizes 320 to 1440 px), `tests/compat/test_api_v2.py`, `tests/compat/test_uploads.py`.

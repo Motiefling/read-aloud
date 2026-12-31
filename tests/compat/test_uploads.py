@@ -54,6 +54,7 @@ def test_an_english_book_goes_from_file_to_audio_without_translation(api, tmp_pa
         "title": "The Lantern", "author": "A. Writer", "kind": "upload_epub", "source_lang": "en", "visibility": "private",
         "acquire_state": "done", "sections": 3, "in_queue": True}
     assert work["status_counts"] == {"translated": 3} and work["entry"]
+    assert work["sources"][0]["page_url"] is None           # a file has no page to open
     assert api.get(work["cover_url"], headers=PORT).headers["content-type"] == "image/png"
     _narrate(api, tmp_path, id, 3)
     first = _sections(api, id)[0]
