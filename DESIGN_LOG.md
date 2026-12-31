@@ -1320,4 +1320,4 @@ word before them and are heard with it.
 **A lone "1" went missing (found while testing on the server, fixed the same day):** "there were 1 lanterns" lost its number, 6 times out of 6. OCR
 guesses a word's size from its width, so a narrow "1" was 6.6 points beside words of 9 to 10 and was left out as a note number. The words of a recognized
 line now all get the line's size (`even_sizes`). After it, all 132 numbers of a made-up scan in four sizes came through. In the two real scans, that
-rule had only ever hit real numbers (10 of them, no note number), and nothing else in their text changed.
+rule had hit 10 numbers and none of them was a note number; nothing else in their text changed.
