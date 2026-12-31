@@ -39,10 +39,14 @@
 .queue ul { gap: 16px; }
 .queue li { background: var(--panel); padding: 16px 8px 8px 16px; display: flex; flex-direction: column; gap: 10px; }
 .queue .about { align-items: stretch; padding-right: 8px; }
+.queue .dragging { user-select: none; -webkit-user-select: none; }
+.queue .dragging li { transition: transform .15s; }
+.queue .dragging .dragged { position: relative; z-index: 1; transition: none; box-shadow: 0 0 0 2px var(--accent), 0 10px 24px rgb(0 0 0 / .3); }
 .queue .bar-track { height: 5px; margin-top: 10px; background: var(--line); }
 .queue .bar-track span { display: block; height: 100%; background: var(--accent); }
 .queue .tools { display: flex; justify-content: space-between; }
 .queue .tools > div { display: flex; }
+.queue .tools > div:first-child { margin-left: -12px; }
 .queue .word { min-height: var(--touch); padding: 0 12px; font-weight: 600; }
 
 /* book */

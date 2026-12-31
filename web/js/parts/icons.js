@@ -10,6 +10,8 @@ const PATHS = {
   play: ["M7 4.5v15l12-7.5z"],
   pause: ["M8 5v14M16 5v14"],
   up: ["M5 15l7-7 7 7"],
+  top: ["M5 18l7-7 7 7", "M5 6h14"],
+  grip: ["M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"],
   down: ["M5 9l7 7 7-7"],
   check: ["M5 12.5l4.5 4.5L19 7.5"],
   more: ["M5 12h.01M12 12h.01M19 12h.01"],
@@ -27,7 +29,7 @@ const PATHS = {
   you: ["M16 8a4 4 0 1 1-8 0a4 4 0 0 1 8 0", "M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
 };
 const SOLID = new Set(["play", "prev", "next"]);
-const THICK = { pause: 4, more: 3.5 };
+const THICK = { pause: 4, more: 3.5, grip: 3.2 };
 
 /** Always hidden from screen readers: the button around it carries the words. */
 export function icon(name, size = 24) {
