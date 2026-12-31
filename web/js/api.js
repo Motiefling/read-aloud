@@ -82,6 +82,11 @@ export const askForNarration = (workId, narration) => call(`${V2}/works/${id(wor
 export const stopNarration = (workId, narration) => call(`${V2}/works/${id(workId)}/narrations/${id(narration)}`, "DELETE");
 /** The caller's place moves along to the same sentence. */
 export const chooseNarration = (workId, narration) => call(`${V2}/library/${id(workId)}/narration`, "PUT", { id: narration });
+/** How many chapters are kept ready ahead of the caller: {in_queue, paused, to_do, soon, for_others, ahead: {keep, paused, place, ready} or null, choices, usual}. */
+export const ahead = (workId) => call(`${V2}/works/${id(workId)}/ahead`);
+/** `chapters`: one of the choices, "whole", "none" (pause), or null to go on as before. It goes in the queue and on the shelf. */
+export const setAhead = (workId, chapters) => call(`${V2}/works/${id(workId)}/ahead`, "PUT", { chapters });
+export const getMoreReady = (workId) => call(`${V2}/works/${id(workId)}/ahead/more`, "POST");
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);

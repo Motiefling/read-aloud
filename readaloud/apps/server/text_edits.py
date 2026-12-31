@@ -43,7 +43,7 @@ def save_corrections(d: ServerDeps, uid: str, section, work, changes: list[Chang
                 before = s.works.stage_record(section.id, Stage.SPEECH_PREP)
                 speech_hash = before.input_hash if before else legacy_hash(None)
             s.queue.finish_active(section.id, JobState.CANCELLED, now)
-            queue_render(s, d, work, section, speech_hash, now)
+            queue_render(s, d, work, section, speech_hash, now, asked=True)
             if s.queue.entry(work.id) is None:
                 s.queue.add(work.id, now, requested_by=uid)
     d.wake()

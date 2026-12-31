@@ -240,7 +240,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
                 if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
                     return Ack(accepted=True, reason="validate failed: " + ", ".join(
                         f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")
-                queue_render(s, d, work, section, gate.speech_hash, now)
+                queue_render(s, d, work, section, gate.speech_hash, now, asked=job.priority_hint > 0)
             elif isinstance(msg, RenderResult) and job.stage is Stage.RENDER:
                 missing = _render_files_missing(d, msg)
                 if missing:      # share down or not synced yet: record nothing, the lease stays (retried)

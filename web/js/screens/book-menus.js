@@ -5,6 +5,7 @@ import { isReady, numberOf, titleOf } from "../chapters.js";
 import { h } from "../dom.js";
 import { count } from "../format.js";
 import { pill } from "../parts/buttons.js";
+import { aheadSheet } from "../parts/ahead-sheet.js";
 import { ask, menu, sheet } from "../parts/sheet.js";
 import { toast } from "../parts/toast.js";
 import { voiceSheet } from "../parts/voice-sheet.js";
@@ -15,8 +16,8 @@ const goTo = (hash) => () => { location.hash = hash; };
 const isFile = (b) => b.kind.startsWith("upload_");
 const isTranslated = (b) => b.source_lang !== b.target_lang;
 
-/** The server only queues a book that has chapters waiting: to be translated, or narrated if that is all it needs. */
-const canQueue = (b) => !b.in_queue && (b.status_counts.scraped > 0 || (!isTranslated(b) && b.status_counts.translated > 0));
+/** A novel can always get new chapters; a file has something to choose while some of it isn't ready. */
+const canChoose = (b) => !isFile(b) || b.status_counts.scraped > 0 || b.status_counts.translated > 0;
 
 /** A book from a file starts out private. Whoever added it can change that. */
 const sharing = (b, reload) => (b.visibility === "private"
@@ -37,7 +38,7 @@ export function bookMenu(b, reload) {
       toast("Checking for new chapters");
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more }) : toast("No new chapters yet")));
     } },
-    canQueue(b) && { name: "Add to the queue", go: async () => { if (await act(api.enqueue(id), "Added to the end of the queue")) reload(); } },
+    canChoose(b) && { name: "Chapters ready ahead", go: () => aheadSheet(b, reload) },
     isFile(b) && b.added_by_me && sharing(b, reload),
     { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },

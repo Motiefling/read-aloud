@@ -53,7 +53,7 @@ def test_a_file_is_added_private_and_can_be_shared_from_its_page(page, site):
     assert seen() == "private"
     items = _menu(page, "More for this book")
     names = items.all_text_contents()
-    assert "Get more chapters" not in names and "Check for new chapters" not in names and "Add to the queue" not in names
+    assert "Get more chapters" not in names and "Check for new chapters" not in names
     page.get_by_role("button", name="Share to the catalog").click()
     expect(page.locator(".toast")).to_contain_text("Everyone can see it now")
     assert seen() == "catalog"
@@ -109,8 +109,11 @@ def test_an_english_book_is_never_offered_a_translation(page, site):
     page.reload()
     expect(page.locator(".chapter .number").first).to_be_visible()
     _menu(page, "More for this book")
-    page.get_by_role("button", name="Add to the queue").click()
-    expect(page.locator(".toast")).to_contain_text("Added to the end of the queue")
+    page.get_by_role("button", name="Chapters ready ahead").click()
+    page.get_by_role("radio", name="The whole book").check()
+    expect(page.get_by_role("dialog").get_by_role("status")).to_contain_text("made to the end")
+    assert work in [q["work_id"] for q in page.request.get(f"{site}/api/v2/queue").json()]
+    page.get_by_role("button", name="Close").click()
     page.route(f"**/api/v2/works/{work}/sections?*", lambda r: r.fulfill(json=_ready(r.fetch().json())))
     page.reload()
     expect(page.locator(".chapter .number").first).to_be_visible()

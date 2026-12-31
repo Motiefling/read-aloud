@@ -47,6 +47,8 @@ class ServerDeps:
     acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}, "seen": {}})   # gaming mode (F)
     worker_offline_after_s: int = 60
+    ready_ahead: int = 25                             # chapters kept ready ahead of a listener who chose no number
+    ready_ahead_choices: tuple[int, ...] = (10, 25, 50)
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
     site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
     sites: list[str] = field(default_factory=list)    # the sites books can be added from; empty = not known
