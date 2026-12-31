@@ -28,7 +28,7 @@ export function choosePart({ say, check }) {
       h("div", { class: "choices start", role: "group", "aria-label": "How much of it" },
         pill("All of it", !some, () => { some = false; say(""); show(); }),
         pill("Only a part", some, () => { some = true; show(); if (!found) look(); })),
-      ...(some && found ? options() : some ? [loading("Looking into the file")] : []));
+      ...(some && found ? options() : some ? [loading("Looking into the file. A long PDF can take half a minute.")] : []));
     check();
   }
 

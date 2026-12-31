@@ -70,6 +70,10 @@ def test_it_is_read_page_by_page_and_then_narrated(api, reader):
     reader.go.release()
     _until(lambda: _work(api, id)["reading"] == {"done": 1, "of": 3})
     assert (_work(api, id)["acquire_state"], _work(api, id)["sections"], _work(api, id)["entry"] is not None) == ("pending", 0, True)
+    [queued] = [q for q in api.get("/api/v2/queue", headers=PORT).json() if q["work_id"] == id]
+    assert (queued["kind"], queued["acquire_state"], queued["reading"]) == ("upload_pdf", "pending", {"done": 1, "of": 3})
+    [mine] = [e for e in api.get("/api/v2/library", headers=PORT).json() if e["work_id"] == id]
+    assert mine["kind"] == "upload_pdf"
     assert _part(api, data)["known"]
     reader.go.release(2)
     _until(lambda: _work(api, id)["acquire_state"] == "done")
