@@ -31,6 +31,7 @@ from ...base.models import VoicePreset
 from ...contracts.v1 import token_matches
 from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
+from ...adapters.documents.registry import document_readers
 from .deps import ServerDeps
 from .routes import internal_v1, v2, worker_control
 from .routes.compat.visibility import only_visible
@@ -180,4 +181,4 @@ def build_deps(settings: Settings) -> ServerDeps:
                       internal_token=settings.internal_api.token or None,
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
                       site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites),
-                      uploads=settings.uploads)
+                      uploads=settings.uploads, document_readers=document_readers(settings.uploads))

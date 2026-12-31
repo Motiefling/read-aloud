@@ -19,7 +19,7 @@ def _file_sheet(page, site):
     page.get_by_role("button", name="Add a new book").click()
     sheet = page.get_by_role("dialog", name="Add a book")
     sheet.get_by_role("button", name="File", exact=True).click()
-    expect(sheet).to_contain_text("EPUB, MOBI, AZW, or PRC, up to 200 MB.")
+    expect(sheet).to_contain_text(re.compile(r"EPUB, .*MOBI, AZW, or PRC, up to 200 MB\."))
     return sheet
 
 

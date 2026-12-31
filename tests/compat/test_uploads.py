@@ -82,6 +82,16 @@ def test_a_mobi_works_the_same_way(api):
     assert _work(api, id)["kind"] == "upload_mobi" and _work(api, id)["sections"] == 2
 
 
+def test_a_paper_as_a_pdf(api, tmp_path):
+    pytest.importorskip("pymupdf")
+    from tests.unit.documents.made_up_pdfs import paper
+    id = _add(api, paper(title=""), name="Week 4 - Writer2010.pdf")["work_id"]
+    assert (_work(api, id)["kind"], _work(api, id)["title"], _work(api, id)["sections"]) == ("upload_pdf", "Week 4 - Writer2010", 1)
+    _narrate(api, tmp_path, id, 1)
+    text = api.get(f"/api/v2/sections/{_sections(api, id)[0]['id']}/text", headers=PORT).json()
+    assert text["timed"] and "The keeper of the lantern" in str(text["paragraphs"]) and "footnote nobody" not in str(text)
+
+
 def test_nobody_else_can_tell_that_a_private_book_is_there(api):
     id = _add(api)["work_id"]
     api.post(f"/api/novels/{id}/notes", json={"title": "secret", "body": "", "shared": True}, headers=PORT)
@@ -176,4 +186,4 @@ def test_what_cant_be_added_leaves_nothing_behind(api, monkeypatch):
     with pytest.raises(ZeroDivisionError):
         _add(api)
     assert files() == before and len(api.get("/api/v2/works", headers=PORT).json()) == works
-    assert api.get("/api/v2/uploads", headers=PORT).json() == {"extensions": [".epub", ".mobi", ".azw", ".prc"], "max_mb": 1}
+    assert api.get("/api/v2/uploads", headers=PORT).json() == {"extensions": [e for r in api.deps.document_readers for e in r.extensions], "max_mb": 1}
