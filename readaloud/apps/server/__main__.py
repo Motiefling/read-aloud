@@ -1,6 +1,7 @@
 """python -m readaloud.apps.server [--config FILE] [--host 127.0.0.1] [--port 8800]
 
-Runs the new server (compatibility routes, /internal/v1, the PWA). Binds localhost unless told
+Runs the new server (compatibility routes, /internal/v1, and the frontend that
+``server.frontend`` names). Binds localhost unless told
 otherwise; in production it sits behind Tailscale (CLAUDE.md invariant).
 """
 
@@ -23,7 +24,7 @@ def main(argv=None) -> int:
     import uvicorn
 
     from ...base.config import load_settings
-    from .compat_app import build_deps, create_app
+    from .compat_app import PROJECT_ROOT, build_deps, create_app
     from .startup_checks import EXIT_CODE, StartupRefused
     settings = load_settings(a.config)
     try:
@@ -31,7 +32,9 @@ def main(argv=None) -> int:
     except StartupRefused as e:
         print(e, file=sys.stderr, flush=True)
         return EXIT_CODE
-    uvicorn.run(create_app(deps), host=a.host, port=a.port or settings.server.port, log_level="info")
+    shown = settings.server.frontend
+    app = create_app(deps, pwa_dir=PROJECT_ROOT / shown, preview_dir=PROJECT_ROOT / "web" if shown == "pwa" else None)
+    uvicorn.run(app, host=a.host, port=a.port or settings.server.port, log_level="info")
     return 0
 
 
