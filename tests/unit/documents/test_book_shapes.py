@@ -44,7 +44,7 @@ def test_a_mobi_is_cut_where_its_contents_points():
     toc = "<mbp:pagebreak/><p>Contents</p>" + "".join(f"<a filepos={at:010d}>{n}</a> " for at, n in zip(starts, ("One", "Two", "Three")))
     raw = head % (size + len(text) + 20) + text.encode() + toc.encode()
     doc = MobiReader().read(mobi(raw))
-    assert [(s.title, len(s.paragraphs)) for s in doc.sections] == [("One", 42), ("Two", 42), ("Three", 42)]
+    assert [(s.title, len(s.paragraphs)) for s in doc.sections] == [("One", 41), ("Two", 41), ("Three", 41)]
 
 
 def _scene(name, lines):
@@ -75,4 +75,5 @@ def test_only_pages_that_say_what_they_are_are_left_out():
     assert not is_publishers_page("Praise be", story) and not is_publishers_page("Contents of a Drawer", story)
     assert not is_publishers_page(None, ["He wrote: all rights reserved.", *story * 20])
     assert is_publishers_page("Also by A. Writer", ["The Lamp"]) and is_publishers_page(None, ["CONTENTS", "One", "Two", "Three"])
+    assert all(is_publishers_page(t, story) for t in ("Publisher's Note", "Copyright Page", "By the same author", "Critical praise for A."))
     assert authors_pages([("Contents", ["Contents", "One", "Two"]), ("One", ["One", "Yes."]), ("Two", ["Two", "No."])]) == [False, True, True]

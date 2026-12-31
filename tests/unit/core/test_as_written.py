@@ -30,7 +30,8 @@ def _said(text, paper=False):
 @pytest.mark.parametrize("text, count", [
     ("Mr. Dray met Dr. Holt. They spoke.", 2), ("J. S. Dray wrote it. W.E.B. Holt read it.", 2), ("See p. 5. Then stop.", 2),
     ("No. He would not.", 2), ("No. 5 is alive.", 1), ("It ends in Nov. Then it snows.", 2), ("He waited… and waited.", 1),
-    ("1. The first point.", 1), ('"Is it you?" she asked.', 1), ("Older than I. She left.", 2)])
+    ("1. The first point.", 1), ('"Is it you?" she asked.', 1), ("Older than I. She left.", 2),
+    ("He waited . . . and then he left. . . . She stayed.", 2), ("A lamp . . .", 1), ("He fired. .22 rounds fell.", 2)])
 def test_sentences(text, count):
     found = as_written.split(text)
     assert len(found) == count and " ".join(found) == text
@@ -46,6 +47,7 @@ def test_a_long_sentence_is_not_cut_inside_a_citation():
     ("Use tools, e.g. a lamp, i.e. light.", "Use tools, for example a lamp, that is light."),
     ("Lamps, wicks, etc.", "Lamps, wicks, et cetera."), ("From 1914–1918, on pp. 3–5.", "From 1914 to 1918, on pages 3 to 5."),
     ("Look at https://example.org/a?b=1 for more.", "Look at for more."), ("He came home (in 1945).", "He came home (in 1945)."),
+    ("He had a .22 rifle , and waited . . . and then left .", "He had a .22 rifle, and waited… and then left."),
     ("The sign 灯 means lamp.", "The sign means lamp.")])
 def test_what_is_said(text, said):
     assert _said(text) == [said]

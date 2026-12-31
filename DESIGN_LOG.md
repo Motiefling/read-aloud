@@ -1163,6 +1163,7 @@ ended with its copyright page. The other had its opening pages behind the epilog
 - **Adding a file again** now makes a new book if the reader has a newer version, instead of finding the old one. The readers are at version 2.
   Two people who add the same file before and after an update get two books.
 
-**Checked** on six e-books and on the structure of the two novels. **Tests:** `tests/unit/documents/test_book_shapes.py`, on made-up books with the same shapes.
+**Checked** on six e-books and on the two novels themselves, before going live: every cut of the first (11 parts, longest 62,000 characters) falls on a scene break, the second has
+its 62 chapters in order with its opening first, and no character of the story is missing in either. That trial also found that ". . ." ended a sentence (hundreds of times in each), which D33's rules now prevent. **Tests:** `tests/unit/documents/test_book_shapes.py`, on made-up books with the same shapes.
 
 **Limits:** a blurb that doesn't say it is one is still read. Books uploaded earlier stay as they are until they are added again.

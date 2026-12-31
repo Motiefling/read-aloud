@@ -15,7 +15,7 @@ import struct
 from ...base.vocab import WorkKind
 from ...core.ports.document import Document, DocumentError, DocumentSection
 from ...core.book_matter import authors_pages
-from .html_text import paragraphs_of, with_title
+from .html_text import paragraphs_of
 from .mobi_contents import parts_of
 
 UNCOMPRESSED, PALMDOC, HUFF_CDIC = 1, 2, 17480
@@ -153,7 +153,7 @@ def _sections(book: _Book, raw: bytes) -> list[DocumentSection]:
         elif has_contents and i and not keep[i - 1]:       # left out of the contents, among the publisher's pages at
             place = -1.0                                   # the end: it was in front of the story in print
         if keep[i]:
-            placed.append((place, DocumentSection(with_title(titles[i], found.texts), titles[i])))
+            placed.append((place, DocumentSection(tuple(found.texts), titles[i])))
     return [section for _, section in sorted(placed, key=lambda x: x[0])]
 
 

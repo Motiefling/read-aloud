@@ -8,9 +8,9 @@ from __future__ import annotations
 import re
 
 _CONTENTS = re.compile(r"(?:table of )?contents(?: page)?", re.IGNORECASE)
-_NAMED = re.compile(r"""(?:(?:advance |critical )?(?:praise|acclaim|raves)(?:\s+for\b.*)?|copyright(?: page| notice)?|publisher[’']?s note
-    |(?:also|other (?:books|titles|works|novels)|(?:books|titles|works|novels)(?:\s+written)?)\s+by\b.*
-    |by the same author)""", re.IGNORECASE | re.VERBOSE)
+_NAMED = re.compile(r"(?:(?:advance |critical )?(?:praise|acclaim|raves)(?: for\b.*)?|copyright(?: page| notice)?|publisher[’']?s note"
+                    r"|(?:also|other (?:books|titles|works|novels)|(?:books|titles|works|novels)(?: written)?) by\b.*"
+                    r"|by the same author)", re.IGNORECASE)
 _SURELY_LEGAL = re.compile(r"\bISBN\b|all rights reserved|library of congress", re.IGNORECASE)
 _LEGAL = [re.compile(p, re.IGNORECASE) for p in (
     r"\bISBN\b", r"all rights reserved", r"library of congress", r"(?:©|\(c\)|copyright)\s*(?:©|\(c\))?\s*(?:by\b|\d{4})",

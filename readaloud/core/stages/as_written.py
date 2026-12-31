@@ -21,7 +21,7 @@ MAX_SHOWN = 340            # characters: what is said can be longer, and the voi
 MANY_CITATIONS = 3         # in a chapter: then it is a paper. "(London, 1890)" once in a novel is part of the story
 
 # ---- sentences ----
-_END = re.compile(r"([.!?…]+)[\"'”’)\]]*(?:\s+|$)")
+_END = re.compile(r"([.!?…](?:\s?[.!?…])*)[\"'”’)\]]*(?:\s+|$)")
 _WORD_BEFORE = re.compile(r"([A-Za-z0-9.’']+)$")
 _INITIALS = re.compile(r"(?:[a-z]\.)*[a-z]")
 _NEVER_ENDS = frozenset("""mr mrs ms dr prof st jr sr hon capt gen col sgt lt messrs mme mlle vs al ibid cf viz approx ca
@@ -91,7 +91,7 @@ _SAID: list[tuple[re.Pattern, str]] = [(re.compile(p), said) for p, said in (
     (r"\b[Cc]h\.\s*(?=\d)", "chapter "), (r"\b[Vv]ols\.\s*(?=\d)", "volumes "), (r"\b[Vv]ol\.\s*(?=\d)", "volume "),
     (r"\b[Nn]os\.\s*(?=\d)", "numbers "), (r"\b[Nn]o\.\s*(?=\d)", "number "), (r"\b[Ff]igs\.\s*(?=\d)", "figures "),
     (r"\b[Ff]ig\.\s*(?=\d)", "figure "), (r"\b[Ss]ecs\.\s*(?=\d)", "sections "), (r"\b[Ss]ec\.\s*(?=\d)", "section "),
-    (r"\.(?:\s\.)+", "…"), (r"§§?\s*", "section "), (r"(?<=\d)\s*–\s*(?=\d)", " to "))]
+    (r"\s*\.(?:\s\.)+", "…"), (r"§§?\s*", "section "), (r"(?<=\d)\s*–\s*(?=\d)", " to "))]
 _SAID_IN_PAPERS = [(re.compile(p), said) for p, said in (
     (r"\bca\.", "circa"), (r"\besp\.", "especially"), (r"\beds\.", "editors"), (r"\bed\.", "edited by"),
     (r"\btrans\.", "translated by"), (r"\brepr\.", "reprinted"), (r"(?<=\d)-(?=\d)", " to "))]
@@ -121,7 +121,7 @@ def is_paper(texts: list[str]) -> bool:
 def _tidy(text: str) -> str:
     text = re.sub(r"[(\[]\s*[)\]]", "", text)
     text = re.sub(r"[\[\]{}]", " ", text)
-    return re.sub(r"\s+([,.;:!?)])", r"\1", " ".join(text.split())).lstrip(",;:) ")
+    return re.sub(r"\s+([,;:!?)]|\.(?!\w))", r"\1", " ".join(text.split())).lstrip(",;:) ")
 
 
 def _say(sentence: str, rules: list[tuple[str, str]], paper: bool) -> str:
