@@ -60,6 +60,30 @@ def test_the_fixture_shelf_agrees_with_the_api(page, site):
     assert len(hero) == any(e["progress"] for e in entries)
 
 
+def test_it_keeps_itself_up_to_date_until_everything_is_done(page, site):
+    page.clock.install()
+    scan = {**_work("scan", "A Scanned Paper", None, 0, 0, lang="en"), "acquire_state": "pending"}
+    _shelf(page, site, [(scan, {**_entry(scan), "kind": "upload_pdf"})])
+    line = page.locator(".books .muted")
+    expect(line).to_have_text("Reading the scan")
+    page.locator(".books a.book").focus()
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/library") else None)
+
+    def then(ready):
+        done = _work("scan", "A Scanned Paper", None, 1, ready, lang="en")
+        _answer(page, "/library", [{**_entry(done), "kind": "upload_pdf"}])
+    then(0)
+    page.clock.run_for(5_000)
+    expect(line).to_have_text("0 of 1 ready")
+    then(1)
+    page.clock.run_for(15_000)
+    expect(line).to_have_text("Not started")
+    expect(page.locator(".books a.book")).to_be_focused()
+    page.clock.run_for(60_000)
+    assert len(asked) == 2, "nothing is left to wait for"
+
+
 def test_resume_is_for_the_last_book_played(page, site):
     _shelf(page, site)
     now = page.locator(".current")

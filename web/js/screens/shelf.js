@@ -10,8 +10,10 @@ import { toast } from "../parts/toast.js";
 import { player } from "../player/player.js";
 import { showPlayer } from "../navigate.js";
 import { wide } from "../wide.js";
-import { current, filters, inOrder, matches, note, place } from "../shelf-model.js";
+import { current, filters, inOrder, matches, note, place, unfinished } from "../shelf-model.js";
 
+const CHECK_EVERY_MS = 15_000;
+const SOON_MS = 5000; // while a book has no chapters yet
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
 
 export function shelf({ signal }) {
@@ -69,7 +71,37 @@ function full(books, reload, signal) {
 
   show();
   wide.addEventListener("change", show, { signal });
+  keepUp(books, list, signal);
   return [top(toggle), search, list];
+}
+
+/** Chapters arrive and get narrated while the shelf is open. Only the lines under the covers change: the books keep
+ *  their places, and so does the keyboard. */
+function keepUp(books, list, signal) {
+  let timer;
+  const later = () => {
+    const open = unfinished(books);
+    if (open.length && !signal.aborted) timer = setTimeout(check, open.some((b) => !b.sections) ? SOON_MS : CHECK_EVERY_MS);
+  };
+  const check = async () => {
+    if (!list.isConnected) return; // the shelf was loaded again, and keeps itself up
+    try {
+      if (!document.hidden) {
+        const fresh = new Map((await api.shelf()).map((b) => [b.work_id, b]));
+        for (const b of books) {
+          const { sections, status_counts, acquire_state } = fresh.get(b.work_id) ?? b;
+          Object.assign(b, { sections, status_counts, acquire_state });
+        }
+        for (const line of list.querySelectorAll("[data-note]")) {
+          const text = note(books.find((b) => b.work_id === line.dataset.note));
+          if (line.textContent !== text) line.textContent = text;
+        }
+      }
+    } catch { /* the next check tries again */ }
+    later();
+  };
+  later();
+  signal.addEventListener("abort", () => clearTimeout(timer));
 }
 
 function currentBook(b, signal) {
@@ -99,6 +131,6 @@ function currentBook(b, signal) {
 }
 
 const smallBook = (b) => h("li", {}, h("a", { class: "book", href: bookUrl(b) },
-  cover(b, 102), h("h3", {}, b.title), h("span", { class: "muted" }, note(b))));
+  cover(b, 102), h("h3", {}, b.title), h("span", { class: "muted", "data-note": b.work_id }, note(b))));
 
 const addBook = (reload) => h("button", { class: "add", type: "button", onclick: () => addSheet(reload) }, icon("add"), "Add a book", h("span", {}, "Link or file"));
