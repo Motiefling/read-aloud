@@ -12,7 +12,13 @@ from .validation.patterns import cjk_count, ideograph_count, tone_pinyin_words
 MAX_CHARS = 200
 _DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")} | {"〇": 0, "两": 2, "兩": 2}
 _UNITS = {"十": 10, "百": 100, "千": 1000}
-_HEAD = re.compile(r"^\s*第\s*([\d" + "".join(_DIGITS) + "".join(_UNITS) + r"万萬]+)\s*[章回节節話话]\s*[:：、.，\-—]?\s*")
+_NUMBER = r"第\s*([\d" + "".join(_DIGITS) + "".join(_UNITS) + r"万萬]+)\s*"
+_AFTER = r"\s*[:：、.，\-—]?\s*"
+# Sites also put the book's or the volume's name before the number ("上门龙婿 第2198章"); in the middle only 章 counts,
+# since 第一回 can be ordinary words there.
+_HEAD = re.compile(rf"^\s*{_NUMBER}[章回节節話话]{_AFTER}|^.*?{_NUMBER}章{_AFTER}")
+# What authors add for their readers ("（求月票）"), and a bracket the site cut off.
+_NOTE = re.compile(r"\s*[（(](?:[^（()）]*[求更票訂订閱阅][^（()）]*[)）]|[^（()）]*)$")
 
 
 def chinese_number(text: str) -> int | None:
@@ -38,8 +44,9 @@ def chinese_number(text: str) -> int | None:
 def split(title: str) -> tuple[int | None, str]:
     """(the chapter's number in the book, what is left to translate)."""
     m = _HEAD.match(title)
-    number = chinese_number(m.group(1)) if m else None
-    return (None, title.strip()) if number is None else (number, title[m.end():].strip())
+    number = chinese_number(m.group(1) or m.group(2)) if m else None
+    rest = title.strip() if number is None else title[m.end():].strip()
+    return number, _NOTE.sub("", rest) or rest
 
 
 def join(number: int | None, english: str) -> str:
