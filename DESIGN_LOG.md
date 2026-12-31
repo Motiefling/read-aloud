@@ -1271,3 +1271,20 @@ it by itself: when read along sees it, or when the old file stops answering.
 **Limits:** paragraphs can't be split or added. The chapter waits for its book's turn in the queue. After a big cut the place in the new audio is off by as much as was cut before it. Titles are renamed as before.
 
 **Tests:** `tests/unit/core/test_edits.py`, `tests/compat/test_text_edits.py` (from saving to the new audio, with a made-up worker), `tests/web/test_text_editing.py`.
+
+### D40 (2026-12-31): Only some pages or chapters of a file
+
+**What (Port):** a few chapters of a textbook, without 500 pages going through the pipeline. After choosing a file, "Only a part" shows its chapters to tick, or takes "3-5, 8". A PDF can also be
+chosen by page.
+- **The rest never becomes chapters** (`core/part.py`), so nothing of it is translated, narrated or counted. The whole file is kept, as for every upload.
+- **A part is a book of its own,** called "Title, chapters 3–5", with the chapter numbers of the whole. The same part again is found again; another part, or the whole, is another book.
+- **The whole PDF is read either way.** Running heads and the size of the body text can't be told from three pages, and a page range keeps the names of the chapters it falls in. A
+  paragraph belongs to the page it begins on, so a range starts with a new paragraph and ends with a finished one.
+- **Page numbers are the file's,** from 1, as in the PDF Reader, not the printed ones: many files don't carry those.
+- **`paged`** is a declared capability of a document reader. E-books have none: their pages depend on the screen.
+- **What is in the file is only asked when somebody wants a part.** The file is then sent twice, which spares the server from keeping files nobody added.
+
+**Checked** on Port's textbook (449 pages, 36 chapters): 7.5 s to look into it, the same to add 31 pages of it, cut and named as in the whole.
+**Tests:** `tests/unit/core/test_part.py`, `tests/compat/test_upload_part.py`, `tests/web/test_uploads.py`.
+
+**Limits:** more chapters can't be added to a part later; that makes a second book. A book that is on the shelf already stays whole.

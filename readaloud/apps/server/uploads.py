@@ -14,6 +14,7 @@ from ...base.models import Section, SectionDoc, StageRecord, TextLayer, Work, Wo
 from ...base.vocab import AcquireState, Stage, StageState, Visibility
 from ...core.catalog import can_see, default_visibility
 from ...core.covers import MAX_BYTES, picture_type
+from ...core.part import Part, part_of
 from ...core.ports.document import Document, DocumentError, DocumentReader, DocumentSection
 from ...core.queue.rules import boost_for
 from ...core.stages import normalize
@@ -37,18 +38,64 @@ class Added:
     known: bool            # the book was there already: it only went on the shelf
 
 
-def add_file(d: ServerDeps, uid: str, data: bytes, filename: str, *, share: bool) -> Added:
-    """Raises ``DocumentError`` with words for the person who sent the file."""
+@dataclass(frozen=True)
+class Contents:
+    """What is in a file, for choosing a part of it."""
+    title: str
+    pages: int | None                   # None: it has no pages of its own
+    chapters: list[DocumentSection]     # as they would be on the shelf
+
+
+def _reader_for(d: ServerDeps, data: bytes) -> DocumentReader:
     reader = next((r for r in d.document_readers if r.recognizes(data)), None)
     if reader is None:
         kinds = ", ".join(sorted({e[1:].upper() for r in d.document_readers for e in r.extensions}))
         raise DocumentError(f"This kind of file can’t be read. These can: {kinds}.")
+    return reader
+
+
+def look_into(d: ServerDeps, data: bytes, filename: str) -> Contents:
+    """Raises ``DocumentError``. Nothing is stored."""
+    doc = _reader_for(d, data).read(data)
+    language_of(doc, d.uploads.languages)            # better refused now than after choosing
+    return Contents(title_of(doc, filename), doc.page_count, chapters_of(doc, d.uploads.max_chapter_chars))
+
+
+def _read_part(d: ServerDeps, reader: DocumentReader, data: bytes, pages: str, chapters: str
+               ) -> tuple[Document, list[tuple[int, DocumentSection]], Part | None]:
+    """(the document, its chapters with their numbers, which part it is: None for all of it)"""
+    if pages.strip() and chapters.strip():
+        raise DocumentError("Choose pages or chapters, not both.")
+    if pages.strip() and not reader.paged:
+        raise DocumentError("This kind of file has no pages of its own. Choose chapters instead.")
+    part = part_of("page", pages, reader.count_pages(data)) if pages.strip() else None
+    doc = reader.read_pages(data, frozenset(part.numbers)) if part else reader.read(data)
+    try:
+        found = list(enumerate(chapters_of(doc, d.uploads.max_chapter_chars), 1))
+    except DocumentError:
+        if part is None:
+            raise
+        raise DocumentError("There is no text to read on these pages.") from None
+    if (chosen := part_of("chapter", chapters, len(found))) is not None:
+        return doc, [c for c in found if c[0] in chosen.numbers], chosen
+    return doc, found, part
+
+
+def add_file(d: ServerDeps, uid: str, data: bytes, filename: str, *, share: bool, pages: str = "", chapters: str = "") -> Added:
+    """``pages`` or ``chapters``: only those, like "47-90, 120" (``core.part``). Each part of a file is a book of its own.
+    Raises ``DocumentError`` with words for the person who sent the file."""
+    reader = _reader_for(d, data)
+    whole = not pages.strip() and not chapters.strip()
     names = identities(content_hash(data), uid, reader.id, reader.version)
-    if (found := _add_known(d, uid, names)) is not None:
+    if whole and (found := _add_known(d, uid, names)) is not None:
         return found
-    doc = reader.read(data)
+    doc, numbered, part = _read_part(d, reader, data, pages, chapters)
+    if not whole:
+        names = identities(content_hash(data), uid, reader.id, reader.version, part.name if part else "")
+        if (found := _add_known(d, uid, names)) is not None:
+            return found
     lang = language_of(doc, d.uploads.languages)
-    chapters = chapters_of(doc, d.uploads.max_chapter_chars)
+    title = title_of(doc, filename) + (f", {part.name}" if part else "")
 
     now, work_id = d.now(), new_id()
     visibility = Visibility.CATALOG if share else default_visibility(reader.kind)
@@ -57,12 +104,12 @@ def add_file(d: ServerDeps, uid: str, data: bytes, filename: str, *, share: bool
         d.files.write_bytes(keys[0], data)
         cover_key = _store_cover(d, work_id, doc)
         keys += [cover_key] if cover_key else []
-        work = Work(id=work_id, title=title_of(doc, filename), author=doc.author, source_lang=lang, kind=reader.kind,
+        work = Work(id=work_id, title=title, author=doc.author, source_lang=lang, kind=reader.kind,
                     cover_key=cover_key, acquire_state=AcquireState.DONE, created_at=now, updated_at=now,
                     visibility=visibility, added_by=uid)
         with d.store.reading() as s:
             rules = speech_rules(s, work_id)
-        stored = [_store_chapter(d, work, reader, ordinal, c, rules, now) for ordinal, c in enumerate(chapters, 1)]
+        stored = [_store_chapter(d, work, reader, ordinal, number, c, rules, now) for ordinal, (number, c) in enumerate(numbered, 1)]
         with d.store.session() as s:
             taken = [s.works.find_by_source(SOURCE, n) for n in names]
             if not any(w is not None and can_see(w, uid) for w in taken):       # else the same file came twice at once
@@ -95,9 +142,9 @@ def _store_cover(d: ServerDeps, work_id: str, doc: Document) -> str | None:
     return key
 
 
-def _store_chapter(d: ServerDeps, work: Work, reader: DocumentReader, ordinal: int, chapter: DocumentSection,
-                   rules: list[tuple[str, str]], now: str) -> _Chapter:
-    section = Section(id=new_id(), work_id=work.id, ordinal=ordinal, number=ordinal, title=chapter.title, created_at=now)
+def _store_chapter(d: ServerDeps, work: Work, reader: DocumentReader, ordinal: int, number: int,
+                   chapter: DocumentSection, rules: list[tuple[str, str]], now: str) -> _Chapter:
+    section = Section(id=new_id(), work_id=work.id, ordinal=ordinal, number=number, title=chapter.title, created_at=now)
     blocks = normalize.blocks_from_text("\n".join(chapter.paragraphs), ordinal)
     doc = SectionDoc(work_id=work.id, section_id=section.id, source=TextLayer(lang=work.source_lang, blocks=blocks),
                      meta={"from": "upload"})

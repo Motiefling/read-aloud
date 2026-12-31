@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Sequence
+from typing import Container, Sequence
 
 from ....core.ports.document import DocumentSection
 from .model import Paragraph
@@ -31,11 +31,12 @@ def _start(title: str, page: int, paras: Sequence[Paragraph]) -> int:
     return first
 
 
-def whole(paras: Sequence[Paragraph]) -> DocumentSection:
-    return DocumentSection(tuple(p.text for p in paras))
+def whole(paras: Sequence[Paragraph], pages: Container[int] | None = None, title: str | None = None) -> DocumentSection:
+    """``pages``: only what begins on these, from 1."""
+    return DocumentSection(tuple(p.text for p in paras if pages is None or p.page + 1 in pages), title)
 
 
-def chapters(toc: Sequence[Sequence], paras: Sequence[Paragraph], enough: int) -> list[DocumentSection]:
+def chapters(toc: Sequence[Sequence], paras: Sequence[Paragraph], enough: int, pages: Container[int] | None = None) -> list[DocumentSection]:
     """Goes down the outline until a chapter is no longer than ``enough`` characters on average. One section if the
     outline is no help: some only list the page numbers or the files the PDF was made from."""
     named = [(level, " ".join(unicodedata.normalize("NFKC", title).split()), page - 1)
@@ -52,7 +53,7 @@ def chapters(toc: Sequence[Sequence], paras: Sequence[Paragraph], enough: int) -
             if size / len(found) <= enough:
                 break
     if not starts:
-        return [whole(paras)]
+        return [whole(paras, pages)]
     # A page that only says "Part II" opens the chapter after it.
     cuts = [0]
     for at in sorted(starts):
@@ -60,4 +61,4 @@ def chapters(toc: Sequence[Sequence], paras: Sequence[Paragraph], enough: int) -
             starts[cuts[-1]] = starts[at]
         elif at:
             cuts.append(at)
-    return [DocumentSection(whole(paras[a:b]).paragraphs, starts.get(a)) for a, b in zip(cuts, [*cuts[1:], len(paras)])]
+    return [s for a, b in zip(cuts, [*cuts[1:], len(paras)]) if (s := whole(paras[a:b], pages, starts.get(a))).paragraphs]

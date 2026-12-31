@@ -170,6 +170,7 @@ class MobiReader:
     version = "2"
     kind = WorkKind.UPLOAD_MOBI
     extensions = (".mobi", ".azw", ".prc")
+    paged = False                # its pages depend on the screen
 
     def recognizes(self, data: bytes) -> bool:
         return data[60:68] in (b"BOOKMOBI", b"TEXtREAd")

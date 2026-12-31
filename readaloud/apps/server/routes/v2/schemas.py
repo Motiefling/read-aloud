@@ -255,6 +255,18 @@ class UploadsOut(BaseModel):
     max_mb: int
 
 
+class ChapterInFile(BaseModel):
+    number: int = Field(description="to ask for it in `chapters`")
+    title: str | None = None
+    characters: int
+
+
+class FileContents(BaseModel):
+    title: str
+    pages: int | None = Field(None, description="how many it has, counted from its first; null: this kind of file has none")
+    chapters: list[ChapterInFile]
+
+
 class UploadedOut(BaseModel):
     work_id: str
     known: bool = Field(description="the book was there already and only went on the shelf")

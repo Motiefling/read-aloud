@@ -190,6 +190,7 @@ class EpubReader:
     version = "2"
     kind = WorkKind.UPLOAD_EPUB
     extensions = (".epub",)
+    paged = False                # its pages depend on the screen
 
     def recognizes(self, data: bytes) -> bool:
         if not data.startswith(b"PK"):

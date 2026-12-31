@@ -178,6 +178,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
     uploads.py             # rules for uploaded files: language, chapter length, identity
+    part.py                # only some pages or chapters of an uploaded file
     book_matter.py         # which pages are the publisher's (contents, copyright, praise) and not narrated
     read_along.py          # a section's text matched to the times of its narration
     edits.py               # corrections people make to a chapter's text

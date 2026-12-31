@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import re
 import threading
+from contextlib import contextmanager
 from dataclasses import replace
+from typing import Iterator
 
 import pymupdf
 
@@ -81,11 +83,25 @@ def _title(meta: dict) -> str | None:
     return None if made_up else title
 
 
+@contextmanager
+def _opened(data: bytes) -> Iterator[pymupdf.Document]:
+    with _one_at_a_time:
+        try:
+            doc = pymupdf.open(stream=data, filetype="pdf")
+        except (RuntimeError, ValueError):
+            raise DocumentError("This PDF is damaged and can’t be opened.") from None
+        with doc:
+            if doc.needs_pass:
+                raise DocumentError("This PDF is protected with a password, so it can’t be read.")
+            yield doc
+
+
 class PdfReader:
     id = "pdf"
     version = "2"
     kind = WorkKind.UPLOAD_PDF
     extensions = (".pdf",)
+    paged = True
 
     def __init__(self, cfg: PdfSettings, chapter_chars: int) -> None:
         self.cfg, self.chapter_chars = cfg, chapter_chars
@@ -93,20 +109,23 @@ class PdfReader:
     def recognizes(self, data: bytes) -> bool:
         return b"%PDF-" in data[:1024]
 
+    def count_pages(self, data: bytes) -> int:
+        with _opened(data) as doc:
+            return doc.page_count
+
     def read(self, data: bytes) -> Document:
-        with _one_at_a_time:
-            try:
-                doc = pymupdf.open(stream=data, filetype="pdf")
-            except (RuntimeError, ValueError):
-                raise DocumentError("This PDF is damaged and can’t be opened.") from None
-            with doc:
-                if doc.needs_pass:
-                    raise DocumentError("This PDF is protected with a password, so it can’t be read.")
-                paras = _clean(doc, self.cfg)
-                meta, toc = doc.metadata or {}, doc.get_toc()
+        return self.read_pages(data, None)
+
+    def read_pages(self, data: bytes, pages: frozenset[int] | None) -> Document:
+        """Every page is looked at either way: what repeats from page to page, and the size of the body text, can't
+        be told from a few of them."""
+        with _opened(data) as doc:
+            paras = _clean(doc, self.cfg)
+            meta, toc, count = doc.metadata or {}, doc.get_toc(), doc.page_count
         if not _reads_as_english(paras):
             raise DocumentError(GIBBERISH)
         author = " ".join((meta.get("author") or "").split())
-        sections = [outline.whole(paras)] if sum(len(p.text) for p in paras) <= self.chapter_chars \
-            else outline.chapters(toc, paras, self.chapter_chars)
-        return Document(title=_title(meta), author=author if " " in author else None, sections=tuple(sections))
+        sections = [outline.whole(paras, pages)] if sum(len(p.text) for p in paras) <= self.chapter_chars \
+            else outline.chapters(toc, paras, self.chapter_chars, pages)
+        return Document(title=_title(meta), author=author if " " in author else None, sections=tuple(sections),
+                        page_count=count)

@@ -27,6 +27,7 @@ class Document:
     author: str | None = None
     language: str | None = None      # as the file writes it, e.g. "en-US"
     cover: bytes | None = None
+    page_count: int | None = None    # only if the reader is ``paged``
 
 
 class DocumentError(Exception):
@@ -38,10 +39,20 @@ class DocumentReader(Protocol):
     version: str                     # changes when the same file would give other text
     kind: WorkKind
     extensions: tuple[str, ...]      # what a file picker offers, e.g. (".epub",)
+    paged: bool                      # the file has pages of its own, so some of them can be asked for (``PagedReader``)
 
     def recognizes(self, data: bytes) -> bool:
         """Looks at the content, never at the file's name."""
         ...
     def read(self, data: bytes) -> Document:
         """Raises ``DocumentError``."""
+        ...
+
+
+class PagedReader(DocumentReader, Protocol):
+    def count_pages(self, data: bytes) -> int:
+        """Raises ``DocumentError``."""
+        ...
+    def read_pages(self, data: bytes, pages: frozenset[int]) -> Document:
+        """Only what begins on these pages (from 1), under the titles it has in the whole file. Raises ``DocumentError``."""
         ...
