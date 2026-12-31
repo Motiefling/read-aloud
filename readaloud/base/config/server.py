@@ -16,6 +16,9 @@ class ServerSettings(BaseModel):
     # The folder the server gives browsers: "pwa" (the first app) or "web" (the redesign, DESIGN_LOG D25).
     # Going back is the same setting and a restart. (New server only.)
     frontend: Literal["pwa", "web"] = "pwa"
+    # Seconds a stopping server waits for open connections. A player keeps one open while somebody listens, and
+    # without a limit a restart took a minute and a half.
+    stop_after_s: int = 5
 
 
 class DatabaseSettings(BaseModel):

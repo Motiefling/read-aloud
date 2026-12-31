@@ -28,7 +28,8 @@ class Site(str):
 
 
 @pytest.fixture(scope="module")
-def site(tmp_path_factory):
+def served(tmp_path_factory):
+    """(address, the app behind it)"""
     tmp = tmp_path_factory.mktemp("web")
     deps, data = _server(tmp)
     deps.sites, deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
@@ -56,9 +57,19 @@ def site(tmp_path_factory):
         time.sleep(0.05)
     address = Site(f"http://127.0.0.1:{port}")
     address.deps, address.data = deps, data
-    yield address
+    yield address, app
     server.should_exit = True
     thread.join(10)
+
+
+@pytest.fixture(scope="module")
+def site(served):
+    return served[0]
+
+
+@pytest.fixture(scope="module")
+def site_app(served):
+    return served[1]
 
 
 @pytest.fixture(scope="module")

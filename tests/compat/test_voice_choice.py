@@ -133,6 +133,7 @@ def test_ports_story(api):  # noqa: F811
     mine, his = (heard(api, second, who) for who in (PORT, ALAN))
     assert mine["duration_s"] > his["duration_s"] + 1 and mine["audio_url"] != his["audio_url"]
     assert api.get(mine["audio_url"], headers=ALAN).content != api.get(his["audio_url"], headers=ALAN).content
+    assert api.get(mine["seekable_url"], headers=ALAN).content != api.get(his["seekable_url"], headers=ALAN).content
     api.put(f"/api/v2/library/{id}/narration", json={"id": BELLA}, headers=PORT)
     assert heard(api, second, PORT) == his
     assert versions(api, id, PORT)[0] == {"am_michael": (3, 0, False), "af_bella": (3, 0, True)}

@@ -3,6 +3,7 @@
  *  Events: "change" (chapter, playing, speed, sleep timer, problem) and "time" (position). */
 import * as api from "../api.js";
 import { Chapters, isReady, numberOf, titleOf } from "../chapters.js";
+import { audioAddress, tryPlainAudio } from "./audio-address.js";
 import { SleepTimer } from "./sleep.js";
 
 export const SKIP_S = 15;
@@ -95,7 +96,7 @@ class Player extends EventTarget {
     this.#saved = 0; // so the first sound saves the new chapter
     this.#heard = false;
     this.#next = this.#ahead = null;
-    this.#audio.src = section.render.audio_url;
+    this.#audio.src = audioAddress(section.render);
     this.#audio.defaultPlaybackRate = this.#audio.playbackRate = this.speed;
     if (play) this.play();
     this.#emit("change");
@@ -348,7 +349,7 @@ class Player extends EventTarget {
       this.chapters.forget(this.index + 1);
       await this.#findNext();
     }
-    if (this.#ahead === mine && this.#next) { mine.preload = "auto"; mine.src = this.#next.section.render.audio_url; }
+    if (this.#ahead === mine && this.#next) { mine.preload = "auto"; mine.src = audioAddress(this.#next.section.render); }
   }
 
   async #failed() {
@@ -356,6 +357,10 @@ class Player extends EventTarget {
     if (!section || !this.#audio.error) return;
     const why = await api.audioProblem(section.render.audio_url);
     if (this.section !== section) return;
+    if (!why && tryPlainAudio(section.render, this.#audio.src)) {
+      this.open(this.book, this.chapters, this.index, section, { position: this.position, play: this.#wanted });
+      return;
+    }
     this.problem = why ?? "storage";
     this.pause();
     this.#dropLock();

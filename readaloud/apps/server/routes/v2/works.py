@@ -46,6 +46,7 @@ def render_out(section_id: str, r) -> dict | None:
     return {"preset_hash": r.preset_hash, "duration_s": r.duration_s, "bytes": r.bytes, "alignment": r.alignment.value,
             "created_at": r.created_at,
             "audio_url": f"/api/v2/sections/{section_id}/audio?narration={quote(r.preset_hash)}" if r.audio_key else None,
+            "seekable_url": f"/api/v2/sections/{section_id}/audio.mp4?narration={quote(r.preset_hash)}" if (r.audio_key or "").endswith(".mp3") else None,
             "alignment_url": f"/api/v2/sections/{section_id}/alignment?narration={quote(r.preset_hash)}" if r.alignment.value == "full" else None}
 
 
@@ -173,6 +174,12 @@ def _render_file(http: Request, section_id: str, suffix: str | None, narration: 
             responses={200: {"content": {"audio/mpeg": {}}}})
 def get_audio(section_id: str, http: Request, narration: str | None = None):
     return FileResponse(str(_render_file(http, section_id, None, narration)), media_type="audio/mpeg")
+
+
+@router.get("/sections/{section_id}/audio.mp4", summary="The same sound as an MP4, in which players find every moment exactly",
+            responses={200: {"content": {"audio/mp4": {}}}, 206: {"content": {"audio/mp4": {}}}})
+def get_seekable_audio(section_id: str, http: Request, narration: str | None = None):
+    return deps(http).seekable.response(http, _render_file(http, section_id, None, narration))
 
 
 @router.get("/sections/{section_id}/alignment", summary="Sentence timings of the same audio (read-along)")
