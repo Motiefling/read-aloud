@@ -71,8 +71,9 @@ renumbered.
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
   MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and the rest of the PDF Reader's controls.
-- **D34:** built, not deployed ([entry](#d34-2026-12-31-choosing-a-voice-works-again)): the chosen voice is kept in the database. Open: a voice per
-  person, or per book.
+- **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
+- **D36:** built, not deployed ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
+  narrations of one book.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1192,6 +1193,32 @@ ended with its copyright page. The other had its opening pages behind the epilog
 its 62 chapters in order with its opening first, and no character of the story is missing in either. That trial also found that ". . ." ended a sentence (hundreds of times in each), which D33's rules now prevent. **Tests:** `tests/unit/documents/test_book_shapes.py`, on made-up books with the same shapes.
 
 **Limits:** a blurb that doesn't say it is one is still read. Books uploaded earlier stay as they are until they are added again.
+
+### D36 (2026-12-31): a voice per person, and several narrations of a book
+
+**What (Port):** everybody has their own voice. A book is narrated in the voice of whoever added it, and that is what others get when they put it on
+their shelf. Anybody can ask for another version in their own voice, after a warning, and everybody can switch between the versions a book has.
+
+**No migration, contract or worker change.** The schema already had room: renders and render jobs are keyed by voice preset, a library entry has a
+`preset_hash`, and `user_settings` holds the person's voice. D34's shared voice counts for those who haven't chosen.
+- **Which version somebody hears** is on their library entry. Empty means nobody has chosen yet for this book, so it has one version. When somebody
+  asks for a second, everybody without a choice is settled on the one they have. Somebody new gets the version with the most chapters.
+- **Status is per version.** `STATUS_SQL` and the Python rules take a preset, and only its renders and render jobs count. Otherwise a second version
+  would turn finished chapters into unfinished ones. A chapter your version doesn't have reads "Not ready"; it is never played in another voice.
+- **New chapters** are narrated in every version somebody with the book on their shelf hears, plus those still being made. Two voices on a running
+  novel cost twice the narration.
+- **Changing your voice** counts for books you add from then on, and those you added of which nothing is narrated. Started books keep theirs.
+- **Keeping the place:** `core/same_place.py` finds the sentence in the other version's alignment file. Old audio has none, and goes by how far into the
+  chapter it was. The server moves the saved place, so it also holds for another device.
+- **Stopping** a version cancels what is waiting, unless somebody hears it.
+
+**Checked:** counts for a made-up library the size of the real one (124 books, 131,000 chapters) take 206 ms per version, against 195 ms on main.
+**Tests:** `tests/compat/test_voice_choice.py` (Port's story from adding to switching, with a worker whose second voice is slower),
+`tests/unit/core/test_same_place.py`, `tests/unit/persistence/test_status_sql.py`, `tests/web/test_voices.py`.
+
+**Limits:** the place is moved for the chapter being heard, and only if the new version has it. The chapters of a second version go by the book's
+place in the queue. A book whose voice was changed halfway under D34 has two incomplete versions; "Narrate the rest" completes either. "Narrate again"
+does every version in use. The first app (`pwa/`) plays the chosen version but can't switch.
 
 ### D37 (2026-12-31): Seeking that lands where it says
 

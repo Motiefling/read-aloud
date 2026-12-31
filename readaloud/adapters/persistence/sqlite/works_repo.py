@@ -7,6 +7,7 @@ import sqlite3
 from collections import Counter
 from dataclasses import asdict
 
+from ....base.ids import legacy_hash
 from ....base.models import Render, Section, StageRecord, VoicePreset, Work, WorkSource
 from ....base.vocab import Stage
 from ....core.legacy.listing import ChapterListing
@@ -204,17 +205,47 @@ class SqliteWorkRepository:
             (rec.section_id, rec.stage.value, rec.state.value, rec.input_hash, rec.config_hash, rec.output_hash,
              rec.output_key, json.dumps(rec.detail, sort_keys=True) if rec.detail else None, rec.updated_at))
 
-    def latest_render(self, section_id: str) -> Render | None:
-        r = self.con.execute("SELECT * FROM renders WHERE section_id = ? ORDER BY created_at DESC, preset_hash DESC "
-                             "LIMIT 1", (section_id,)).fetchone()
-        return rows.render(r) if r else None
+    def latest_render(self, section_id: str, preset: str | None = None) -> Render | None:
+        return self.latest_renders([section_id], preset).get(section_id)
 
-    def latest_renders(self, section_ids: list[str]) -> dict[str, Render]:
+    def latest_renders(self, section_ids: list[str], preset: str | None = None) -> dict[str, Render]:
         out: dict[str, Render] = {}
         for r in self.con.execute("SELECT r.* FROM json_each(?) x CROSS JOIN renders r ON r.section_id = x.value "
-                                  "ORDER BY r.section_id, r.created_at, r.preset_hash", (json.dumps(section_ids),)):
+                                  "WHERE ? IS NULL OR r.preset_hash = ? ORDER BY r.section_id, r.created_at, r.preset_hash",
+                                  (json.dumps(section_ids), preset, preset)):
             out[r["section_id"]] = rows.render(r)
         return out
+
+    def renders(self, section_id: str) -> list[Render]:
+        return [rows.render(r) for r in self.con.execute("SELECT * FROM renders WHERE section_id = ?", (section_id,))]
+
+    def narrations(self, work_id: str) -> dict[str, tuple[int, float]]:
+        """Per voice preset: how many live sections it has narrated, and their seconds. The one narrated last comes first."""
+        return {r[0]: (r[1], r[2]) for r in self.con.execute(
+            "SELECT r.preset_hash, COUNT(*), COALESCE(SUM(r.duration_s), 0) FROM sections s CROSS JOIN renders r "
+            "ON r.section_id = s.id WHERE s.work_id = ? AND s.removed_at IS NULL GROUP BY 1 "
+            "ORDER BY MAX(r.created_at) DESC, 1", (work_id,))}
+
+    def ready_for_narration(self, work_id: str, preset: str) -> list[tuple[str, str, int]]:
+        """(section id, input hash, ordinal) of what this preset hasn't narrated and isn't going to, though its text
+        is ready: another voice has it or will, or its last try failed."""
+        return [tuple(r) for r in self.con.execute(
+            "SELECT s.id, COALESCE(p.output_hash, p.input_hash, ?), s.ordinal FROM sections s LEFT JOIN stage_records p "
+            "ON p.section_id = s.id AND p.stage = 'speech_prep' AND p.state = 'done' WHERE s.work_id = ? AND s.removed_at IS NULL "
+            "AND (p.section_id IS NOT NULL OR EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id)) "       # old audio
+            "AND NOT EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id AND r.preset_hash = ?) "
+            "AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased') "
+            "AND j.render_key IN ('', ?)) ORDER BY s.ordinal", (legacy_hash(None), work_id, preset, preset))]
+
+    def not_narrated_yet(self, added_by: str) -> list[Work]:
+        """The works this user added of which nothing has been narrated."""
+        return [rows.work(r) for r in self.con.execute(
+            "SELECT * FROM works w WHERE added_by = ? AND removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM sections s "
+            "CROSS JOIN renders r ON r.section_id = s.id WHERE s.work_id = w.id)", (added_by,))]
+
+    def preset(self, preset_hash: str) -> VoicePreset | None:
+        r = self.con.execute("SELECT body FROM voice_presets WHERE hash = ?", (preset_hash,)).fetchone()
+        return VoicePreset.from_dict(json.loads(r[0])) if r else None
 
     def save_render(self, rd: Render) -> None:
         self.con.execute(
@@ -231,19 +262,20 @@ class SqliteWorkRepository:
         return preset.hash
 
     # ---------------- facts ----------------
-    def section_facts(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, SectionFacts]:
-        return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id)
+    def section_facts(self, *, work_id: str | None = None, section_id: str | None = None,
+                      preset: str | None = None) -> dict[str, SectionFacts]:
+        return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id, preset=preset)
 
     def statuses(self, *, work_id: str | None = None, section_id: str | None = None,
-                 section_ids: list[str] | None = None) -> dict[str, str]:
+                 section_ids: list[str] | None = None, preset: str | None = None) -> dict[str, str]:
         return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, section_ids=section_ids,
-                                    live_only=section_id is None)
+                                    live_only=section_id is None, preset=preset)
 
-    def status_counts(self, work_ids: list[str]) -> dict[str, Counter]:
-        return legacy_view.status_counts(self.con, work_ids)
+    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None) -> dict[str, Counter]:
+        return legacy_view.status_counts(self.con, work_ids, presets)
 
-    def chapter_listing(self, work_id: str, number: int | None = None) -> list[ChapterListing]:
-        return legacy_view.chapter_listing(self.con, work_id, number)
+    def chapter_listing(self, work_id: str, number: int | None = None, preset: str | None = None) -> list[ChapterListing]:
+        return legacy_view.chapter_listing(self.con, work_id, number, preset)
 
     def work_facts(self, work_id: str | None = None) -> dict[str, WorkFacts]:
         return legacy_view.work_facts(self.con, work_id)

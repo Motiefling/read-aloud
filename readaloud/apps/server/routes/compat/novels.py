@@ -16,6 +16,7 @@ from .....core.catalog import default_visibility
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
+from ...narration import start_narration
 from ..pictures import PICTURES
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
 from .visibility import hidden_works
@@ -65,6 +66,8 @@ async def request_novel(request: NovelRequest, http: Request):
         if d.acquire_source is not None:
             s.library.ensure_user(uid, now)
             s.library.ensure_entry(uid, novel_id, now)
+            if existing is None:
+                start_narration(s, d, uid, novel_id, now)
             s.acquire.request(novel_id, remaining=request.max_chapters, start_url=request.start_chapter_url or request.url,
                               requested_by=uid, now=now, compat_job_id=job_id)
     start_url = request.start_chapter_url or request.url

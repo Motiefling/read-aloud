@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from . import catalog, library, queue, sources, uploads, worker, works
+from . import catalog, library, narrations, queue, sources, uploads, worker, works
 from .schemas import ApiIndex
 
 VERSION = "2.0.0-skeleton"
@@ -20,7 +20,6 @@ UNFINISHED = [
     "queue changes: add, remove, reorder, pause",
     "retry, re-translate and re-narrate a section",
     "reading listened marks and marking single sections; notes, replacement rules, user settings",
-    "voice presets: list them, pick one per library entry; renders for more than the latest preset",
     "a section's source text (its translation is at /sections/{section_id}/text)",
     "events (a websocket or server-sent events) instead of polling",
     "status in the new vocabulary (today's values are the compat API's)",
@@ -35,7 +34,7 @@ def index(http: Request):
     return {"version": VERSION, "user": d.identity.user_for(http.headers),
             "resources": {"catalog": "/api/v2/catalog", "works": "/api/v2/works",
                           "sections": "/api/v2/works/{work_id}/sections",
-                          "section": "/api/v2/sections/{section_id}", "library": "/api/v2/library",
+                          "section": "/api/v2/sections/{section_id}", "narrations": "/api/v2/works/{work_id}/narrations", "library": "/api/v2/library",
                           "queue": "/api/v2/queue", "worker": "/api/v2/worker",
                           "sources": "/api/v2/sources", "uploads": "/api/v2/uploads", "docs": "/docs#/v2"},
             "unfinished": UNFINISHED}
@@ -44,6 +43,7 @@ def index(http: Request):
 router.include_router(catalog.router)
 router.include_router(works.router)
 router.include_router(library.router)
+router.include_router(narrations.router)
 router.include_router(queue.router)
 router.include_router(worker.router)
 router.include_router(sources.router)

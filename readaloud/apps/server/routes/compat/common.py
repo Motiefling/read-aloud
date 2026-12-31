@@ -20,7 +20,7 @@ from .....base.vocab import JobState, Stage
 from .....core.legacy.status import chapter_status, novel_status, queue_status
 from .....core.rules.replacements import hash_rules
 from ...deps import ServerDeps
-from ...narration import narration_preset
+from ...narration import narrations_wanted
 
 log = logging.getLogger(__name__)
 TAGS_OWNER = "tags_owner"
@@ -86,8 +86,8 @@ def current_hashes(s: Session, work_id: str) -> tuple[str, str]:
     return hash_rules(pre), hash_rules(post)
 
 
-def chapter_rows(s: Session, work_id: str, number: int | None = None) -> list[dict]:
-    listing = s.works.chapter_listing(work_id, number)   # one query: fields, status, render, hashes
+def chapter_rows(s: Session, work_id: str, number: int | None = None, preset: str | None = None) -> list[dict]:
+    listing = s.works.chapter_listing(work_id, number, preset)   # one query: fields, status, render, hashes
     if not listing:
         return []
     pre_now, post_now = current_hashes(s, work_id)
@@ -132,11 +132,11 @@ def enqueue_translate(s: Session, section_id: str, now: str) -> None:
 
 
 def enqueue_render(s: Session, d: ServerDeps, section_id: str, now: str) -> None:
-    preset = narration_preset(s, d)
-    s.works.ensure_preset(preset, now)
+    presets = narrations_wanted(s, d, s.works.get_work(s.works.section(section_id).work_id), now)
     s.queue.finish_active(section_id, JobState.CANCELLED, now)
-    s.queue.enqueue(section_id, Stage.RENDER, now, render_key=preset.hash,
-                    input_hash=input_hash(s, section_id, Stage.SPEECH_PREP), config_hash=legacy_hash(None))
+    for preset in presets:
+        s.queue.enqueue(section_id, Stage.RENDER, now, render_key=preset.hash,
+                        input_hash=input_hash(s, section_id, Stage.SPEECH_PREP), config_hash=legacy_hash(None))
 
 
 def enqueue_eligible(s: Session, d: ServerDeps, work_id: str, now: str) -> None:

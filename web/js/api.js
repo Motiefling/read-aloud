@@ -68,6 +68,13 @@ export async function addFile(file, share) {
   return { workId, known };
 }
 export const setVisibility = (workId, visibility) => call(`${V2}/works/${id(workId)}/visibility`, "PUT", { visibility });
+/** The voices a book is narrated in: {narrations, yours}, each {id, voice, ready, waiting, missing, missing_s, heard, in_use}. */
+export const narrations = (workId) => call(`${V2}/works/${id(workId)}/narrations`);
+/** null: one in the caller's own voice. */
+export const askForNarration = (workId, narration) => call(`${V2}/works/${id(workId)}/narrations`, "POST", { id: narration });
+export const stopNarration = (workId, narration) => call(`${V2}/works/${id(workId)}/narrations/${id(narration)}`, "DELETE");
+/** The caller's place moves along to the same sentence. */
+export const chooseNarration = (workId, narration) => call(`${V2}/library/${id(workId)}/narration`, "PUT", { id: narration });
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);
@@ -125,7 +132,7 @@ export const redo = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapte
 export const narrateAgain = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapters/${number}/reprocess-tts`, "POST");
 export const getMoreChapters = (workId, count) => call(`${OLD}/novels/${id(workId)}/add-chapters`, "POST", { max_chapters: count });
 
-/** {current_voice, voices: [{id, name, accent, gender}]}. One voice for everybody. */
+/** {current_voice, voices: [{id, name, accent, gender}]}. The current one is the caller's own. */
 export const voices = () => call(`${OLD}/settings/voices`);
 export const chooseVoice = (voice) => call(`${OLD}/settings/voices/select`, "PUT", { voice });
 export const voicePreview = (voice) => `${OLD}/settings/voices/${id(voice)}/preview`;
