@@ -54,8 +54,8 @@ export function note(item, isCurrent) {
 /** What the worker is doing, in a sentence. "" when the server can't say. */
 export function status(worker) {
   switch (worker?.state) {
-    case "working": return "Translating and narrating now. Books are done from the top down.";
-    case "idle": return "The worker is on, with nothing to do right now. Books are done from the top down.";
+    case "working": return "Translating and narrating now. Next chapters come first, then whole books, from the top down.";
+    case "idle": return "The worker is on, with nothing to do right now. Next chapters come first, then whole books, from the top down.";
     case "paused": return worker.reason === "manual"
       ? "Paused: gaming mode is on. Books wait here until it’s off."
       : "Paused while the worker’s PC is busy with something else. It carries on by itself.";

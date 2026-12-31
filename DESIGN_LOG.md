@@ -74,8 +74,8 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
-- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Built: folding
-  away books with nothing to do. Next: chapters ahead of each listener (needs a migration, so not live before the rollback window ends, about Jan 6).
+- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Built, not
+  deployed: folding away books with nothing to do, and chapters ahead of each listener (migration 0009, so not live before the rollback window ends, about Jan 6).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1348,3 +1348,22 @@ turns between books (still makes everything).
 - Folds stay open while the screen updates. From the keyboard, pausing a book lands on the fold it went into.
 
 **Tests:** `tests/web/test_queue.py`.
+
+**Step 2, chapters ahead (migration 0009):** a plan per person and book (`ready_ahead`) says how many chapters to keep ready (10, 25, 50 or the whole book; `queue.ready_ahead`, 25) and holds the
+stretch being made now. When half of it is used up the stretch moves on, so chapters come in batches. Jobs outside every stretch stay pending: nothing is queued again.
+- **Order:** a single chapter somebody asked for (try again, narrate again), then everybody's next chapters, then the rest of whole books, each from the top of the queue down.
+- **Voices:** a stretch is narrated only in the voice its listener hears. The translation is shared.
+- **Defaults:** web novels 25 ahead, files whole. A book without any plan is made to the end as before, so the migration changes nothing by itself. A paused book stays paused until somebody
+  presses "Continue", which makes 25 chapters, not all of it.
+- **Pausing** is personal while somebody else is listening, otherwise the book's. Whoever starts on a book made for others gets a plan too, or they would run out where the others stopped.
+- **Privacy:** the queue says only that a book is made "for another listener", never who or where they are.
+- **In the app:** "Chapters ready ahead" in a book's menu (it replaces "Add to the queue"), and "25 more" in the queue for a book that rests.
+
+**Measured** on a made-up database (39 novels, 124,800 chapters, 68,640 waiting, 78 plans, in the cloud): a worker's question takes 1 to 2 ms when everything rests. Without plans it is as before (about
+50 ms for narration, both versions). What the plans add to the queue page is 0.15 to 0.25 s for all 39 books. Not measured on Alan's server.
+
+**Tests:** `tests/compat/test_ahead.py` (Alan's story from start to end, two listeners, two voices), `tests/unit/core/test_ahead.py`, and a random comparison of the SQL with the core rule in
+`test_lease_candidates.py`; also with SQLite 3.45.1, the server's version.
+
+**Limits:** the first app's pause and resume know nothing of plans: resuming there a book nobody chose anything for makes all of it. A failed chapter isn't tried again by itself and leaves a gap in the
+stretch. Getting chapters from the site still fetches all that were asked for; only translation and narration wait.
