@@ -1248,3 +1248,26 @@ out from the stored MP3 when asked for (0.05 s for an hour, plus reading the fil
 - **Left out:** volume keys (Up and Down scroll the page here, and devices have their own), a second speed that makes the voice itself talk faster (it would mean narrating again), and the headphone buttons, which stay at 15 seconds.
 
 **Tests:** `tests/web/test_keys.py`. Needs D37: before that, a jump in a long chapter landed seconds beside the sentence.
+
+### D39 (2026-12-31): Correcting the text in the app
+
+**What (Port):** a pencil in read along makes the chapter's paragraphs editable. "Save and narrate again" saves them all at once and queues the chapter, in every
+version somebody hears (D36). Port's first wish from the PDF Reader; there an edit lasted until the window was closed.
+
+**Where a correction goes:** into the text that is read: the translation, or the source of a book that needed none (`core/edits.py`). Block ids stay, so read-along does too.
+Text from the old app has no blocks; there a paragraph is a line. No migration, contract or worker change.
+- **Nothing is lost.** The first text of every corrected paragraph stays in the section document (`meta.edits`, with who and when) and can be put back.
+- **Shared, like replacement rules:** whoever can see the book can correct it, and everybody hears it.
+- **Checked before it can be spoken,** but not for length or repetition: those catch a model's mistakes, and this is a person's choice. A paragraph of a translation can't be left empty,
+  so every source paragraph stays covered. In an uploaded book it can: that is how a page header or a scanner's credit line goes.
+- **Translating again keeps corrected paragraphs.** Putting one back then gives the new translation of it.
+- **Two people at once:** a save says what each paragraph was. If that isn't so any more, it is refused instead of overwriting the other's.
+- **Leaving by accident** keeps the unsaved text until the app is closed, and Cancel can be undone.
+
+**The old audio plays until the new one is ready.** It was always kept, but the new frontend called a chapter playable only with nothing left to do, so "Narrate again" locked it. Now any chapter
+with audio plays; the list says "Updating". A new narration replaces the file under the same name, so its address now has the time it was made (a browser could mix two files), and the player moves over to
+it by itself: when read along sees it, or when the old file stops answering.
+
+**Limits:** paragraphs can't be split or added. The chapter waits for its book's turn in the queue. After a big cut the place in the new audio is off by as much as was cut before it. Titles are renamed as before.
+
+**Tests:** `tests/unit/core/test_edits.py`, `tests/compat/test_text_edits.py` (from saving to the new audio, with a made-up worker), `tests/web/test_text_editing.py`.

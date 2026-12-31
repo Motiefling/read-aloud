@@ -10,6 +10,7 @@ from ...base.ids import content_hash
 from ...base.models import Block, Render, Job, SectionDoc, StageRecord, TextLayer
 from ...base.vocab import Alignment, Stage, StageState
 from ...contracts.v1 import RenderResult, TranslateResult
+from .. import edits
 from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
 
@@ -21,8 +22,9 @@ def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc
     missing = [b for b in expected if b not in got]
     layer = TextLayer(lang=target_lang, alignment="blocks",
                       blocks=tuple(Block(b, got[b]) for b in expected if b in got))
+    layer, meta = edits.keep(doc, layer)
     new_doc = replace(doc, translation=layer, speech=None,
-                      meta={**doc.meta, "translated_by": result.engine.id, "engine_version": result.engine.version})
+                      meta={**meta, "translated_by": result.engine.id, "engine_version": result.engine.version})
     doc_hash = store.write_doc(new_doc)
     works.record_stage(StageRecord(
         section_id=job.section_id, stage=Stage.TRANSLATE, state=StageState.DONE, input_hash=job.input_hash,

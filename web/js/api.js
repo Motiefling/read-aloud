@@ -48,8 +48,12 @@ export async function book(workId) {
 
 export const work = (workId) => call(`${V2}/works/${id(workId)}`);
 export const section = (sectionId) => call(`${V2}/sections/${id(sectionId)}`);
-/** {timed, lang, paragraphs: [{block_id, sentences: [{text, start_s, end_s}]}]} */
+/** {timed, narrated_at, narrating, lang, paragraphs: [{block_id, sentences: [{text, start_s, end_s}]}]} */
 export const sectionText = (sectionId) => call(`${V2}/sections/${id(sectionId)}/text`);
+/** {may_be_empty, paragraphs: [{block_id, text, original}]}: the same text, to correct. */
+export const paragraphs = (sectionId) => call(`${V2}/sections/${id(sectionId)}/paragraphs`);
+/** `changes`: [{block_id, was, text}]. The chapter is narrated again. Resolves to {changed}. */
+export const correct = (sectionId, changes) => call(`${V2}/sections/${id(sectionId)}/paragraphs`, "PUT", { changes });
 export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
 
 /** One page of every book the caller may see: {total, works}. `book` parts want a work_id, so it gets one. */
