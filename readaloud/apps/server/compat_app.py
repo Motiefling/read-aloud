@@ -4,9 +4,7 @@
     build_deps(settings)   real dependencies from config
 
 Routes: /api/* and the old /internal/* reimplemented on the repository (routes/compat),
-plus /internal/v1 (step 8). The voice list, voice selection and the websocket touch no database, so
-the old routers are mounted unchanged until their own step (the voice-select bug 7 stays with them);
-voice previews are already new (routes/compat/voices.py).
+plus /internal/v1 (step 8). The websocket touches no database, so the old router is mounted unchanged.
 Not deployed yet: production still runs ``app/``. Background scraping arrives with the
 acquire pool (step 9); until then ``scrape_and_store`` is not wired.
 """
@@ -66,7 +64,6 @@ def run_startup(d: ServerDeps) -> dict[str, int]:
 def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | None = None,
                preview_dir: Path | None = None, run_acquire_pool: bool = True) -> FastAPI:
     """``pwa_dir`` is the frontend at /; ``preview_dir``, if given, is a second one at /new/ (D25)."""
-    from app.api.settings import router as settings_router      # no DB access; moves in its own step
     from app.api.websocket import router as websocket_router
 
     @asynccontextmanager
@@ -123,9 +120,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(chapters.router, prefix="/api/novels", tags=["chapters"], dependencies=seen)
     app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"], dependencies=seen)
     app.include_router(replacements.router, prefix="/api", tags=["replacements"], dependencies=seen)
-    # Before the old settings router, whose preview route needs Kokoro in this process (D20).
     app.include_router(voices.router, prefix="/api/settings", tags=["settings"])
-    app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
     app.include_router(queue.router, prefix="/api/queue", tags=["queue"], dependencies=seen)
     app.include_router(me.router, prefix="/api/me", tags=["me"], dependencies=seen)
     app.include_router(notes.router, prefix="/api", tags=["notes"], dependencies=seen)
@@ -147,11 +142,9 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
 
 
 def build_deps(settings: Settings) -> ServerDeps:
-    """Real dependencies. The voice for renders comes from the old app's live settings object,
-    which the (old) voice-select route mutates."""
+    """Real dependencies."""
     from .startup_checks import run_startup_checks
     run_startup_checks(settings)          # refuses a missing, unmigrated or (in production) relative database
-    from app.config import settings as old_settings
     from app.pipeline import scraper
     from app.queue_signal import notify_queue_changed
 
@@ -159,7 +152,7 @@ def build_deps(settings: Settings) -> ServerDeps:
         return await scraper.check_for_updates(url)
 
     def render_preset() -> VoicePreset:
-        t = old_settings.tts
+        t = settings.tts
         return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
 
     def acquire_source(url: str):

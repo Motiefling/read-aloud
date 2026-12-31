@@ -22,7 +22,7 @@ from .title_desk import TitleDesk
 class ServerDeps:
     store: SqliteStore
     files: DataDirStore
-    render_preset: Callable[[], VoicePreset]          # preset recorded for renders the old worker reports
+    render_preset: Callable[[], VoicePreset]          # the config's voice; Settings can override it (narration.py)
     wake: Callable[[], None] = lambda: None           # nudge the (old) worker that the queue changed
     scrape_and_store: Callable[..., Awaitable[Any]] | None = None
     scrape_additional_chapters: Callable[..., Awaitable[Any]] | None = None

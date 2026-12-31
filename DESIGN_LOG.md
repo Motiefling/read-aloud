@@ -71,6 +71,8 @@ renumbered.
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
   MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and the rest of the PDF Reader's controls.
+- **D34:** built, not deployed ([entry](#d34-2026-12-31-choosing-a-voice-works-again)): the chosen voice is kept in the database. Open: a voice per
+  person, or per book.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1147,6 +1149,29 @@ and the worker needs no update. Translated novels are prepared exactly as before
 are still read aloud, most because the PDF's text is damaged there. Not listened to yet. **Tests:** `tests/unit/core/test_as_written.py`.
 
 **Limits:** formulas are read letter by letter, as in the PDF Reader. "Holt et al. (2011)" keeps its year, since the sentence needs the name. A sentence that ends in an abbreviation ("in the U.S.") runs on into the next.
+
+### D34 (2026-12-31): choosing a voice works again
+
+**Why:** every choice in Settings answered 500 since the cutover. The route was still the old app's (phase 0 bug 7): it changed the voice in
+memory, then rewrote `config.yaml`, which isn't on the server (the service reads `config.server.yaml`). So the app said it failed while the
+server used the new voice until its next restart.
+
+**What changed:**
+- The voice routes are the new app's (`routes/compat/voices.py`), and the old settings router is no longer mounted. The addresses and answers
+  are the same, so both frontends work unchanged. Only the list of voices still comes from `app/`.
+- The choice is a row in `compat_settings`, an existing table, so there is no migration. `tts.voice` in config counts until someone chooses.
+  An older version ignores the row.
+- **Chapters waiting for narration change too.** A render job holds its voice from the moment it is queued, and an English book queues all its
+  chapters when it is added, so a new voice would never have reached it. One being narrated, and finished ones, keep theirs.
+
+**Alternatives:** writing `config.server.yaml` instead (loses its comments, and an app that edits its own config can break its next start).
+
+**Checked:** the server's log shows the six failed choices, all with the missing file. All 1,157 chapters narrated that evening are in Bella, so no
+chapter got a voice by accident. **Tests:** `tests/compat/test_voice_choice.py`; the `test_select_voice` compat snapshot changed on purpose
+(`tests/compat/README.md`).
+
+**Limits:** one voice for everybody, as before. The database has room for a voice per book on someone's shelf, but audio is shared, so
+two voices mean narrating twice.
 
 ### D35 (2026-12-31): Chapters of real e-books
 

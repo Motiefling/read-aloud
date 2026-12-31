@@ -13,6 +13,7 @@ from .....base.ids import legacy_hash, new_id
 from .....base.models import Render, StageRecord
 from .....base.vocab import Alignment, JobState, Stage, StageState
 from .....core.rules.replacements import hash_rules
+from ...narration import narration_preset
 from .common import (deps, dequeue, enqueue_render, ensure_queued, input_hash, live_status_counts,
                      section_status, set_activity)
 from .replacements import stage_or_404
@@ -102,7 +103,7 @@ def mark_chapter_audio_ready(chapter_id: str, update: ChapterAudioReadyUpdate, h
             raise HTTPException(404, "Chapter not found")
         work_id = sec.work_id
         render_jobs = [j for j in s.queue.active_jobs(sec.id) if j.stage is Stage.RENDER]
-        preset_hash = render_jobs[0].render_key if render_jobs else s.works.ensure_preset(d.render_preset(), now)
+        preset_hash = render_jobs[0].render_key if render_jobs else s.works.ensure_preset(narration_preset(s, d), now)
         old = s.works.stage_record(sec.id, Stage.SPEECH_PREP)
         inp = legacy_hash(update.post_replacements_hash) if update.post_replacements_hash else (
             old.input_hash if old else legacy_hash(None))

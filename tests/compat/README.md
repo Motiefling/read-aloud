@@ -41,4 +41,5 @@ passes them). Each override differs from its golden **only** in the fields liste
 | `test_save_playback` | bug 12 | playback for an unknown novel isn't stored (still 200) |
 | `test_create_notes` | bug 12 | a note on chapter 500 of a 5-chapter novel returns 404 "Chapter not found" |
 | `test_create_rules` | bug 12 | a rule scoped to an unknown novel returns 404 "Novel not found" |
+| `test_select_voice` | bug 7, D34 | the chosen voice is kept in the database; `config.yaml` and the old settings object stay as they were |
 | `test_voice_preview` | D20 | the server doesn't synthesize previews; without a pre-made clip the route returns 404 with how to make it |
