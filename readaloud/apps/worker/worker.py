@@ -27,7 +27,7 @@ from ...core.ports.tts import TTSEngine
 from ...core.validation import ValidationConfig
 from ...core.worker.lifecycle import EngineState
 from .engine_manager import EngineManager
-from .jobs import render_job, translate_job
+from .jobs import render_job, titles_job, translate_job
 from .source_http import HttpWorkSource
 
 log = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ class Worker:
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.last_beat = 0.0
-        self.stats = {"translated": 0, "rendered": 0, "failures": 0}
+        self.stats = {"translated": 0, "rendered": 0, "titles": 0, "failures": 0}
         self.status_log: list[dict] = []
 
     # ---------------- helpers ----------------
@@ -84,7 +84,7 @@ class Worker:
         if self.gaming.paused:
             return "paused"
         caps = WorkerCapabilities(engine_id=self.engine.id, supports_batching=True,
-                                  supports_token_block=self.engine.capabilities.supports_token_block)
+                                  supports_token_block=self.engine.capabilities.supports_token_block, supports_titles=True)
         leases = self.source.lease("translate", self.lease_limit, self.long_poll_s, caps)
         if not leases:
             return "idle"
@@ -96,10 +96,15 @@ class Worker:
                              "translated")
             return "unavailable"
         with ThreadPoolExecutor(max_workers=len(leases)) as pool:
-            results = list(pool.map(lambda l: translate_job(l, self.engine, self.vcfg, self.normalize), leases))
+            results = list(pool.map(self._translate_one, leases))
         for l, r in zip(leases, results):
-            self._submit(l, r, "translated")
+            self._submit(l, r, "titles" if l.input.type == "titles" else "translated")
         return "worked"
+
+    def _translate_one(self, lease):
+        if lease.input.type == "titles":
+            return titles_job(lease, self.engine, self.normalize)
+        return translate_job(lease, self.engine, self.vcfg, self.normalize)
 
     def translate_loop(self):
         while not self.stop.is_set():

@@ -15,6 +15,7 @@ class WorkerCapabilities(Part):
     engine_id: str | None = None          # translation engine adapter, e.g. 'vllm'
     supports_batching: bool = False
     supports_token_block: bool = False
+    supports_titles: bool = False         # understands TitlesInput; the server sends none otherwise
     tts_engine: str | None = None
     voices: list[str] = []
 
@@ -54,7 +55,15 @@ class RenderInput(Part):
     render_key: str
 
 
-LeaseInput = Annotated[Union[TranslateInput, RenderInput], Field(discriminator="type")]
+class TitlesInput(Part):
+    """Titles of chapters and books. It may come on top of ``LeaseRequest.limit``, and isn't tied to one work."""
+    type: Literal["titles"] = "titles"
+    source_lang: str
+    target_lang: str
+    titles: list[Block]
+
+
+LeaseInput = Annotated[Union[TranslateInput, RenderInput, TitlesInput], Field(discriminator="type")]
 
 
 class Lease(Message):

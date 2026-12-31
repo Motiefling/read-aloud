@@ -3,7 +3,7 @@ current worker still talks to the old /internal routes until step 11.
 
     POST /internal/v1/leases      LeaseRequest  -> LeaseBatch  (long-polls up to wait_s when idle)
     POST /internal/v1/heartbeat   Heartbeat     -> Ack
-    POST /internal/v1/results     TranslateResult | RenderResult | StageFailure -> Ack
+    POST /internal/v1/results     TranslateResult | RenderResult | TitlesResult | StageFailure -> Ack
 
 A message whose ``contract`` this server doesn't speak gets HTTP 409 with the supported
 versions. No auth: tailnet only (CLAUDE.md invariant).
@@ -58,6 +58,15 @@ def _preset(s, render_key: str) -> VoicePreset | None:
 
 
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
+    out = _lease_jobs(d, req)
+    if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
+        titles = d.titles.lease(d)
+        if titles is not None:
+            out.append(titles)
+    return out
+
+
+def _lease_jobs(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     """The text comes from the data dir, a network share. It is read when no session is open, because everyone
     else would wait for the share too."""
     with d.store.reading() as s:
@@ -188,6 +197,9 @@ async def results(request: Request):
 
 def _record(d: ServerDeps, msg) -> dict | JSONResponse:
     """In a thread: waiting for the database or the share here would stop every other request."""
+    if d.titles.owns(msg.lease_id):
+        d.titles.record(d, msg)
+        return Ack(accepted=True).model_dump(mode="json")
     now = d.now()
     try:
         with d.store.session() as s:
@@ -201,6 +213,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = section_doc(s, d, section, work)
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
                                         cfg=d.validation, max_attempts=d.max_attempts)
