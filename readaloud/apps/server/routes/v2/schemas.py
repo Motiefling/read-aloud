@@ -154,10 +154,24 @@ class LibraryEntryOut(BaseModel):
 class QueueItemOut(BaseModel):
     work_id: str
     title: str
+    original_title: str | None = None
+    source_lang: str
     position: int
     paused: bool
     sections: int
     status_counts: dict[str, int]
+
+
+class WorkerOut(BaseModel):
+    state: str = Field(description="working | idle | paused | offline (no report lately) | unknown (no report since "
+                                   "the server started)")
+    reason: str = Field("", description="why it is paused, in the worker's words")
+    last_seen_s: int | None = Field(None, description="seconds since its last report")
+
+
+class SiteOut(BaseModel):
+    site: str = Field(description="the site's address, e.g. funs.me")
+    aliases: list[str] = Field(description="other addresses of the same site")
 
 
 class ApiIndex(BaseModel):

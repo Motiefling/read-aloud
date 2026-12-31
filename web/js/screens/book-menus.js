@@ -11,6 +11,9 @@ import { player } from "../player/player.js";
 
 const goTo = (hash) => () => { location.hash = hash; };
 
+/** The server only queues a book that has chapters waiting to be translated. */
+const canQueue = (b) => !b.in_queue && b.status_counts.scraped > 0;
+
 export function bookMenu(b, reload) {
   const id = b.work_id;
   const more = () => ask("Get more chapters", { label: "How many more", placeholder: "All of them", button: "Get chapters", numeric: true, optional: true },
@@ -24,6 +27,7 @@ export function bookMenu(b, reload) {
       toast("Checking for new chapters");
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more }) : toast("No new chapters yet")));
     } },
+    canQueue(b) && { name: "Add to the queue", go: async () => { if (await act(api.enqueue(id), "Added to the end of the queue")) reload(); } },
     { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
     b.on_shelf

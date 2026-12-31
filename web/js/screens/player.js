@@ -16,7 +16,10 @@ const TROUBLE = {
   storage: ["This chapter’s audio is missing", "The server is up, but it can’t open the file. The drive with the audio may be offline."],
 };
 
-export const playerScreen = withPlayer((signal) => {
+export const playerScreen = withPlayer((signal) => playerView(signal, "main"));
+
+/** The same player as a whole screen ("main") or beside another one ("div", without the bar only a whole screen needs). */
+export function playerView(signal, tag) {
   const stage = h("div", { class: "stage" });
   const title = h("h1", {});
   const place = h("p", { class: "muted" });
@@ -53,9 +56,9 @@ export const playerScreen = withPlayer((signal) => {
     rest.textContent = left();
   }, "change", "time");
 
-  return h("main", { class: "player" },
+  return h(tag, { class: "player" },
     h("div", { class: "hero" },
-      h("div", { class: "bar" }, iconButton("down", "Close player", back),
+      tag === "main" && h("div", { class: "bar" }, iconButton("down", "Close player", back),
         h("div", { class: "modes" },
           h("button", { type: "button", onclick: waterLock }, icon("lock", 22), "Lock"),
           h("a", { href: "#/driving" }, icon("driving", 23), "Driving"))),
@@ -70,4 +73,4 @@ export const playerScreen = withPlayer((signal) => {
       h("div", { class: "tools" },
         tool("speed", speedText, speedSheet), tool("sleep", sleepText, sleepSheet),
         tool("text", "Read along", () => { location.hash = "#/read"; }), tool("chapters", "Chapters", chapters))));
-});
+}

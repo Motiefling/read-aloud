@@ -107,6 +107,15 @@ def test_driving_has_three_big_buttons_and_leads_back(page, site):
     expect(page.get_by_role("heading", name="Lantern 1126")).to_be_visible()
 
 
+def test_driving_on_its_side_keeps_clear_of_the_edges(page, site):
+    page.set_viewport_size({"width": 844, "height": 390})
+    Server(page)
+    page.goto(f"{site}/#/driving")
+    play = page.get_by_role("button", name="Play").bounding_box()
+    ahead = page.get_by_role("button", name="Forward 15 seconds").bounding_box()
+    assert play["x"] >= 14 and ahead["x"] + ahead["width"] <= 844 - 14 and play["y"] + play["height"] <= 390 - 14
+
+
 def test_the_water_lock_opens_only_with_a_full_slide(page, site):
     _resume(page, site)
     page.get_by_role("button", name="Lock").click()

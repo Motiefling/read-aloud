@@ -34,9 +34,11 @@ class ServerDeps:
     acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
     acquire_delay_s: float = 1.5
     acquire_wake: Callable[[], None] = lambda: None
-    control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}})   # gaming mode (F)
+    control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}, "seen": {}})   # gaming mode (F)
+    worker_offline_after_s: int = 60
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
     site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
+    sites: list[str] = field(default_factory=list)    # the sites books can be added from; empty = not known
 
     def now(self) -> str:
         return format_ts(self.clock.now())

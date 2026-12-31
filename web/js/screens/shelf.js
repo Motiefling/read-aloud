@@ -1,12 +1,15 @@
 import { explain } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
+import { addSheet } from "../parts/add-sheet.js";
 import { button, iconButton, pill } from "../parts/buttons.js";
 import { cover } from "../parts/cover.js";
 import { icon } from "../parts/icons.js";
 import { loading, notice, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
 import { player } from "../player/player.js";
+import { showPlayer } from "../navigate.js";
+import { wide } from "../wide.js";
 import { current, filters, inOrder, matches, note, place } from "../shelf-model.js";
 
 const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
@@ -18,7 +21,7 @@ export function shelf({ signal }) {
     body.replaceChildren(top(), loading("Loading your shelf"));
     try {
       const books = await api.shelf();
-      body.replaceChildren(...(books.length ? full(books, signal) : empty()));
+      body.replaceChildren(...(books.length ? full(books, load, signal) : empty(load)));
     } catch (error) {
       body.replaceChildren(top(), problem(error, load));
     }
@@ -29,10 +32,10 @@ export function shelf({ signal }) {
 
 const top = (...tools) => h("div", { class: "top" }, h("h1", {}, "Your shelf"), ...tools);
 
-const empty = () => [top(), notice("Nothing here yet", "Pick something from the catalog, or add a novel by its link.",
-  button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a link or file", { href: "#/add" }))];
+const empty = (reload) => [top(), notice("Nothing here yet", "Pick something from the catalog, or add a book by its link.",
+  button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a book by link", { onclick: () => addSheet(reload) }))];
 
-function full(books, signal) {
+function full(books, reload, signal) {
   const view = { words: "", filter: "All" };
   const list = h("div", { class: "shelf" });
   const now = current(books);
@@ -40,10 +43,10 @@ function full(books, signal) {
 
   const show = () => {
     const searching = view.words.trim() !== "" || view.filter !== "All";
-    const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now));
+    const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now || wide.matches));
     list.replaceChildren(...[
-      !searching && hero,
-      (found.length > 0 || !searching) && h("ul", { class: "books" }, found.map(smallBook), !searching && h("li", {}, addBook())),
+      !searching && !wide.matches && hero, // on a wide window it is in the player already
+      (found.length > 0 || !searching) && h("ul", { class: "books" }, found.map(smallBook), !searching && h("li", {}, addBook(reload))),
       !found.length && searching && h("p", { class: "muted", role: "status" }, "No books on your shelf match. ",
         h("button", { class: "link", type: "button", onclick: reset }, "Clear the search")),
     ].filter(Boolean));
@@ -65,6 +68,7 @@ function full(books, signal) {
   }, { "aria-expanded": "false" });
 
   show();
+  wide.addEventListener("change", show, { signal });
   return [top(toggle), search, list];
 }
 
@@ -79,7 +83,7 @@ function currentBook(b, signal) {
         if (found === false) toast("That chapter isn’t ready to play");
         if (!found) return;
       }
-      location.hash = "#/player";
+      showPlayer();
     } catch (error) { toast(explain(error)); }
   };
   const [chapter, left] = place(b).map((text) => h("span", { class: "muted" }, text));
@@ -97,4 +101,4 @@ function currentBook(b, signal) {
 const smallBook = (b) => h("li", {}, h("a", { class: "book", href: bookUrl(b) },
   cover(b, 102), h("h3", {}, b.title), h("span", { class: "muted" }, note(b))));
 
-const addBook = () => h("a", { class: "add", href: "#/add" }, icon("add"), "Link or file");
+const addBook = (reload) => h("button", { class: "add", type: "button", onclick: () => addSheet(reload) }, icon("add"), "Add a book");

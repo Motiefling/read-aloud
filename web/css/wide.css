@@ -1,0 +1,66 @@
+/* Wide windows: the tabs become a rail, and the player stays open beside every screen. */
+.wide-only, .dock, .brand { display: none; }
+
+@media (min-width: 720px) {
+  .app { max-width: none; display: grid; grid-template: minmax(0, 1fr) auto / 176px minmax(0, 1fr); }
+  .app > main { grid-column: 2; grid-row: 1; }
+  .app > .screen { padding: 28px 32px 40px; }
+  .app > .mini { grid-column: 2; grid-row: 2; }
+  .app > main.player, .app > main.driving { grid-column: 1 / -1; grid-row: 1 / -1; }
+
+  .tabs, .tabs.wide-only { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 30px 14px; }
+  .brand { display: block; font: 600 21px/1.2 var(--serif); padding: 0 12px 22px; }
+  .tabs a { flex: none; flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 46px; padding: 0 12px; font-size: 16px; border-radius: var(--radius); }
+  .tabs a[aria-current] { background: var(--bg); }
+  .tabs a:hover { color: var(--ink); }
+
+  h1 { font-size: 32px; }
+  .player h1 { font-size: 23px; }
+
+  .shelf { gap: 28px; }
+  .shelf .books { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 32px 28px; }
+  .shelf .book h3 { font-size: 16px; }
+  .shelf .book .muted { font-size: 14px; }
+
+  .catalog ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 30px 32px; }
+  .catalog input[type="search"] { max-width: 520px; flex-shrink: 0; }
+  .catalog .cover { --w: 84px !important; }
+  .queue ul, .queue > p { max-width: 780px; }
+
+  .book-page .head { padding-left: 32px; padding-right: 32px; }
+  .book-page > .bar { padding: 14px 20px 0; }
+  .book-page .about .btn { max-width: 320px; }
+  .jump { padding-left: 32px; }
+  .chapter { padding-left: 32px; padding-right: 20px; }
+  .pills { flex-wrap: wrap; } /* a mouse can’t swipe them */
+  .player .controls > * { width: 100%; max-width: 520px; margin-left: auto; margin-right: auto; }
+  .jump { max-width: 460px; }
+  .chapter:hover { background: var(--bg); }
+  .chapter.now:hover { background: var(--highlight); }
+
+  .sheet { inset: 0; margin: auto; height: fit-content; max-width: 440px; border-radius: var(--radius); padding: 14px 24px 24px; }
+  .toast { left: 200px; right: auto; max-width: 460px; }
+}
+
+/* room for the player too */
+@media (min-width: 1100px) {
+  .app { grid-template-columns: 208px minmax(0, 1fr) 372px; }
+  .app > .screen { padding: 32px 40px 40px; }
+  .app > .mini { display: none; }
+  .dock { grid-column: 3; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+  .toast { left: 232px; }
+  .dock > .screen, .dock > .notice { padding: 32px 28px; }
+  .dock .stage .cover { --w: clamp(48px, calc((100dvh - 440px) / 1.42), 214px) !important; }
+}
+
+/* and for the book beside its chapters */
+@media (min-width: 1320px) {
+  .app > .book-page { display: grid; grid-template: auto minmax(0, 1fr) / 250px minmax(0, 1fr); }
+  .book-page > .bar { grid-column: 1; padding: 24px 12px 0 28px; }
+  .book-page .head { grid-column: 1; flex-direction: column; padding: 14px 24px 32px 40px; gap: 22px; }
+  .book-page .head .cover { --w: 172px !important; }
+  .book-page .about { flex: none; justify-content: flex-start; gap: 20px; }
+  .book-page h1 { font-size: 25px; }
+  .jump, .chapter { padding-left: 20px; }
+  .book-page .paper { grid-column: 2; grid-row: 1 / -1; padding: 16px 12px 0; }
+}

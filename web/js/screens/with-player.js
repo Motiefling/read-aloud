@@ -7,10 +7,10 @@ import { current } from "../shelf-model.js";
 
 /** Runs `screen` once there is something in the player. After the app is reopened that is the last
  *  book played, waiting where it stopped. */
-export function withPlayer(screen) {
+export function withPlayer(screen, tag = "main") {
   return ({ signal }) => {
     if (player.section) return screen(signal);
-    const el = h("main", { class: "screen" }, loading("Finding your place"));
+    const el = h(tag, { class: "screen" }, loading("Finding your place"));
     const load = async () => {
       try {
         const book = current(await api.shelf());

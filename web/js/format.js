@@ -12,6 +12,14 @@ export function clock(seconds) {
   return hours ? `${hours}:${two(minutes)}:${two(rest)}` : `${minutes}:${two(rest)}`;
 }
 
+/** 200 -> "3 min ago" */
+export function ago(seconds) {
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min ago`;
+  const hours = Math.round(seconds / 3600);
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
 /** Listening time at the listener's speed, in whole minutes, never 0. */
 export const minutes = (seconds, rate) => Math.max(1, Math.round(seconds / rate / 60));
 

@@ -15,12 +15,13 @@ router = APIRouter()
 def get_queue(http: Request):
     uid = user(http)
     with deps(http).store.session() as s:
-        entries = [e for e in s.queue.entries() if (w := s.works.get_work(e.work_id)) is not None and can_see(w, uid)]
-        counts = s.works.status_counts([e.work_id for e in entries])
+        found = [(e, s.works.get_work(e.work_id)) for e in s.queue.entries()]
+        entries = [(e, w) for e, w in found if w is not None and can_see(w, uid)]
+        counts = s.works.status_counts([w.id for _, w in entries])
         out = []
-        for e in entries:
-            work = s.works.get_work(e.work_id)
+        for e, work in entries:
             c = counts.get(e.work_id, {})
-            out.append({"work_id": e.work_id, "title": work.title if work else "", "position": e.position,
+            out.append({"work_id": e.work_id, "title": work.title, "original_title": work.original_title,
+                        "source_lang": work.source_lang, "position": e.position,
                         "paused": e.paused, "sections": sum(c.values()), "status_counts": dict(c)})
         return out

@@ -137,6 +137,8 @@ def test_the_book_page_and_its_menus_work_on_the_real_api(page, site):
     menu.click()
     page.get_by_role("button", name="Mark everything before this as read").click()
     expect(page.locator(".toast")).to_contain_text("Everything before chapter 21")
+    page.locator(".toast").click()                 # it covers the menu button until it is put away
+    expect(page.locator(".toast")).to_have_count(0)
     assert set(range(1, 21)) & set(api.get(f"{site}/api/me").json()["listened"][work])
 
     choose("Remove from shelf")

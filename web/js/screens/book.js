@@ -2,7 +2,7 @@ import * as api from "../api.js";
 import { Chapters, isReady, numberOf, titleOf } from "../chapters.js";
 import { h } from "../dom.js";
 import { count, minutes } from "../format.js";
-import { back } from "../navigate.js";
+import { back, showPlayer } from "../navigate.js";
 import { button, iconButton } from "../parts/buttons.js";
 import { chapterList } from "../parts/chapter-list.js";
 import { cover } from "../parts/cover.js";
@@ -12,6 +12,7 @@ import { toast } from "../parts/toast.js";
 import { explain } from "../actions.js";
 import { player, SPEED } from "../player/player.js";
 import { summary } from "../shelf-model.js";
+import { wide } from "../wide.js";
 import { bookMenu, chapterMenu } from "./book-menus.js";
 
 const CHECK_EVERY_MS = 15_000;
@@ -49,7 +50,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   const start = (index, section, position = 0) => {
     if (!(mine() && player.section.id === section.id)) player.open(b, chapters, index, section, { position });
     else player.play();
-    location.hash = "#/player";
+    showPlayer();
   };
 
   const list = chapterList(chapters, (section, index, row) => {
@@ -79,14 +80,15 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   const say = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
   const header = () => {
     say();
-    main.replaceChildren(mine() && player.playing ? button("Open player", { main: true, href: "#/player" })
+    main.replaceChildren(mine() && player.playing
+      ? wide.matches ? button("Pause", { main: true, icon: "pause", onclick: () => player.pause() }) : button("Open player", { main: true, href: "#/player" })
       : button(b.progress || mine() ? "Resume" : "Start", { main: true, icon: "play", onclick: resume }));
   };
   const resume = async () => {
-    if (mine()) { player.play(); location.hash = "#/player"; return; }
+    if (mine()) { player.play(); showPlayer(); return; }
     try {
       const found = await player.resume(b, { signal });
-      if (found) location.hash = "#/player";
+      if (found) showPlayer();
       else if (found === false) toast(b.progress ? "That chapter isn’t ready to play" : "The first chapter isn’t ready yet");
     } catch (error) { toast(explain(error)); }
   };
@@ -107,6 +109,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     [shown, wasPlaying] = [nowId(), player.playing];
     header();
   }, { signal });
+  wide.addEventListener("change", header, { signal });
   player.addEventListener("read", (e) => { if (mine()) { read.add(e.detail.number); list.refresh(); } }, { signal });
 
   /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is

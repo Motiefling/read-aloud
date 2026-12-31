@@ -25,6 +25,7 @@ class Player extends EventTarget {
   #lock = null;
   #saved = 0;             // when
   #unsaved = new Map();   // work id -> {progress, since}, until the server has it
+  #known = null;          // the place the server had, as far as this device knows
   #warned = false;        // about saves that fail: once, not every ten seconds
   #heard = false;         // something to save: opening a book isn't, so it can't undo another device's place
 
@@ -67,7 +68,9 @@ class Player extends EventTarget {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") { this.save(); this.#sendUnsaved(); }
       else if (this.#wanted && audio.paused && !audio.ended && audio.readyState >= 2) this.play(); // the phone paused it, not the listener
+      else this.#catchUp();
     });
+    window.addEventListener("focus", () => this.#catchUp());
     window.addEventListener("pagehide", () => { this.save(); this.#sendUnsaved(); });
   }
 
@@ -80,7 +83,10 @@ class Player extends EventTarget {
   /** Put a chapter in the player. Called straight from a tap when possible: phones only allow sound then. */
   open(book, chapters, index, section, { position = 0, play = true } = {}) {
     if (this.section) this.save();
-    if (this.book?.work_id !== book.work_id) this.speed = book.progress?.speed ?? this.usualSpeed ?? SPEED.usual;
+    if (this.book?.work_id !== book.work_id) {
+      this.#known = null;
+      this.speed = book.progress?.speed ?? this.usualSpeed ?? SPEED.usual;
+    }
     Object.assign(this, { book, chapters, index, section, problem: null });
     this.#target = position;
     this.#tries = 0;
@@ -113,6 +119,7 @@ class Player extends EventTarget {
     if (!isReady(here)) return false;
     // The ordinal is the right position unless a chapter was removed; the exact one follows below.
     this.open(book, chapters, here.ordinal - 1, here, { position: book.progress.position_s, play });
+    this.#known = book.progress;
     chapters.findSection(here).then((index) => {
       if (this.section === here && index !== this.index) { this.index = index; this.#findNext(); }
     }, () => {});
@@ -207,6 +214,7 @@ class Player extends EventTarget {
     const settled = () => { if (this.#unsaved.get(workId) === entry) this.#unsaved.delete(workId); };
     try {
       await api.saveProgress(workId, entry.progress);
+      if (this.book?.work_id === workId) this.#known = entry.progress;
       settled();
       this.#warned = false;
     } catch (error) {
@@ -224,6 +232,19 @@ class Player extends EventTarget {
       if (Date.now() - entry.since > GIVE_UP_MS) this.#unsaved.delete(workId);
       else this.#send(workId, entry);
     }
+  }
+
+  /** Coming back to a paused player: if the listener went on in this book on another device, go there.
+   *  Otherwise a tab left open for days would play the old place, and save it over the newer one. */
+  async #catchUp() {
+    const { book, section } = this;
+    const idle = () => this.section === section && !this.playing && !this.#heard && !this.#unsaved.has(book.work_id);
+    if (!section || !this.#known || !idle()) return;
+    const there = await api.progress(book.work_id).catch(() => null);
+    const known = this.#known;
+    if (!there?.section_id || !idle() || (there.section_id === known.section_id && Math.abs(there.position_s - known.position_s) < 2)) return;
+    const newer = await api.section(there.section_id).catch(() => null);
+    if (newer && idle()) this.resume({ ...book, progress: there }, { play: false, section: newer });
   }
 
   /** Chromium sometimes answers a seek made right after loading by starting at 0 (3 times in 48 in

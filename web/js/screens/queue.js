@@ -1,0 +1,111 @@
+/** The books being translated and narrated, in order, and whether the worker is on. */
+import { act } from "../actions.js";
+import * as api from "../api.js";
+import { h } from "../dom.js";
+import { addSheet } from "../parts/add-sheet.js";
+import { button, iconButton } from "../parts/buttons.js";
+import { cover } from "../parts/cover.js";
+import { loading, notice, problem } from "../parts/notice.js";
+import { toast } from "../parts/toast.js";
+import { current, moved, note, percent, status } from "../queue-model.js";
+
+const EVERY_MS = 10_000;
+
+export function queue({ signal }) {
+  let items, worker, shown; // `shown` is what is on screen, to leave it alone when nothing changed
+  let asked = 0;
+  let busy = 0;
+  let last = Promise.resolve();
+  const body = h("div", { class: "queue" }, loading("Loading the queue"));
+
+  async function load() {
+    const mine = ++asked;
+    try {
+      const answers = await Promise.all([api.queue(), api.worker().catch(() => null)]);
+      if (mine !== asked || signal.aborted) return;
+      [items, worker] = answers;
+      draw();
+    } catch (error) {
+      if (mine !== asked || signal.aborted) return;
+      shown = null;
+      body.replaceChildren(problem(error, load));
+    }
+  }
+
+  /** Runs one change, after the ones before it: each new order starts from the last. Answers asked for before it are out of date, so they are dropped. */
+  async function change(start, done) {
+    asked++;
+    busy++;
+    last = last.then(() => act(start(), done));
+    const worked = await last;
+    busy--;
+    if (!busy && !signal.aborted) load();
+    return worked;
+  }
+
+  function draw() {
+    const now = JSON.stringify([items, status(worker), current(items, worker)?.work_id]);
+    if (now === shown) return;
+    shown = now;
+    const focused = body.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+    const working = current(items, worker);
+    const line = items.length || !["working", "idle"].includes(worker?.state) ? status(worker) : "";
+    body.replaceChildren(...[
+      line && h("p", { role: "status" }, line),
+      items.length > 0 && h("ul", {}, items.map((item, i) => row(item, i, item === working))),
+      !items.length && notice("Nothing is waiting", "Add a book and it will show up here.",
+        button("Add a book", { main: true, onclick: () => addSheet(load) })),
+    ].filter(Boolean));
+    if (focused) refocus(focused);
+  }
+
+  /** Keep the keyboard where it was. At the top "up" is off, so it lands on "down", and the other way round. */
+  function refocus(key) {
+    const same = body.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    (same?.disabled ? same.parentElement.querySelector("button:not(:disabled)") : same)?.focus();
+  }
+
+  function row(item, index, isCurrent) {
+    const id = item.work_id;
+    const key = (name) => ({ "data-key": `${name} ${id}` });
+    const move = (by) => () => {
+      const first = moved(items, index, by);
+      const next = [...items];
+      next.splice(index + by, 0, ...next.splice(index, 1));
+      items = next;
+      draw();
+      change(() => api.putFirst(first));
+    };
+    const pause = () => change(() => api.pauseBook(id, !item.paused));
+    const remove = async () => {
+      const before = items.slice(0, index).map((i) => i.work_id);
+      if (await change(() => api.dequeue(id))) toast("Removed from the queue. Its chapters are kept.", { name: "Undo", go: () => change(() => putBack(item, before)) });
+    };
+    return h("li", {},
+      h("div", { class: "book" }, cover(item, 52), h("div", { class: "about" },
+        h("a", { href: `#/book/${encodeURIComponent(id)}`, ...key("title") }, h("h2", {}, item.title)),
+        h("span", { class: "muted" }, note(item, isCurrent)),
+        h("div", { class: "bar-track", "aria-hidden": "true" }, h("span", { style: { width: `${percent(item)}%` } })))),
+      h("div", { class: "tools" },
+        h("div", {},
+          iconButton("up", `Move ${item.title} up`, move(-1), { disabled: index === 0, ...key("up") }),
+          iconButton("down", `Move ${item.title} down`, move(1), { disabled: index === items.length - 1, ...key("down") })),
+        h("div", {},
+          h("button", { class: "word", type: "button", "aria-label": `${item.paused ? "Continue" : "Pause"} ${item.title}`, onclick: pause, ...key("pause") }, item.paused ? "Continue" : "Pause"),
+          h("button", { class: "word", type: "button", "aria-label": `Remove ${item.title} from the queue`, onclick: remove, ...key("remove") }, "Remove"))));
+  }
+
+  const timer = setInterval(() => { if (!busy && !document.hidden) load(); }, EVERY_MS);
+  document.addEventListener("visibilitychange", () => { if (!busy && !document.hidden) load(); }, { signal });
+  signal.addEventListener("abort", () => clearInterval(timer));
+  load();
+  return h("main", { class: "screen queue" }, h("div", { class: "top" }, h("h1", {}, "Queue")), body);
+}
+
+/** The server adds at the end, so the old place is a second step. Books that left meanwhile can't be named. */
+async function putBack(item, before) {
+  await api.enqueue(item.work_id);
+  if (item.paused) await api.pauseBook(item.work_id, true);
+  const queued = new Set((await api.queue()).map((i) => i.work_id));
+  await api.putFirst([...before.filter((id) => queued.has(id)), item.work_id]);
+}

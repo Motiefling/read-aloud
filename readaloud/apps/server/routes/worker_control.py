@@ -28,7 +28,9 @@ def _state(request: Request) -> ControlState:
 
 @internal_router.post("")
 def worker_report(status: WorkerStatus, request: Request):
-    deps(request).control["workers"][status.worker_id] = status
+    d = deps(request)
+    d.control["workers"][status.worker_id] = status
+    d.control.setdefault("seen", {})[status.worker_id] = d.clock.now()      # GET /api/v2/worker says when it goes quiet
     return _state(request).model_dump(mode="json")
 
 

@@ -19,10 +19,31 @@
 .shelf .cover { width: 100%; height: auto; aspect-ratio: 100 / 142; }
 .shelf .current .cover { width: var(--w); }
 .shelf .add {
+  width: 100%;
   aspect-ratio: 100 / 142; border: 1.5px dashed var(--control); border-radius: 2px; font-size: 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
 }
 .link { text-decoration: underline; min-height: 44px; }
+
+/* catalog */
+.catalog, .queue { display: flex; flex-direction: column; gap: 18px; }
+.catalog .top, .queue .top { display: flex; align-items: center; justify-content: space-between; min-height: var(--touch); }
+.catalog ul, .queue ul { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.catalog li, .queue .book { display: flex; gap: 14px; }
+.catalog .about, .queue .about { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.catalog h2, .queue h2 { font-size: 17px; overflow-wrap: anywhere; }
+.catalog .pill { margin-top: 6px; }
+.catalog .mine { display: flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+
+/* queue */
+.queue ul { gap: 16px; }
+.queue li { background: var(--panel); padding: 16px 8px 8px 16px; display: flex; flex-direction: column; gap: 10px; }
+.queue .about { align-items: stretch; padding-right: 8px; }
+.queue .bar-track { height: 5px; margin-top: 10px; background: var(--line); }
+.queue .bar-track span { display: block; height: 100%; background: var(--accent); }
+.queue .tools { display: flex; justify-content: space-between; }
+.queue .tools > div { display: flex; }
+.queue .word { min-height: var(--touch); padding: 0 12px; font-weight: 600; }
 
 /* book */
 .book-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -44,6 +65,7 @@
 .player .stage { flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; }
 /* the cover gives way on short screens: the controls need about 430px */
 .player .stage .cover { --w: clamp(48px, calc((100dvh - 490px) / 1.42), 176px) !important; box-shadow: 0 0 0 1px var(--stitch); }
+@media (max-height: 480px) { .player .stage > button { display: none; } } /* a phone on its side: no room for it */
 .player .trouble { padding: 0 32px; max-width: 40ch; }
 .player .trouble p { padding: 8px 0 16px; }
 .player .trouble .btn { border-color: var(--on-hero); }

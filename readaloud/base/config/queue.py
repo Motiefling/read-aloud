@@ -9,3 +9,4 @@ class QueueSettings(BaseModel):
     heartbeat_seconds: int = 30
     max_attempts: int = 3
     long_poll_max_seconds: int = 30
+    worker_offline_after_s: int = 60           # no report for this long: the app says the worker is off
