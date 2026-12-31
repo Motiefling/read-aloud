@@ -20,6 +20,7 @@ from .....base.vocab import JobState, Stage
 from .....core.legacy.status import chapter_status, novel_status, queue_status
 from .....core.rules.replacements import hash_rules
 from ...deps import ServerDeps
+from ...narration import narration_preset
 
 log = logging.getLogger(__name__)
 TAGS_OWNER = "tags_owner"
@@ -131,7 +132,7 @@ def enqueue_translate(s: Session, section_id: str, now: str) -> None:
 
 
 def enqueue_render(s: Session, d: ServerDeps, section_id: str, now: str) -> None:
-    preset = d.render_preset()
+    preset = narration_preset(s, d)
     s.works.ensure_preset(preset, now)
     s.queue.finish_active(section_id, JobState.CANCELLED, now)
     s.queue.enqueue(section_id, Stage.RENDER, now, render_key=preset.hash,
