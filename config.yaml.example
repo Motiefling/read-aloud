@@ -129,3 +129,4 @@ uploads:                           # new server only: books added as files
   languages: [en, zh]              # English is narrated as it is, Chinese is translated first
   # pdf:                           # which lines of a page are not its text; defaults in readaloud/base/config/uploads.py
   #   footnote_size_delta: 1.4
+  #   ocr_data: /data/ocr          # folder with eng.traineddata, to read scanned PDFs

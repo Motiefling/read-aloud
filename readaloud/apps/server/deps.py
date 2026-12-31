@@ -20,6 +20,11 @@ from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
 
 
+def _scan_desk():
+    from .scan_desk import ScanDesk       # it needs what needs this module
+    return ScanDesk()
+
+
 @dataclass
 class ServerDeps:
     store: SqliteStore
@@ -50,6 +55,7 @@ class ServerDeps:
 
     seekable: SeekableFiles = field(default_factory=lambda: SeekableFiles(Mp3InMp4()))
     titles: TitleDesk = field(default_factory=TitleDesk)
+    scans: Any = field(default_factory=_scan_desk)
 
     def now(self) -> str:
         return format_ts(self.clock.now())

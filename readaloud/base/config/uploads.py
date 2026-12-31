@@ -42,6 +42,8 @@ class PdfSettings(BaseModel):
     footnote_size_delta: float = 1.4                # points smaller than the text; 1.0 took LaTeX's block quotations
     references_after: float = 0.40                  # a heading "References" counts only past this share of the text
     min_chars_per_page: int = 80                    # less than this is a scan
+    ocr_data: str = ""                              # folder with eng.traineddata, to read scans; empty: the system's
+    ocr_dpi: int = 300                              # below 200 it misreads more; 400 was no better
     stamps: tuple[str, ...] = STAMPS                # regular expressions, looked for anywhere in a line
 
 

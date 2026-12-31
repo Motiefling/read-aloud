@@ -9,6 +9,7 @@ import { pill } from "./buttons.js";
 import { loading } from "./notice.js";
 
 const SPOKEN = 15; // characters a second at 1x, about
+const SCAN_PAGE_S = 5; // to read a page of a scan
 
 export function choosePart({ say, check }) {
   let file = null;
@@ -57,7 +58,8 @@ export function choosePart({ say, check }) {
       ticks.forEach((t, i) => { t.checked = now.has(i + 1); });
       const about = unit === "chapters" && now.size
         ? `, about ${longTime([...now].reduce((sum, n) => sum + found.chapters[n - 1].characters, 0) / SPOKEN)} at 1x` : "";
-      note.textContent = `${count(now.size)} of ${count(total())} ${unit}${about}.${unit === "pages" ? " Counted from the first page of the file, as a PDF viewer does." : ""}`;
+      const scan = found.scan && now.size ? ` This is a scan. Reading it first takes about ${longTime(now.size * SCAN_PAGE_S)}.` : "";
+      note.textContent = `${count(now.size)} of ${count(total())} ${unit}${about}.${unit === "pages" ? " Counted from the first page of the file, as a PDF viewer does." : ""}${scan}`;
       check();
     };
     const tick = (c) => {

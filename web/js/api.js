@@ -66,12 +66,13 @@ export async function catalog(words, offset, limit = 60) {
 export const sites = () => call(`${V2}/sources`);
 /** The files a book can be added from: {extensions, max_mb}. */
 export const uploads = () => call(`${V2}/uploads`);
-/** {title, pages (null: it has none), chapters: [{number, title, characters}]} of a file, which isn’t added. */
+/** {title, pages (null: it has none), chapters: [{number, title, characters}], scan} of a file, which isn’t added. */
 export const fileContents = (file) => call(`${V2}/uploads/contents?name=${id(file.name)}`, "POST", file);
-/** `part`: {pages: "47-90"} or {chapters: "3, 5"}; nothing for all of it. Resolves to {workId, known}, like addByLink(). */
+/** `part`: {pages: "47-90"} or {chapters: "3, 5"}; nothing for all of it. Resolves to {workId, known}, like addByLink(),
+ *  and scanPages if it is a scan, which has to be read first. */
 export async function addFile(file, share, part = {}) {
-  const { work_id: workId, known } = await call(`${V2}/uploads?${new URLSearchParams({ name: file.name, share, ...part })}`, "POST", file);
-  return { workId, known };
+  const { work_id: workId, known, scan_pages: scanPages } = await call(`${V2}/uploads?${new URLSearchParams({ name: file.name, share, ...part })}`, "POST", file);
+  return { workId, known, scanPages };
 }
 export const setVisibility = (workId, visibility) => call(`${V2}/works/${id(workId)}/visibility`, "PUT", { visibility });
 /** The voices a book is narrated in: {narrations, yours}, each {id, voice, ready, waiting, missing, missing_s, heard, in_use}. */

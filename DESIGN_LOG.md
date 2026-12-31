@@ -70,7 +70,7 @@ renumbered.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
-  MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Open: scans (OCR), and the rest of the PDF Reader's controls.
+  MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Scans: [D41](#d41-2026-12-31-reading-scans).
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built, not deployed ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
@@ -1288,3 +1288,23 @@ chosen by page.
 **Tests:** `tests/unit/core/test_part.py`, `tests/compat/test_upload_part.py`, `tests/web/test_uploads.py`.
 
 **Limits:** more chapters can't be added to a part later; that makes a second book. A book that is on the shelf already stays whole.
+
+### D41 (2026-12-31): Reading scans
+
+**What (Port):** a PDF that is only pictures of pages, or whose fonts don't say which letters they show, is read by text recognition (OCR) instead of being refused.
+- **Tesseract is built into PyMuPDF,** so no program is installed. It needs one file, `eng.traineddata`, in `uploads.pdf.ocr_data`. Without it a scan is refused with the reason, as before
+  (`reads_pictures`, a declared capability).
+- **On the server, in a process of its own** with low priority (`pdf/pictures.py`): it takes seconds a page, and PyMuPDF lets nothing else in its process run meanwhile. The worker isn't
+  involved, so no contract change.
+- **The book is on the shelf at once** and gets its chapters when it is read (`apps/server/scan_desk.py`). Its page says "Reading the scan: page 3 of 12". No migration: an upload without
+  chapters that is still `pending` is one to read. A restart starts the unfinished one over. One that failed is tried again when the file is added again.
+- **Only the asked pages** are recognized (D40).
+- **Two mends** (`pdf/recognized.py`), the first from the PDF Reader: "words" seen in drawings are dropped, by how few of them are words; and glued words are parted ("ofthe", "asa").
+
+**Which data:** the small set (tessdata_fast, 4 MB) read two pages as well as the two larger ones, at 4.6 s a page against 9.5 and 12.8 s. 300 dpi; 200 misread more, 400 no less.
+
+**Checked** on Port's scanned chapter (12 pages, 46 s in the cloud) and on a paper with engravings and maps (25 pages, recognized from its pictures): nearly all of the noise is gone and captions and
+"(see fig. 2)." stay. **Tests:** `test_recognized.py`, `tests/compat/test_scans.py`, `tests/web/test_uploads.py`.
+
+**Limits:** English only. Words are misread now and then, mostly in titles over decoration; D39 is there for those. A page that starts in the middle of a paragraph sometimes makes a new one, which is heard as a
+short pause. A PDF with only some scanned pages is read without those. How long it takes on Alan's server isn't measured.

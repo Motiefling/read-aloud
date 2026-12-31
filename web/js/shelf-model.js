@@ -9,7 +9,12 @@ const STATES = {
 
 const ready = (b) => b.status_counts.audio_ready ?? 0;
 /** What a book without any chapters yet says. */
-export const fetching = (b) => (b.acquire_state === "failed" ? "Couldn’t get the chapters" : "Getting chapters");
+export function fetching(b) {
+  const failed = b.acquire_state === "failed";
+  if (!b.kind?.startsWith("upload_")) return failed ? "Couldn’t get the chapters" : "Getting chapters";
+  if (failed) return "Couldn’t read this scan";
+  return b.reading?.of ? `Reading the scan: page ${count(b.reading.done + 1)} of ${count(b.reading.of)}` : "Reading the scan";
+}
 const heard = (b) => b.progress?.updated_at ?? "";
 
 /** Most recently played first, then the newest additions. */

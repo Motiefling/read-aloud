@@ -173,3 +173,30 @@ def test_a_file_that_cant_be_read_says_so_when_choosing(page, site):
     sheet.get_by_role("button", name="Only a part").click()
     expect(sheet.get_by_role("alert")).to_contain_text("This kind of file can’t be read.")
     expect(sheet.get_by_role("button", name="All of it")).to_have_attribute("aria-pressed", "true")
+
+
+def test_a_scan_says_how_far_it_is(page, site, site_app):
+    pytest.importorskip("pymupdf")
+    from readaloud.adapters.documents.pdf.reader import PdfReader
+    from tests.compat.test_scans import SlowReader
+    from tests.unit.documents.made_up_pdfs import paper, scan
+    d, reader = site_app.state.deps, SlowReader()
+    before = d.document_readers
+    d.document_readers = tuple(reader if isinstance(r, PdfReader) else r for r in before)
+    try:
+        sheet = _file_sheet(page, site)
+        sheet.get_by_label("Book file").set_input_files(_file(scan(paper(pages=3)), "Week 9.pdf"))
+        sheet.get_by_role("button", name="Only a part").click()
+        sheet.get_by_role("textbox", name="Pages").fill("2-3")
+        expect(sheet).to_contain_text("This is a scan. Reading it first takes about 1 min.")
+        sheet.get_by_role("button", name="Add to shelf").click()
+        expect(page.locator(".toast")).to_contain_text("It’s a scan, so its pages are read first.")
+        page.locator(".toast").get_by_role("button", name="Open").click()
+        expect(page.locator(".book-page .about")).to_contain_text("Reading the scan: page 1 of 2")
+        reader.go.release()
+        expect(page.locator(".book-page .about")).to_contain_text("page 2 of 2", timeout=15_000)
+        reader.go.release()
+        expect(page.locator(".chapter .number")).to_have_text(["1"], timeout=15_000)
+    finally:
+        d.document_readers = before
+        d.scans.stop()

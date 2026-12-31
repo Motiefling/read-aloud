@@ -37,9 +37,9 @@ export function addSheet(added) {
     say("");
     go.textContent = "Adding";
     try {
-      const { workId, known } = await ways[way].add();
+      const { workId, known, scanPages } = await ways[way].add();
       close();
-      toast(known ? ways[way].known : "Added to your shelf and the queue",
+      toast(known ? ways[way].known : scanPages ? "Added. It’s a scan, so its pages are read first. The book’s page shows how far it is." : "Added to your shelf and the queue",
         { name: "Open", go: () => { location.hash = `#/book/${encodeURIComponent(workId)}`; } });
       added?.();
     } catch (error) {

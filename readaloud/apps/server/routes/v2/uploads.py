@@ -44,10 +44,10 @@ async def contents(http: Request, name: str = Query("", max_length=500)):
     except DocumentError as e:
         raise HTTPException(422, str(e)) from None
     return {"title": found.title, "pages": found.pages, "chapters": [
-        {"number": i, "title": c.title, "characters": sum(map(len, c.paragraphs))} for i, c in enumerate(found.chapters, 1)]}
+        {"number": i, "title": c.title, "characters": sum(map(len, c.paragraphs))} for i, c in enumerate(found.chapters, 1)], "scan": not found.chapters}
 
 
-@router.post("/uploads", response_model=UploadedOut, summary="Add a book from a file",
+@router.post("/uploads", response_model=UploadedOut, response_model_exclude_none=True, summary="Add a book from a file",
              description="The body is the file itself. The book goes on the caller's shelf and into the queue, and only the "
                          "caller sees it unless `share` is true. A file that is already there (their own, or one in the "
                          "catalog) only goes on the shelf. 422: the file can't be read, with the reason in words.",
@@ -63,4 +63,4 @@ async def upload(http: Request, name: str = Query("", max_length=500, descriptio
     except DocumentError as e:
         raise HTTPException(422, str(e)) from None
     d.wake()
-    return {"work_id": added.work_id, "known": added.known}
+    return {"work_id": added.work_id, "known": added.known, "scan_pages": added.scan_pages or None}
