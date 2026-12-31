@@ -8,8 +8,12 @@ sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
 
-def _item(id, title, ready, rest="scraped", paused=False, sections=100):
-    return {"work_id": id, "title": title, "original_title": None, "source_lang": "en", "paused": paused, "position": 1,
+def _item(id, title, ready, rest="scraped", paused=False, sections=100, ahead=None, to_do=None, for_others=False):
+    """`ahead`: (keep, ready); without it the book is made to the end."""
+    to_do = 0 if paused or rest != "scraped" else sections - ready if to_do is None else to_do
+    return {"to_do": to_do, "soon": to_do if ahead else 0, "for_others": for_others,
+            "ahead": ahead and {"keep": ahead[0], "paused": paused, "place": 1, "ready": ahead[1]},
+            "work_id": id, "title": title, "original_title": None, "source_lang": "en", "paused": paused, "position": 1,
             "sections": sections, "status_counts": {"audio_ready": ready, rest: sections - ready} if sections else {}}
 
 
@@ -18,7 +22,7 @@ class Queue:
 
     def __init__(self, page, items, worker=None):
         self.items, self.worker, self.sent = items, worker or {"state": "working", "reason": "", "last_seen_s": 2}, []
-        page.route(re.compile(r"/api/(v2/)?(queue|worker)"), self.answer)
+        page.route(re.compile(r"/api/(v2/)?(queue|worker|works/\w+/ahead)"), self.answer)
 
     def answer(self, route):
         req = route.request
@@ -30,8 +34,11 @@ class Queue:
         if path == "queue/reorder":
             first = [find(i) for i in req.post_data_json["novel_ids"]]
             self.items = first + [x for x in self.items if x not in first]
-        elif m := re.match(r"queue/(\w+)/(pause|resume)", path):
-            self.items = [{**x, "paused": m[2] == "pause"} if x["work_id"] == m[1] else x for x in self.items]
+        elif m := re.match(r"queue/(\w+)/pause|v2/works/(\w+)/ahead$", path):
+            id, off = m[1] or m[2], bool(m[1]) or req.post_data_json["chapters"] == "none"
+            left = lambda x: 0 if off else x["sections"] - x["status_counts"]["audio_ready"]
+            self.items = [{**x, "paused": off, "to_do": left(x)} if x["work_id"] == id else x for x in self.items]
+            return route.fulfill(json=find(id))
         elif m := re.match(r"queue/(\w+)$", path):
             if req.method == "DELETE":
                 self.gone = find(m[1])
@@ -168,17 +175,39 @@ def test_an_empty_queue_says_what_to_do(page, site):
     expect(page.get_by_role("dialog", name="Add a book")).to_be_visible()
 
 
-def test_a_book_waiting_to_be_translated_can_be_queued_from_its_page(page, site):
+NOW = {"in_queue": False, "paused": False, "to_do": 0, "soon": 0, "for_others": False, "ahead": None, "choices": [10, 25, 50], "usual": 25}
+
+
+def test_how_many_chapters_to_keep_ready_is_chosen_on_the_book_page(page, site):
     work = {"id": "b", "title": "Beta", "source_lang": "zh", "target_lang": "en", "kind": "web_serial", "sections": 0, "visibility": "catalog", "in_queue": False,
             "status_counts": {"scraped": 3}}
     page.route("**/api/v2/works/b", lambda r: r.fulfill(json=work))
     sent = []
-    page.route("**/api/queue/b", lambda r: (sent.append(r.request.method), r.fulfill(json={"status": "queued"})))
+
+    def answer(r):
+        body = r.request.post_data_json if r.request.post_data else None
+        sent.append((r.request.method, r.request.url.split("/b/")[1], body))
+        keep = {"whole": None}.get(body["chapters"], body["chapters"]) if body else 10
+        plan = {"keep": keep if keep != "none" else 10, "paused": keep == "none", "place": 0, "ready": 0}
+        r.fulfill(json=NOW if r.request.method == "GET" else {**NOW, "in_queue": True, "ahead": plan, "to_do": 10 if body else 20})
+
+    page.route(re.compile("/api/v2/works/b/ahead"), answer)
     page.goto(f"{site}/#/book/b")
     page.get_by_role("button", name=re.compile("^More")).first.click()
-    page.get_by_role("button", name="Add to the queue").click()
-    expect(page.locator(".toast")).to_contain_text("Added to the end of the queue")
-    assert sent == ["POST"]
+    page.get_by_role("button", name="Chapters ready ahead").click()
+    sheet = page.get_by_role("dialog", name="Chapters ready ahead")
+    expect(sheet.get_by_role("radio", name="None for now")).to_be_checked()
+    expect(sheet.get_by_role("button", name=re.compile("more now"))).to_have_count(0)
+    sheet.get_by_role("radio", name="10 chapters").check()
+    expect(sheet.get_by_role("status")).to_contain_text("0 ready ahead of you, 10 to make")
+    sheet.get_by_role("button", name="Get 10 more now").click()
+    expect(sheet.get_by_role("status")).to_contain_text("20 to make")
+    sheet.get_by_role("radio", name="The whole book").check()
+    expect(sheet.get_by_role("status")).to_contain_text("made to the end")
+    sheet.get_by_role("radio", name="None for now").check()
+    expect(sheet.get_by_role("status")).to_contain_text("What is ready stays")
+    assert [x for x in sent if x[0] != "GET"] == [("PUT", "ahead", {"chapters": 10}), ("POST", "ahead/more", None),
+                                                  ("PUT", "ahead", {"chapters": "whole"}), ("PUT", "ahead", {"chapters": "none"})]
 
 
 def test_quick_moves_are_sent_one_after_the_other(page, site):
@@ -373,3 +402,29 @@ def test_a_book_whose_chapters_are_on_their_way_is_not_folded(page, site):
     _open(page, site)
     expect(page.get_by_role("link", name="Scan")).to_be_visible()
     expect(page.get_by_role("link", name="Failed")).to_be_hidden()
+
+
+def test_a_few_chapters_at_a_time(page, site):
+    q = Queue(page, [_item("w", "Whole", 5), _item("a", "Ahead", 33, ahead=(25, 8), to_do=17),
+                     _item("o", "Others", 20, ahead=None, to_do=4, for_others=True), _item("r", "Resting", 25, ahead=(25, 25), to_do=0)])
+    _open(page, site)
+    expect(page.locator(".queue li .muted")).to_have_text([
+        "Waiting, 5 of 100 ready", "Working on it, 17 to make, 8 ready ahead", "Waiting for another listener, 20 of 100 ready",
+        "25 ready ahead of you"])
+    expect(page.locator("summary")).to_have_text(["Nothing to do right now1 book"])
+    expect(page.get_by_role("button", name="Pause Others")).to_have_count(0)
+    page.locator("summary").click()
+    page.get_by_role("button", name="Get 25 more chapters of Resting ready").click()
+    expect(page.locator(".toast")).to_contain_text("25 more are on their way")
+    assert q.sent == [("POST", "v2/works/r/ahead/more", None)]
+
+
+def test_a_paused_book_goes_on_as_its_listener_chose(page, site):
+    q = Queue(page, THREE)
+    _open(page, site)
+    page.locator("summary").click()
+    page.get_by_role("button", name="Continue Alpha").click()
+    expect(page.locator(".toast")).to_contain_text("Back in the queue")
+    page.get_by_role("button", name="Pause Beta").click()
+    expect(page.locator(".toast")).to_contain_text("at the bottom")
+    assert q.sent == [("PUT", "v2/works/a/ahead", {"chapters": None}), ("PUT", "v2/works/b/ahead", {"chapters": "none"})]

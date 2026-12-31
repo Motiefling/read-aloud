@@ -125,8 +125,8 @@ class Server:
         if path.endswith("/text"):
             return route.fulfill(json=text(self.timed))
         if path == "/api/v2/queue":
-            item = {**work, "work_id": WORK, "position": 1, "paused": False}
-            return route.fulfill(json=[{**item, "status_counts": {"scraped": TOTAL}}, item, {**item, "paused": True}])
+            item = {**work, "work_id": WORK, "position": 1, "paused": False, "to_do": 0, "soon": 0, "for_others": False, "ahead": None}
+            return route.fulfill(json=[{**item, "status_counts": {"scraped": TOTAL}, "to_do": TOTAL}, item, {**item, "paused": True}])
         if path == "/api/worker":
             return route.fulfill(json={"contract": "v1", "gaming": "auto", "workers": []})
         if path == "/api/settings/voices":
