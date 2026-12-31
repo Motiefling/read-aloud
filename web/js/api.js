@@ -15,12 +15,13 @@ export class ApiError extends Error {
 }
 
 async function call(url, method = "GET", body, options = {}) {
+  const file = body instanceof Blob;
   let res;
   try {
     res = await fetch(url, {
       method,
-      headers: { Accept: "application/json", ...(body && { "Content-Type": "application/json" }) },
-      body: body && JSON.stringify(body),
+      headers: { Accept: "application/json", ...(body && { "Content-Type": file ? "application/octet-stream" : "application/json" }) },
+      body: file ? body : body && JSON.stringify(body),
       ...options,
     });
   } catch {
@@ -59,6 +60,14 @@ export async function catalog(words, offset, limit = 60) {
 
 /** The sites a book can be added from: [{site, aliases}]. */
 export const sites = () => call(`${V2}/sources`);
+/** The files a book can be added from: {extensions, max_mb}. */
+export const uploads = () => call(`${V2}/uploads`);
+/** Resolves to {workId, known}, like addByLink(). */
+export async function addFile(file, share) {
+  const { work_id: workId, known } = await call(`${V2}/uploads?name=${id(file.name)}&share=${share}`, "POST", file);
+  return { workId, known };
+}
+export const setVisibility = (workId, visibility) => call(`${V2}/works/${id(workId)}/visibility`, "PUT", { visibility });
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);

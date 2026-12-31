@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from .....base.ids import new_id
 from .....base.models import Note
 from .common import deps, user_id
+from .visibility import hidden_works
 from .schemas import NoteResponse, NoteWrite
 
 router = APIRouter()
@@ -48,7 +49,8 @@ def search_notes(q: str, http: Request):
     if not query:
         return {"novel_ids": []}
     with deps(http).store.reading() as s:
-        return {"novel_ids": s.library.search_notes(user_id(http), query)}
+        hidden = hidden_works(s, user_id(http))
+        return {"novel_ids": [w for w in s.library.search_notes(user_id(http), query) if w not in hidden]}
 
 
 @router.get("/novels/{novel_id}/notes", response_model=list[NoteResponse])

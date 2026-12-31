@@ -7,10 +7,12 @@ const PAGE = 100;
 /** The number people know a chapter by. Sites skip numbers, so it isn't always the position. */
 export const numberOf = (section) => section.number ?? section.ordinal;
 
-/** "Chapter 12: A Plain Box" is shown beside its number already, so only "A Plain Box" is kept. */
+/** "Chapter 12: A Plain Box" is shown beside its number already, so only "A Plain Box" is kept. Not in the
+ *  original title: a book from a file counts its preface too, so its "Chapter 1" can be number 3. */
 export function titleOf(section) {
-  const title = section.title_translated || (section.title !== "Untitled" && section.title) || "";
-  return title.replace(/^chapter\s+\d+\s*[:：.,–—-]?\s*/i, "") || title || `Chapter ${numberOf(section)}`;
+  const translated = section.title_translated ?? "";
+  return translated.replace(/^chapter\s+\d+\s*[:：.,–—-]?\s*/i, "") || translated
+    || (section.title !== "Untitled" && section.title) || `Chapter ${numberOf(section)}`;
 }
 
 export const isReady = (section) => section.status === "audio_ready" && Boolean(section.render?.audio_url);

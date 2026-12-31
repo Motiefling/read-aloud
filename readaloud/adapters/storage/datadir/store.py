@@ -33,6 +33,9 @@ class DataDirStore:
     def cover_key(self, work_id: str, kind: str) -> str:
         return f"covers/{work_id}.{kind}"
 
+    def upload_key(self, work_id: str, extension: str) -> str:
+        return f"uploads/{work_id}{extension}"
+
     def path(self, key: str) -> Path:
         rel = key[len(LEGACY):] if key.startswith(LEGACY) else key
         rel = rel.replace("\\", "/")

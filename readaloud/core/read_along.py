@@ -1,7 +1,7 @@
 """Read-along: a section's text in the sentences it was narrated in, with their times.
 
 The alignment file has times and lengths but no words, so the sentences are split again here the
-way ``render_input`` split them. What is shown is the translation itself: the pronunciation rules
+way ``render_input`` split them. What is shown is the text itself (the translation, if there is one): the pronunciation rules
 respell names for the voice ("Nguyen" -> "Win"), which nobody wants to read. If the sentences of a
 paragraph can't be matched one to one, its narrated text is shown, since the times belong to that.
 """
@@ -73,7 +73,7 @@ def read_along(doc: SectionDoc, rules: list[tuple[str, str]], alignment: dict | 
     ``render_input``. ``alignment``: only of audio made from this text (``is_of_this_text``) if the
     section has a speech layer."""
     ready = doc.speech is not None and doc.speech.alignment == "blocks"
-    shown = {b.id: b.text for b in doc.translation.blocks} if ready and doc.translation else {}
+    shown = {b.id: b.text for b in doc.reading.blocks} if ready and doc.reading else {}
     narrated: list[tuple[str, str]] = []
     paragraphs: list[tuple[str, list[str]]] = []
     for block_id, line in speech_lines(doc):

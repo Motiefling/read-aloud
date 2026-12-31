@@ -42,8 +42,8 @@ renumbered.
   (the work must still be visible). Tests: `tests/compat/test_readd_on_play.py`; no snapshot
   changed.
 - **D12:** decided ([entry](#d12-2026-12-12-the-catalog-model-a-refinement-of-decision-2-content-vs-library)):
-  the catalog model. Open: the compat routes don't filter by visibility; fine until uploads
-  (private works) exist, which comes with the redesign.
+  the catalog model. The compat routes filter by visibility too since uploads exist
+  ([D31](#d31-2026-12-31-books-from-files-epub-and-mobi)).
 - **D14 (post-cutover; Port, 2026-12-12):** run narration loops as separate processes (1.8×
   for two, against 1.2× for two threads, PERF_LOG P3). Not before the cutover: the cutover ships
   the tested default of 2 threads. When built, **gaming mode must pause every process** and each
@@ -69,6 +69,8 @@ renumbered.
   chooses which app the server gives browsers.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
+- **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
+  MOBI. Next: PDF, with PyMuPDF (Port: yes, 2026-12-31).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1070,3 +1072,35 @@ a result that couldn't be stored left the worker counting itself busy, and a cha
 
 **Tests:** 5 new ones in `tests/web/test_queue.py`, with real touch events for the phone: a drag, a 30-book queue scrolled to the end and back,
 touching beside the handle, Escape and an update during a drag, and "to the top". Not tried on a real phone yet.
+
+### D31 (2026-12-31): books from files: EPUB and MOBI
+
+**What:** "Add a book" takes a file as well as a link. The readers come from Port's PDF Reader project; PDF follows in the next step.
+- **The seam:** a new port, `core/ports/document.py`. A `DocumentReader` recognises a file by its content (never its name) and returns title,
+  author, language, cover and chapters of plain paragraphs. One module per kind in `adapters/documents/`; the server and the app list the
+  kinds from the registry, so PDF needs no change outside its own folder. Only the standard library is used.
+- **An English book is not translated.** Its translate stage is recorded as `skipped`, and `gate_source` applies the pronunciation fixes and the
+  last check before narration, then queues a render job. The worker and contract v1 are unchanged. A Chinese book goes through the normal
+  translation. Other languages are refused with a message.
+- **Chinese characters in an English book** (a paper that quotes 仁) are quotations, not a failed translation. They are left out of the narration
+  and counted in the validate record, so nothing with CJK reaches TTS; the text on screen keeps them.
+- **Chapters** come from the table of contents, by page or by place in a page. One over 60,000 characters (about an hour) is cut into equal parts
+  between paragraphs.
+- **Private by default** (D12), with "Share to the catalog" when adding and in the book's menu. The compat routes now hide other people's private
+  books: they answer 404 or leave them out of lists. Moving books in the queue leaves an unseen one in its place.
+- **Identity** is the hash of the file, so the same file twice is one book. If someone else has it as a private book, the second person gets
+  their own copy and isn't told; that costs its narration twice, which is better than giving away what someone is reading.
+- **"Again"** on an English chapter always starts from its own text, so new word fixes reach it (unlike D24's open point for translated ones).
+- **No migration.** The file is kept in `uploads/`, so a better reader can go over it later. All reading and writing of files happens
+  outside a database session (D26). A failed upload leaves nothing behind.
+- **Problems of the original readers, fixed on the way:** percent-encoded page names, page lists taken for the contents, several chapters on one
+  page, note numbers read aloud, scrambled fonts taken for copy protection.
+
+**Checked:** the new readers against the PDF Reader's on Port's six test books (3 EPUB, 3 MOBI): no words of the text lost. The differences were 54
+ornaments (`*`, `•`) and 20 words of a chapter title that was said twice. **Tests:** `tests/unit/documents/`, `tests/unit/core/test_uploads.py`,
+`tests/compat/test_uploads.py` (file to audio with a scripted worker, and 24 old routes on somebody else's private book),
+`tests/web/test_uploads.py`. All books in the tests are made up.
+
+**Limits:** KF8-only files (AZW3) and copy-protected books are refused with the reason. A new book joins the end of the queue, except its first
+chapter, which goes ahead. Pictures and tables as pictures are skipped. Not yet narrated with the real worker or tried on a phone.
+Going back to a version before this one shows private uploads to everybody, because its compat routes don't filter.

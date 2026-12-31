@@ -11,8 +11,16 @@ import { player } from "../player/player.js";
 
 const goTo = (hash) => () => { location.hash = hash; };
 
-/** The server only queues a book that has chapters waiting to be translated. */
-const canQueue = (b) => !b.in_queue && b.status_counts.scraped > 0;
+const isFile = (b) => b.kind.startsWith("upload_");
+const isTranslated = (b) => b.source_lang !== b.target_lang;
+
+/** The server only queues a book that has chapters waiting: to be translated, or narrated if that is all it needs. */
+const canQueue = (b) => !b.in_queue && (b.status_counts.scraped > 0 || (!isTranslated(b) && b.status_counts.translated > 0));
+
+/** A book from a file starts out private. Whoever added it can change that. */
+const sharing = (b, reload) => (b.visibility === "private"
+  ? { name: "Share to the catalog", go: async () => { if (await act(api.setVisibility(b.work_id, "catalog"), "Everyone can see it now")) reload(); } }
+  : { name: "Make it private", go: async () => { if (await act(api.setVisibility(b.work_id, "private"), "Only you can see it now")) reload(); } });
 
 export function bookMenu(b, reload) {
   const id = b.work_id;
@@ -22,12 +30,13 @@ export function bookMenu(b, reload) {
     { name: "Notes", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
     b.on_shelf && { name: "Tags", go: () => tagSheet(b) },
     { name: "Word fixes", go: goTo(`#/words/${encodeURIComponent(id)}`) },
-    { name: "Get more chapters", go: more },
-    { name: "Check for new chapters", go: () => {
+    !isFile(b) && { name: "Get more chapters", go: more },
+    !isFile(b) && { name: "Check for new chapters", go: () => {
       toast("Checking for new chapters");
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more }) : toast("No new chapters yet")));
     } },
     canQueue(b) && { name: "Add to the queue", go: async () => { if (await act(api.enqueue(id), "Added to the end of the queue")) reload(); } },
+    isFile(b) && b.added_by_me && sharing(b, reload),
     { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
     b.on_shelf
@@ -89,7 +98,7 @@ export function chapterMenu({ book: b, section, index, chapters, read, changed, 
     n !== null && { name: "Rename chapter", go: () => ask("Rename chapter", { label: "Title", value: titleOf(section), button: "Rename" },
       async (title) => { if (await act(api.renameChapter(id, n, title), "Renamed")) changed(index); }) },
     n !== null && ready && { name: "Narrate again", go: async () => { if (await act(api.narrateAgain(id, n), `${name} will be narrated again`)) changed(index); } },
-    n !== null && (ready || section.status === "error") && { name: ready ? "Translate and narrate again" : "Try this chapter again",
-      go: async () => { if (await act(api.redo(id, n), `${name} will be translated and narrated again`)) changed(index); } },
+    n !== null && (section.status === "error" || (ready && isTranslated(b))) && { name: ready ? "Translate and narrate again" : "Try this chapter again",
+      go: async () => { if (await act(api.redo(id, n), `${name} will be ${isTranslated(b) ? "translated and narrated" : "narrated"} again`)) changed(index); } },
   ].filter(Boolean));
 }

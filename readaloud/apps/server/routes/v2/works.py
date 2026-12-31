@@ -178,7 +178,7 @@ def get_alignment(section_id: str, http: Request):
 
 
 @router.get("/sections/{section_id}/text", response_model=SectionText,
-            summary="The translated text in sentences, with their times when the narration has them (read-along)")
+            summary="The text to read (translated if it needed it) in sentences, with their times when the narration has them (read-along)")
 def get_text(section_id: str, http: Request):
     d = deps(http)
     with d.store.reading() as s:
@@ -188,13 +188,13 @@ def get_text(section_id: str, http: Request):
         render = s.works.latest_render(section_id)
         prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
     doc = read_doc()
-    if doc is None or doc.translation is None:
-        raise HTTPException(404, "no translated text for this section")
+    if doc is None or doc.reading is None:
+        raise HTTPException(404, "no text to read for this section yet")
     times = None
     if render is not None and render.audio_key and render.alignment.value == "full" \
             and (doc.speech is None or is_of_this_text(render, prepared)):
         raw = d.files.read_text(render.audio_key.rsplit(".", 1)[0] + ".align.json")
         times = json.loads(raw) if raw else None
     paragraphs, timed = read_along(doc, rules, times)
-    return {"section_id": section_id, "lang": doc.translation.lang, "timed": timed,
+    return {"section_id": section_id, "lang": doc.reading.lang, "timed": timed,
             "paragraphs": [asdict(p) for p in paragraphs]}

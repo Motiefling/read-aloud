@@ -22,6 +22,7 @@ const PATHS = {
   speed: ["M4 17a8.5 8.5 0 1 1 16 0", "M12 15l4-5"],
   sleep: ["M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"],
   text: ["M4 6h16M4 10.7h16M4 15.4h16M4 20h9"],
+  page: ["M6 3.5h8l4.5 4.5v12.5H6z", "M14 3.5V8h4.5"],
   chapters: ["M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"],
   shelf: ["M5 4v16M9.5 4v16M14 4.5l4.5 15"],
   catalog: ["M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"],

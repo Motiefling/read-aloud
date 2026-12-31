@@ -17,7 +17,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -33,6 +33,7 @@ from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
 from .deps import ServerDeps
 from .routes import internal_v1, v2, worker_control
+from .routes.compat.visibility import only_visible
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements, voices
 
 log = logging.getLogger(__name__)
@@ -116,16 +117,17 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
-    app.include_router(novels.router, prefix="/api/novels", tags=["novels"])
-    app.include_router(chapters.router, prefix="/api/novels", tags=["chapters"])
-    app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"])
-    app.include_router(replacements.router, prefix="/api", tags=["replacements"])
+    seen = [Depends(only_visible)]            # another user's private book answers 404 (D12)
+    app.include_router(novels.router, prefix="/api/novels", tags=["novels"], dependencies=seen)
+    app.include_router(chapters.router, prefix="/api/novels", tags=["chapters"], dependencies=seen)
+    app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"], dependencies=seen)
+    app.include_router(replacements.router, prefix="/api", tags=["replacements"], dependencies=seen)
     # Before the old settings router, whose preview route needs Kokoro in this process (D20).
     app.include_router(voices.router, prefix="/api/settings", tags=["settings"])
     app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
-    app.include_router(queue.router, prefix="/api/queue", tags=["queue"])
-    app.include_router(me.router, prefix="/api/me", tags=["me"])
-    app.include_router(notes.router, prefix="/api", tags=["notes"])
+    app.include_router(queue.router, prefix="/api/queue", tags=["queue"], dependencies=seen)
+    app.include_router(me.router, prefix="/api/me", tags=["me"], dependencies=seen)
+    app.include_router(notes.router, prefix="/api", tags=["notes"], dependencies=seen)
     app.include_router(worker_control.internal_router, prefix="/internal/v1/control", tags=["internal v1"])
     app.include_router(internal_v1.router, prefix="/internal/v1", tags=["internal v1"])
     app.include_router(worker_control.api_router, prefix="/api/worker", tags=["worker"])
@@ -177,4 +179,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
                       internal_token=settings.internal_api.token or None,
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
-                      site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites))
+                      site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites),
+                      uploads=settings.uploads)

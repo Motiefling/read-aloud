@@ -1,0 +1,46 @@
+"""DocumentReader: turns a file someone uploads into a title and chapters. One adapter per format.
+
+A reader gives text as a person would read it: what belongs to the printed page or the file format (running
+heads, markup) is gone. What happens to the text afterwards is the same for every format.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from ...base.vocab import WorkKind
+
+
+@dataclass(frozen=True)
+class DocumentSection:
+    paragraphs: tuple[str, ...]
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class Document:
+    """What the file says about itself. Anything it doesn't say is None."""
+    sections: tuple[DocumentSection, ...]
+    title: str | None = None
+    author: str | None = None
+    language: str | None = None      # as the file writes it, e.g. "en-US"
+    cover: bytes | None = None
+
+
+class DocumentError(Exception):
+    """The file can't be read. The message is shown to whoever uploaded it."""
+
+
+class DocumentReader(Protocol):
+    id: str
+    version: str                     # changes when the same file would give other text
+    kind: WorkKind
+    extensions: tuple[str, ...]      # what a file picker offers, e.g. (".epub",)
+
+    def recognizes(self, data: bytes) -> bool:
+        """Looks at the content, never at the file's name."""
+        ...
+    def read(self, data: bytes) -> Document:
+        """Raises ``DocumentError``."""
+        ...

@@ -20,7 +20,7 @@ def _title_missing(work) -> bool:
 def incomplete(d: ServerDeps) -> list[tuple[str, str]]:
     """Web books without a title or cover: (work id, the URL it was added with)."""
     with d.store.reading() as s:
-        works = [w for w in s.works.list_works() if w.cover_key is None or _title_missing(w)]
+        works = [w for w in s.works.list_works() if not w.kind.is_upload and (w.cover_key is None or _title_missing(w))]
         sources = {w.id: s.works.sources(w.id) for w in works}
     return [(id, known[0].added_url or known[0].identity) for id, known in sources.items() if known]
 

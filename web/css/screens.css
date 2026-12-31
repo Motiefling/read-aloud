@@ -23,6 +23,7 @@
   aspect-ratio: 100 / 142; border: 1.5px dashed var(--control); border-radius: 2px; font-size: 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
 }
+.shelf .add span { font-size: 13px; color: var(--muted); }
 .link { text-decoration: underline; min-height: 44px; }
 
 /* catalog */

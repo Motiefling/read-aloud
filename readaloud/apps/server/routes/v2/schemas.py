@@ -23,7 +23,7 @@ class WorkSummary(BaseModel):
     title: str
     original_title: str | None = None
     author: str | None = None
-    kind: str = Field(description="web_serial (more kinds with file uploads)")
+    kind: str = Field(description="web_serial, or upload_epub, upload_mobi, ... for a file")
     source_lang: str
     target_lang: str
     acquire_state: str = Field(description="pending | running | done | failed: fetching chapters from the source")
@@ -198,6 +198,16 @@ class WorkerOut(BaseModel):
 class SiteOut(BaseModel):
     site: str = Field(description="the site's address, e.g. funs.me")
     aliases: list[str] = Field(description="other addresses of the same site")
+
+
+class UploadsOut(BaseModel):
+    extensions: list[str] = Field(description="of the files that can be read, e.g. .epub")
+    max_mb: int
+
+
+class UploadedOut(BaseModel):
+    work_id: str
+    known: bool = Field(description="the book was there already and only went on the shelf")
 
 
 class ApiIndex(BaseModel):
