@@ -11,6 +11,16 @@ export const percent = (item) => (item.sections ? (100 * ready(item)) / item.sec
 export const current = (items, worker) =>
   (worker?.state === "working" ? items.find((i) => !i.paused && waiting(i)) : undefined);
 
+/** Still has something to be made, or to be fetched before that. */
+const busy = (item) => waiting(item) > 0 || (!item.sections && item.acquire_state !== "failed");
+
+/** The queue in three parts, each in queue order: what there is to do, what has nothing to do, and what is paused. */
+export const groups = (items) => ({
+  todo: items.filter((i) => !i.paused && busy(i)),
+  resting: items.filter((i) => !i.paused && !busy(i)),
+  paused: items.filter((i) => i.paused),
+});
+
 export function note(item, isCurrent) {
   const isFile = item.kind?.startsWith("upload_");
   if (!item.sections) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : "Waiting, no chapters yet";
