@@ -7,6 +7,7 @@ import { count } from "../format.js";
 import { pill } from "../parts/buttons.js";
 import { ask, menu, sheet } from "../parts/sheet.js";
 import { toast } from "../parts/toast.js";
+import { voiceSheet } from "../parts/voice-sheet.js";
 import { player } from "../player/player.js";
 
 const goTo = (hash) => () => { location.hash = hash; };
@@ -29,6 +30,7 @@ export function bookMenu(b, reload) {
   menu(b.title, [
     { name: "Notes", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
     b.on_shelf && { name: "Tags", go: () => tagSheet(b) },
+    { name: "Voice", go: () => voiceSheet(b, reload) },
     { name: "Word fixes", go: goTo(`#/words/${encodeURIComponent(id)}`) },
     !isFile(b) && { name: "Get more chapters", go: more },
     !isFile(b) && { name: "Check for new chapters", go: () => {

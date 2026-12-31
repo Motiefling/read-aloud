@@ -40,8 +40,35 @@ class SqliteLibraryRepository:
         self.ensure_user(user_id, now)
         entry = LibraryEntry(id=stable_id("entry", user_id, work_id), user_id=user_id, work_id=work_id, added_at=now)
         self.con.execute("INSERT INTO library_entries (id, user_id, work_id, preset_hash, added_at) "
-                         "VALUES (?, ?, ?, NULL, ?)", (entry.id, user_id, work_id, now))
-        return entry
+                         f"VALUES (?, ?, ?, {self._SHARED_NARRATION}, ?)", (entry.id, user_id, work_id, work_id, work_id, now))
+        return self.entry(user_id, work_id)
+
+    # ---------------- which narration of a work somebody hears ----------------
+    # Somebody new gets the one with the most chapters, among equals that of whoever added the work. NULL while
+    # nobody has chosen: then the work has one narration, or none yet.
+    _SHARED_NARRATION = """(WITH chosen AS (
+        SELECT e.preset_hash, e.user_id IS w.added_by AS adder, e.added_at FROM library_entries e JOIN works w ON w.id = e.work_id
+        WHERE e.work_id = ? AND e.preset_hash IS NOT NULL ORDER BY adder DESC, e.added_at, e.id LIMIT 1)
+        SELECT COALESCE((SELECT r.preset_hash FROM sections s CROSS JOIN renders r ON r.section_id = s.id
+            WHERE s.work_id = ? AND s.removed_at IS NULL GROUP BY 1
+            ORDER BY COUNT(*) DESC, r.preset_hash = c.preset_hash DESC, MIN(r.created_at) LIMIT 1), c.preset_hash) FROM chosen c)"""
+
+    def narration(self, user_id: str, work_id: str) -> str | None:
+        """The voice preset of what this user hears; without the work on their shelf, what they would get."""
+        entry = self.entry(user_id, work_id)
+        return entry.preset_hash if entry else self.con.execute(f"SELECT {self._SHARED_NARRATION}", (work_id, work_id)).fetchone()[0]
+
+    def choose_narration(self, user_id: str, work_id: str, preset_hash: str) -> None:
+        self.con.execute("UPDATE library_entries SET preset_hash = ? WHERE user_id = ? AND work_id = ?", (preset_hash, user_id, work_id))
+
+    def change_narration(self, work_id: str, old: str | None, new: str) -> None:
+        """For everybody who hears ``old`` (None: those who never chose)."""
+        self.con.execute("UPDATE library_entries SET preset_hash = ? WHERE work_id = ? AND preset_hash IS ?", (new, work_id, old))
+
+    def narrations_heard(self, work_id: str) -> set[str | None]:
+        """By those who have the work on their shelf."""
+        return {r[0] for r in self.con.execute(
+            "SELECT DISTINCT preset_hash FROM library_entries WHERE work_id = ? AND removed_at IS NULL", (work_id,))}
 
     def entries(self, user_id: str) -> list[LibraryEntry]:
         """The user's library (entries not removed), oldest first."""

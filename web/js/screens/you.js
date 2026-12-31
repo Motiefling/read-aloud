@@ -1,4 +1,4 @@
-/** The person's own settings, and the two that count for everybody: the voice and gaming mode. */
+/** The person's own settings, and gaming mode, which counts for everybody. */
 import { act, inTurn } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
@@ -97,7 +97,7 @@ function voiceList({ current_voice: now, voices }, signal) {
     if (await act(api.chooseVoice(voice.id))) {
       now = voice.id;
       const old = voices.find((v) => v.id === before);
-      toast(`${voice.name} will read new chapters`, old && old !== voice && { name: "Undo", go: () => pick(old) });
+      toast(`${voice.name} will read the books you add`, old && old !== voice && { name: "Undo", go: () => pick(old) });
     }
     show();
   });
@@ -118,5 +118,5 @@ function voiceList({ current_voice: now, voices }, signal) {
   sample.addEventListener("ended", stop);
   signal.addEventListener("abort", stop);
   show();
-  return group("Voice", h("p", { class: "muted" }, "One voice for everybody. It reads the chapters made from now on; finished ones keep theirs."), list);
+  return group("Voice", h("p", { class: "muted" }, "It narrates the books you add from now on. A book that has started keeps its voice; its menu has “Voice”, to hear it in another one."), list);
 }

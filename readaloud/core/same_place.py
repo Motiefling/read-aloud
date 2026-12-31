@@ -1,0 +1,18 @@
+"""The same place in another narration of a chapter. Another voice reads faster or slower, so the seconds
+differ, but the sentences are the same."""
+
+from __future__ import annotations
+
+
+def same_place(at: float, before: dict | None, after: dict | None, lengths: tuple[float | None, float | None]) -> float:
+    """``at`` seconds into one narration, in seconds of the other. ``before`` and ``after`` are their alignment files.
+    Without both, or when they aren't of the same sentences, the place is as far into the chapter as it was."""
+    old, new = ((x or {}).get("sentences") or [] for x in (before, after))
+    if old and [s["block_id"] for s in old] == [s["block_id"] for s in new]:
+        n = next((i for i, s in enumerate(old) if at < s["end_s"]), len(old) - 1)
+        length = old[n]["end_s"] - old[n]["start_s"]
+        part = min(1.0, max(0.0, (at - old[n]["start_s"]) / length)) if length > 0 else 0.0
+        return round(new[n]["start_s"] + part * (new[n]["end_s"] - new[n]["start_s"]), 2)
+    if not (lengths[0] and lengths[1]):
+        return at
+    return round(min(1.0, at / lengths[0]) * lengths[1], 2)

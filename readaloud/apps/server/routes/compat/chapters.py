@@ -19,13 +19,13 @@ router = APIRouter()
 @router.get("/{novel_id}/chapters", response_model=list[ChapterResponse])
 def list_chapters(novel_id: str, http: Request):
     with deps(http).store.reading() as s:
-        return chapter_rows(s, novel_id)
+        return chapter_rows(s, novel_id, preset=s.library.narration(user_id(http), novel_id))
 
 
 @router.get("/{novel_id}/chapters/{chapter_num}", response_model=ChapterResponse)
 def get_chapter(novel_id: str, chapter_num: int, http: Request):
     with deps(http).store.reading() as s:
-        rows = chapter_rows(s, novel_id, chapter_num)
+        rows = chapter_rows(s, novel_id, chapter_num, s.library.narration(user_id(http), novel_id))
     if not rows:
         raise HTTPException(404, "Chapter not found")
     return rows[0]
@@ -50,13 +50,13 @@ def delete_chapter(novel_id: str, chapter_num: int, http: Request):
         sec = s.works.section_by_number(novel_id, chapter_num)
         if sec is None:
             raise HTTPException(404, "Chapter not found")
-        render = s.works.latest_render(sec.id)
+        audio_keys = [r.audio_key for r in s.works.renders(sec.id) if r.audio_key]
         text_keys = [r.output_key for r in (s.works.stage_record(sec.id, Stage.NORMALIZE),
                                              s.works.stage_record(sec.id, Stage.TRANSLATE)) if r and r.output_key]
         s.works.remove_section(sec.id, d.now())
         st = s.compat.state(novel_id)
         s.compat.save_state(CompatWorkState(novel_id, st.total_chapters - 1, st.processed_chapters, st.queue_activity))
-    for key in ([render.audio_key] if render and render.audio_key else []) + text_keys:
+    for key in audio_keys + text_keys:
         d.files.delete(key)
     return {"status": "deleted"}
 
@@ -130,7 +130,7 @@ def stream_chapter_audio(novel_id: str, chapter_num: int, http: Request):
     d = deps(http)
     with d.store.reading() as s:
         sec = s.works.section_by_number(novel_id, chapter_num)
-        render = s.works.latest_render(sec.id) if sec else None
+        render = s.works.latest_render(sec.id, s.library.narration(user_id(http), novel_id)) if sec else None
     if sec is None:
         raise HTTPException(404, "Chapter not found")
     if render is None or not render.audio_key:

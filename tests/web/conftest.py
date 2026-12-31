@@ -22,11 +22,16 @@ WEB = Path(__file__).resolve().parents[2] / "web"
 LOGIN = {"Tailscale-User-Login": USER_A}
 
 
+class Site(str):
+    """The server's address, with what a test needs to work on its data directly."""
+    deps = data = None
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
     """(address, the app behind it)"""
     tmp = tmp_path_factory.mktemp("web")
-    deps, _ = _server(tmp)
+    deps, data = _server(tmp)
     deps.sites, deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
     deps.acquire_source = lambda url: None      # new books are asked for, but nothing goes to a website
     with socket.socket() as sock:
@@ -50,7 +55,9 @@ def served(tmp_path_factory):
     while not server.started:
         assert thread.is_alive() and time.monotonic() < deadline, "the test server did not start"
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}", app
+    address = Site(f"http://127.0.0.1:{port}")
+    address.deps, address.data = deps, data
+    yield address, app
     server.should_exit = True
     thread.join(10)
 

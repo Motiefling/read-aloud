@@ -21,7 +21,7 @@
       "as": "user_a",
       "status": 200,
       "body": {
-        "current_voice": "am_adam",
+        "current_voice": "af_bella",
         "voices": [
           {
             "id": "af_heart",
@@ -214,7 +214,18 @@
       }
     }
   ],
-  "db_changes": {},
+  "db_changes": {
+    "user_settings": {
+      "added": {
+        "user-b@example.com|voice": {
+          "user_id": "user-b@example.com",
+          "key": "voice",
+          "value": "\"am_adam\"",
+          "updated_at": "<now>"
+        }
+      }
+    }
+  },
   "file_changes": {},
   "queue_wakeups": 0,
   "background_tasks": [],

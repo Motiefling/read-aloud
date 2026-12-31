@@ -91,27 +91,33 @@ def legacy_path_of(key: str | None) -> str | None:
     return key[len(LEGACY_KEY_PREFIX):] if key.startswith(LEGACY_KEY_PREFIX) else key
 
 
-_FACTS_SQL = """
+# Both ask about one narration of the book, ``v.preset`` (a voice preset's hash): only its renders and render
+# jobs count. NULL: any narration. A job with no render key (translating) counts for all of them.
+_OF_JOB = "(v.preset IS NULL OR j.render_key IN ('', v.preset))"
+_OF_RENDER = "(v.preset IS NULL OR r.preset_hash = v.preset)"
+
+_FACTS_SQL = f"""
 SELECT s.id,
-  (SELECT j.stage FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
+  (SELECT j.stage FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased') AND {_OF_JOB}
      ORDER BY j.stage = 'translate' DESC, j.stage LIMIT 1),
-  EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed'),
-  EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id),
+  EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed' AND {_OF_JOB}),
+  EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id AND {_OF_RENDER}),
   (SELECT r.state FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate'),
   EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire' AND r.state = 'done')
-FROM sections s
+FROM (SELECT ? AS preset) v CROSS JOIN sections s
 """
 
-# core.legacy.status.chapter_status, rule for rule, as one SQL expression over a section ``s``.
+# core.legacy.status.chapter_status, rule for rule, as one SQL expression over a section ``s`` and a narration ``v``.
 # CASE stops at the first match, so most sections cost one index lookup (decision A, D6).
 # tests/unit/persistence/test_status_sql.py checks it against the Python rules for every
 # combination of facts; change both together.
-STATUS_SQL = """CASE
+STATUS_SQL = f"""CASE
   WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
                AND j.stage = 'translate') THEN 'scraped'
-  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')) THEN 'translated'
-  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed') THEN 'error'
-  WHEN EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id) THEN 'audio_ready'
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
+               AND {_OF_JOB}) THEN 'translated'
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed' AND {_OF_JOB}) THEN 'error'
+  WHEN EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id AND {_OF_RENDER}) THEN 'audio_ready'
   WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate'
                AND r.state IN ('done', 'skipped')) THEN 'translated'
   WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire'
@@ -120,20 +126,20 @@ STATUS_SQL = """CASE
 
 
 def section_facts(con: sqlite3.Connection, *, work_id: str | None = None,
-                  section_id: str | None = None) -> dict[str, SectionFacts]:
+                  section_id: str | None = None, preset: str | None = None) -> dict[str, SectionFacts]:
     """The status inputs of one section or one work (for code that needs more than the
     status string, e.g. "does it have an active job")."""
     if (work_id is None) == (section_id is None):
         raise ValueError("give exactly one of work_id, section_id")
     where, arg = ("s.id = ?", section_id) if section_id is not None else ("s.work_id = ?", work_id)
-    rows = con.execute(_FACTS_SQL + " WHERE " + where, (arg,))
+    rows = con.execute(_FACTS_SQL + " WHERE " + where, (preset, arg))
     return {r[0]: SectionFacts(r[1], bool(r[2]), bool(r[3]), r[4], bool(r[5])) for r in rows}
 
 
 def statuses(con: sqlite3.Connection, *, work_id: str | None = None, section_id: str | None = None,
-             section_ids: list[str] | None = None, live_only: bool = False) -> dict[str, str]:
+             section_ids: list[str] | None = None, live_only: bool = False, preset: str | None = None) -> dict[str, str]:
     """Old-vocabulary status per section: of one section, some, one work, or (no argument) all."""
-    clauses, args = [], []
+    clauses, args = [], [preset]
     if section_ids is not None:
         clauses.append("s.id IN (SELECT value FROM json_each(?))"); args.append(json.dumps(section_ids))
     if section_id is not None:
@@ -143,24 +149,26 @@ def statuses(con: sqlite3.Connection, *, work_id: str | None = None, section_id:
     if live_only:
         clauses.append("s.removed_at IS NULL")
     where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-    return dict(con.execute(f"SELECT s.id, {STATUS_SQL} FROM sections s{where}", args).fetchall())
+    return dict(con.execute(f"SELECT s.id, {STATUS_SQL} FROM (SELECT ? AS preset) v CROSS JOIN sections s{where}", args).fetchall())
 
 
-def status_counts(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, Counter]:
-    """Status counts of the live sections of each work, aggregated in SQL (no per-row Python)."""
+def status_counts(con: sqlite3.Connection, work_ids: list[str], presets: dict[str, str | None] | None = None) -> dict[str, Counter]:
+    """Status counts of the live sections of each work, aggregated in SQL (no per-row Python).
+    ``presets``: the narration each work is asked about."""
     out: dict[str, Counter] = {w: Counter() for w in work_ids}
     if not work_ids:
         return out
     for wid, st, n in con.execute(
             # CROSS JOIN pins the order: walk each work's live sections on idx_sections_work_live
-            f"SELECT s.work_id, {STATUS_SQL} AS st, COUNT(*) FROM (SELECT value AS wid FROM json_each(?)) w "
-            f"CROSS JOIN sections s ON s.work_id = w.wid WHERE s.removed_at IS NULL GROUP BY 1, 2",
-            (json.dumps(list(work_ids)),)):
+            f"SELECT s.work_id, {STATUS_SQL} AS st, COUNT(*) FROM (SELECT value ->> 0 AS wid, value ->> 1 AS preset "
+            f"FROM json_each(?)) v CROSS JOIN sections s ON s.work_id = v.wid WHERE s.removed_at IS NULL GROUP BY 1, 2",
+            (json.dumps([[w, (presets or {}).get(w)] for w in work_ids]),)):
         out[wid][st] = n
     return out
 
 
-def chapter_listing(con: sqlite3.Connection, work_id: str, number: int | None = None) -> list[ChapterListing]:
+def chapter_listing(con: sqlite3.Connection, work_id: str, number: int | None = None,
+                    preset: str | None = None) -> list[ChapterListing]:
     """Everything the old chapter list shows, in one query: section fields, status, the latest
     render's duration and size, and the stored rule hashes."""
     sql = f"""
@@ -168,11 +176,12 @@ def chapter_listing(con: sqlite3.Connection, work_id: str, number: int | None = 
            r.duration_s, r.bytes,
            (SELECT input_hash FROM stage_records x WHERE x.section_id = s.id AND x.stage = 'translate'),
            (SELECT input_hash FROM stage_records x WHERE x.section_id = s.id AND x.stage = 'speech_prep')
-    FROM sections s
+    FROM (SELECT ? AS preset) v CROSS JOIN sections s
     LEFT JOIN renders r ON r.rowid = (SELECT rowid FROM renders r2 WHERE r2.section_id = s.id
+                                      AND (v.preset IS NULL OR r2.preset_hash = v.preset)
                                       ORDER BY r2.created_at DESC, r2.preset_hash DESC LIMIT 1)
     WHERE s.work_id = ? AND s.removed_at IS NULL"""
-    args: list = [work_id]
+    args: list = [preset, work_id]
     if number is not None:
         sql += " AND s.number = ?"
         args.append(number)

@@ -95,15 +95,29 @@ class SqliteQueueRepository:
              config_hash, now, now))
         return job_id
 
-    def change_render_key(self, render_key: str, config_hash: str, now: str) -> int:
-        """Render jobs still waiting are done with this key instead (another voice). Leased ones finish as they are."""
-        jobs = self.con.execute("SELECT id, section_id, input_hash, priority_hint FROM jobs WHERE state = 'pending' "
-                                "AND stage = ? AND render_key != ?", (Stage.RENDER.value, render_key)).fetchall()
+    def change_narration(self, work_id: str, old: str, new: str, config_hash: str, now: str) -> int:
+        """The work's sections waiting to be narrated by one voice preset get another. One being narrated is
+        done again after that."""
+        jobs = self.con.execute(
+            "SELECT id, section_id, state, input_hash, priority_hint FROM jobs WHERE stage = 'render' AND render_key = ? "
+            "AND state IN ('pending', 'leased') AND section_id IN (SELECT id FROM sections WHERE work_id = ?)", (old, work_id)).fetchall()
         for j in jobs:
-            self.set_state(j["id"], JobState.CANCELLED, 0, now)
-            self.enqueue(j["section_id"], Stage.RENDER, now, render_key=render_key, input_hash=j["input_hash"],
+            if j["state"] == "pending":
+                self.set_state(j["id"], JobState.CANCELLED, 0, now)
+            self.enqueue(j["section_id"], Stage.RENDER, now, render_key=new, input_hash=j["input_hash"],
                          config_hash=config_hash, priority_hint=j["priority_hint"])
         return len(jobs)
+
+    def narrations_waiting(self, work_id: str) -> dict[str, int]:
+        """Per voice preset: the sections waiting for it or being narrated."""
+        return dict(self.con.execute(
+            "SELECT j.render_key, COUNT(*) FROM sections s CROSS JOIN jobs j ON j.section_id = s.id WHERE s.work_id = ? "
+            "AND s.removed_at IS NULL AND j.stage = 'render' AND j.state IN ('pending', 'leased') GROUP BY 1", (work_id,)).fetchall())
+
+    def cancel_narration(self, work_id: str, render_key: str, now: str) -> int:
+        return self.con.execute(
+            "UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE stage = 'render' AND render_key = ? AND state = 'pending' "
+            "AND section_id IN (SELECT id FROM sections WHERE work_id = ?)", (now, render_key, work_id)).rowcount
 
     def supersede_failures(self, section_id: str, now: str) -> int:
         """A newer attempt replaces the section's failed jobs (they become cancelled)."""
