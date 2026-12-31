@@ -39,13 +39,13 @@ class Added:
 
 def add_file(d: ServerDeps, uid: str, data: bytes, filename: str, *, share: bool) -> Added:
     """Raises ``DocumentError`` with words for the person who sent the file."""
-    names = identities(content_hash(data), uid)
-    if (found := _add_known(d, uid, names)) is not None:
-        return found
     reader = next((r for r in d.document_readers if r.recognizes(data)), None)
     if reader is None:
         kinds = ", ".join(sorted({e[1:].upper() for r in d.document_readers for e in r.extensions}))
         raise DocumentError(f"This kind of file can’t be read. These can: {kinds}.")
+    names = identities(content_hash(data), uid, reader.id, reader.version)
+    if (found := _add_known(d, uid, names)) is not None:
+        return found
     doc = reader.read(data)
     lang = language_of(doc, d.uploads.languages)
     chapters = chapters_of(doc, d.uploads.max_chapter_chars)

@@ -14,6 +14,7 @@ from ...base.vocab import WorkKind
 
 @dataclass(frozen=True)
 class DocumentSection:
+    """A paragraph without letters or digits ("* * *") is a scene break: a good place to cut, and not narrated."""
     paragraphs: tuple[str, ...]
     title: str | None = None
 

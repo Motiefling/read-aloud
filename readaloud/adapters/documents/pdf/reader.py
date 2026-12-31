@@ -83,7 +83,7 @@ def _title(meta: dict) -> str | None:
 
 class PdfReader:
     id = "pdf"
-    version = "1"
+    version = "2"
     kind = WorkKind.UPLOAD_PDF
     extensions = (".pdf",)
 

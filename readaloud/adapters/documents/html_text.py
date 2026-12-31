@@ -15,6 +15,7 @@ BLOCK_TAGS = frozenset("""p div h1 h2 h3 h4 h5 h6 li blockquote pre tr td th sec
 HEADING_TAGS = frozenset(["h1", "h2", "h3", "h4", "h5", "h6"])
 SKIP_TAGS = frozenset(["script", "style", "head", "title", "svg", "nav"])
 
+SCENE_BREAK = "* * *"
 _ZERO_WIDTH = re.compile("[\u200b-\u200f\u2028\u2029\ufeff\u00ad]")
 _NOTE_MARK = re.compile(r"[\s\d*†‡§\[\],]+")
 _LIKE_A_TITLE = re.compile(r"\w.{0,58}[^\s.,;:…]|\w", re.DOTALL)
@@ -61,7 +62,14 @@ class _Collector(HTMLParser):
         if text:
             self.out.texts.append(text)
             self.out.headings.append(self.heading)
+        elif "\xa0" in "".join(self.buffer):         # "<p>&nbsp;</p>": a line left empty on purpose
+            self._scene_break()
         self.buffer = []
+
+    def _scene_break(self) -> None:
+        if self.out.texts and self.out.texts[-1] != SCENE_BREAK and not self.out.headings[-1]:
+            self.out.texts.append(SCENE_BREAK)
+            self.out.headings.append(False)
 
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag in SKIP_TAGS:
@@ -74,6 +82,8 @@ class _Collector(HTMLParser):
     def _open(self, tag: str, attrs) -> None:
         if tag in BLOCK_TAGS and not self.skipping:
             self.flush()
+            if tag == "hr":
+                self._scene_break()
             if tag != "br":                            # a heading can run over two lines
                 self.heading = tag in HEADING_TAGS
         for name, value in attrs:
@@ -109,6 +119,9 @@ class _Collector(HTMLParser):
         if self.raised is not None:
             self._raised_ends()
         self.flush()
+        while self.out.texts[-1:] == [SCENE_BREAK]:
+            self.out.texts.pop()
+            self.out.headings.pop()
         return self.out
 
 

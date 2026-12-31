@@ -45,6 +45,28 @@ def test_sections_without_words_are_left_out():
         chapters_of(doc("* * *"), 100)
 
 
+def _book(*sections):
+    return Document(sections=tuple(DocumentSection(tuple(ps), title) for title, *ps in sections))
+
+
+def test_a_page_with_a_few_words_opens_the_next_chapter():
+    long = "x" * 3000
+    found = chapters_of(_book((None, "For A."), ("One", "One", long), ("Two", "Two", long), (None, "The end.")), 9000)
+    assert [(c.title, c.paragraphs) for c in found] == [("One", ("For A.", "One", long)), ("Two", ("Two", long, "The end."))]
+    short = chapters_of(_book(("One", "Go."), ("Two", "Stop.")), 9000)                    # all of them short: a book of small poems
+    assert [c.title for c in short] == ["One", "Two"]
+
+
+def test_a_long_opening_before_real_chapters_keeps_their_titles():
+    found = chapters_of(_book((None, "x" * 900), ("One", "y" * 300), ("Two", "z" * 300)), 500)
+    assert [c.title for c in found][-2:] == ["One", "Two"]
+
+
+def test_a_better_reader_makes_a_new_book_of_the_same_file():
+    assert identities("f", "a", "epub", "1") == identities("f", "a")
+    assert len({identities("f", "a")[0], identities("f", "a", "epub", "2")[0], identities("f", "a", "pdf", "2")[0]}) == 3
+
+
 def test_titles():
     assert title_of(doc("x", title=" A Book "), "f.epub") == "A Book"
     assert title_of(doc("x"), "C:\\books\\My_Paper 2020.v2.pdf") == "My Paper 2020.v2"
@@ -68,11 +90,11 @@ def test_text_that_needs_no_translation_is_prepared_and_shown_as_written():
     source = [Block("s0001.b0001", "The word jen 仁 (仁) means humaneness, says José."), Block("s0001.b0002", "Dr. Nguyen agreed.")]
     outcome, records = gate_source(Files(), SectionDoc("w", "s", TextLayer("en", blocks=tuple(source))), [("Nguyen", "Win")], "now")
     assert outcome.passed
-    assert [b.text for b in outcome.doc.speech.blocks] == ["The word jen means humaneness, says Jose.", "Dr. Win agreed."]
+    assert [b.text for b in outcome.doc.speech.blocks] == ["The word jen means humaneness, says Jose.\n", "Dr. Win agreed.\n"]
     assert [(r.stage.value, r.state.value) for r in records] == [("translate", "skipped"), ("speech_prep", "done"), ("validate", "done")]
     assert records[-1].detail["characters_not_spoken"] == 2
     shown, _ = read_along(outcome.doc, [], None)
-    assert " ".join(s.text for s in shown[1].sentences) == "Dr. Win agreed." or shown[1].sentences[-1].text == "Nguyen agreed."
+    assert [[s.text for s in p.sentences] for p in shown] == [[source[0].text], [source[1].text]]
 
 
 def test_a_word_fix_cant_put_chinese_into_the_narration():

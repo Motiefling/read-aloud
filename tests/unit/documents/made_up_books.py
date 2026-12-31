@@ -22,22 +22,22 @@ def epub(pages, contents=(), title="The Lantern", language="en", nav=None, extra
     if nav:
         items += '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
     spine = "".join(f'<itemref idref="p{i}"/>' for i in range(len(pages)))
-    out = io.BytesIO()
+    out = io.BytesIO()                       # ZipInfo without a time: the same book is the same file
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr("mimetype", "application/epub+zip")
-        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
+        z.writestr(zipfile.ZipInfo("META-INF/container.xml"), '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
                                              '<rootfile full-path="OPS/book.opf"/></rootfiles></container>')
-        z.writestr("OPS/book.opf", f'<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        z.writestr(zipfile.ZipInfo("OPS/book.opf"), f'<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
                                    f'<dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:language>{language}</dc:language></metadata>'
                                    f'<manifest>{items}</manifest><spine toc="ncx">{spine}</spine></package>')
-        z.writestr("OPS/toc.ncx", f'<ncx xmlns="{NCX}"><navMap>{points(contents)}</navMap></ncx>')
-        z.writestr("OPS/c.png", PNG)
+        z.writestr(zipfile.ZipInfo("OPS/toc.ncx"), f'<ncx xmlns="{NCX}"><navMap>{points(contents)}</navMap></ncx>')
+        z.writestr(zipfile.ZipInfo("OPS/c.png"), PNG)
         if nav:
-            z.writestr("OPS/nav.xhtml", nav)
+            z.writestr(zipfile.ZipInfo("OPS/nav.xhtml"), nav)
         for name, body in pages.items():
-            z.writestr(f"OPS/{name}", page(body))
+            z.writestr(zipfile.ZipInfo(f"OPS/{name}"), page(body))
         for name, data in (extra or {}).items():
-            z.writestr(name, data)
+            z.writestr(zipfile.ZipInfo(name), data)
     return out.getvalue()
 
 

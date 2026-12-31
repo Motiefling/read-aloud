@@ -171,13 +171,14 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
   core/                    # layer 2: rules written against ports
     ports/                 # interfaces: works, library, rules, queue, storage, identity,
                            #   source, document (uploaded files), translation, tts
-    stages/                # normalize, translate/ (numbered chunks + retries), speech_prep,
+    stages/                # normalize, translate/ (numbered chunks + retries), speech_prep, as_written (uploads),
                            #   validate (the gate before TTS), render (layout + alignment file)
     validation/            # the checks: missing, CJK, pinyin, length band, loops, duplicates
     worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
     uploads.py             # rules for uploaded files: language, chapter length, identity
+    book_matter.py         # which pages are the publisher's (contents, copyright, praise) and not narrated
     read_along.py          # a section's text matched to the times of its narration
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
