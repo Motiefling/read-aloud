@@ -47,14 +47,14 @@ def search_notes(q: str, http: Request):
     query = q.strip()
     if not query:
         return {"novel_ids": []}
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         return {"novel_ids": s.library.search_notes(user_id(http), query)}
 
 
 @router.get("/novels/{novel_id}/notes", response_model=list[NoteResponse])
 def list_notes(novel_id: str, http: Request):
     viewer = user_id(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         numbers = s.works.section_numbers(novel_id)
         return [_present(n, viewer, numbers.get(n.section_id)) for n in s.library.notes_for_work(novel_id, viewer)]
 

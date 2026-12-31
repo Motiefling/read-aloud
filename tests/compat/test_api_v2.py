@@ -119,6 +119,27 @@ def test_library_add_remove_restore_is_per_user_and_keeps_progress(api):
         assert s.works.get_work(wid) is not None                                         # the work is untouched
 
 
+def test_a_shelf_entry_draws_the_book_and_a_work_brings_its_entry(api):
+    wid = api.get("/api/v2/works", headers=PORT).json()[0]["id"]
+    api.put(f"/api/v2/library/{wid}", headers=ALAN)
+    entry = next(e for e in api.get("/api/v2/library", headers=ALAN).json() if e["work_id"] == wid)
+    work = api.get(f"/api/v2/works/{wid}", headers=ALAN).json()
+    assert work["entry"] == entry
+    same = ("title", "original_title", "source_lang", "acquire_state", "visibility", "sections", "status_counts")
+    assert [entry[k] for k in same] == [work[k] for k in same]
+    api.delete(f"/api/v2/library/{wid}", headers=ALAN)
+    assert api.get(f"/api/v2/works/{wid}", headers=ALAN).json()["entry"] is None
+
+
+def test_section_pages_add_up_to_the_book(api):
+    wid = max(api.get("/api/v2/works", headers=PORT).json(), key=lambda w: w["sections"])["id"]
+    whole = api.get(f"/api/v2/works/{wid}/sections?limit=1000", headers=PORT).json()
+    pages = [api.get(f"/api/v2/works/{wid}/sections?limit=7&offset={o}", headers=PORT).json()
+             for o in range(0, whole["total"] + 7, 7)]
+    assert [x for p in pages for x in p["sections"]] == whole["sections"]
+    assert {p["total"] for p in pages} == {len(whole["sections"])}
+
+
 def test_tags_are_each_users_own_and_cleaned(api):
     wid = api.get("/api/v2/works", headers=PORT).json()[0]["id"]
     for who in (PORT, ALAN):

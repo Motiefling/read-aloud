@@ -19,13 +19,13 @@ router = APIRouter()
 
 @router.get("", response_model=list[JobResponse])
 def list_jobs(http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         return s.compat.jobs()
 
 
 @router.get("/{job_id}", response_model=JobResponse)
 def get_job(job_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         job = s.compat.job(job_id)
     if job is None:
         raise HTTPException(404, "Job not found")

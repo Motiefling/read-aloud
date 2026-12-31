@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.get("", response_model=list[QueueItemResponse])
 def get_queue(http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         rows = {r["id"]: r for r in novel_rows(s)}
         entries = s.queue.entries()
         counts = status_counts_by_work(s, [e.work_id for e in entries])

@@ -102,8 +102,8 @@ class Server:
         body = json.loads(req.post_data) if req.post_data else None
         counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "pending": TOTAL - READY + len(STATUS) - len(self.ready)}
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
-                "sections": TOTAL, "status_counts": counts, "visibility": "catalog"}
-        entry = {"work_id": WORK, "title": work["title"], "added_at": "2026-11-01", "tags": self.tags, "preset_hash": None,
+                "sections": TOTAL, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
+        entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "preset_hash": None,
                  "progress": self.progress, "sections": TOTAL, "status_counts": counts}
         if path.endswith("/sections"):
             q = parse_qs(url.query)
@@ -120,7 +120,7 @@ class Server:
         if path == "/api/v2/catalog":
             return route.fulfill(json={"total": 1, "offset": 0, "limit": 500, "works": [work]})
         if path == f"/api/v2/works/{WORK}":
-            return route.fulfill(json=work)
+            return route.fulfill(json={**work, "entry": entry})
         if path.endswith("/text"):
             return route.fulfill(json=text(self.timed))
         if path == "/api/worker":

@@ -16,6 +16,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from ....base.ids import content_hash, legacy_hash
@@ -56,31 +57,57 @@ def _preset(s, render_key: str) -> VoicePreset | None:
 
 
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
-    out: list[Lease] = []
+    """The database is locked only while the jobs are marked. The text comes from the data dir, a network
+    share, and everyone else would wait for that too."""
+    with d.store.reading() as s:
+        if not _queue(d, s).anything_to_lease(Pool(req.pool)):
+            return []
     with d.store.session() as s:
-        q = _queue(d, s)
-        for g in q.lease(Pool(req.pool), req.worker_id, req.limit):
-            section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
-            doc = section_doc(s, d, section, work)
-            job = s.queue.job(g.job_id)
-            if doc is None:                                   # no text to work from: permanent failure
-                q.fail(g.lease_id, "permanent", "no source text for this section")
-                continue
-            if job.stage is Stage.TRANSLATE:
-                rules = s.rules.rules_for(Stage.TRANSLATE, work.id)
-                inp = translate_input(doc, rules, target_lang=work.target_lang)
-                config = d.translate_config
-            else:
-                preset = _preset(s, job.render_key)
-                if preset is None:
-                    q.fail(g.lease_id, "permanent", f"unknown voice preset {job.render_key}")
-                    continue
-                inp = render_input(doc, s.rules.rules_for(Stage.SPEECH_PREP, work.id), preset, job.render_key)
-                config = {"preset": preset.to_dict()}
-            out.append(Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id,
-                             section_id=section.id, expires_at=g.expires_at.replace(" ", "T") + "Z",
-                             input=inp, config=config, config_hash=content_hash(config)))
+        grants = _queue(d, s).lease(Pool(req.pool), req.worker_id, req.limit)
+    if not grants:
+        return []
+    out: list[Lease] = []
+    unusable: list[tuple[str, str]] = []
+    try:
+        with d.store.reading() as s:
+            for g in grants:
+                lease = _lease_with_text(d, s, g)
+                if isinstance(lease, Lease):
+                    out.append(lease)
+                else:
+                    unusable.append((g.lease_id, lease))
+    except BaseException:                # e.g. the share is down: as if they had never been leased
+        with d.store.session() as s:
+            _queue(d, s).give_back([g.lease_id for g in grants])
+        raise
+    if unusable:
+        with d.store.session() as s:
+            for lease_id, why in unusable:
+                _queue(d, s).fail(lease_id, "permanent", why)
     return out
+
+
+def _lease_with_text(d: ServerDeps, s, g) -> Lease | str:
+    """What the worker gets, or why the job can never be done."""
+    section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
+    job = s.queue.job(g.job_id)
+    if section is None or work is None:
+        return "the section was removed"
+    doc = section_doc(s, d, section, work)
+    if doc is None:
+        return "no source text for this section"
+    if job.stage is Stage.TRANSLATE:
+        inp = translate_input(doc, s.rules.rules_for(Stage.TRANSLATE, work.id), target_lang=work.target_lang)
+        config = d.translate_config
+    else:
+        preset = _preset(s, job.render_key)
+        if preset is None:
+            return f"unknown voice preset {job.render_key}"
+        inp = render_input(doc, s.rules.rules_for(Stage.SPEECH_PREP, work.id), preset, job.render_key)
+        config = {"preset": preset.to_dict()}
+    return Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id, section_id=section.id,
+                 expires_at=g.expires_at.replace(" ", "T") + "Z", input=inp, config=config,
+                 config_hash=content_hash(config))
 
 
 @router.post("/leases")
@@ -101,15 +128,18 @@ async def lease(request: Request):
     return LeaseBatch(leases=leases, next_poll_s=0 if leases else 5).model_dump(mode="json")
 
 
+def _extend(d: ServerDeps, lease_ids: list[str]) -> list[str]:
+    with d.store.session() as s:
+        return _queue(d, s).heartbeat(lease_ids)
+
+
 @router.post("/heartbeat")
 async def heartbeat(request: Request):
     data = await _payload(request)
     if isinstance(data, JSONResponse):
         return data
     hb = Heartbeat.model_validate(data)
-    d = deps(request)
-    with d.store.session() as s:
-        ok = _queue(d, s).heartbeat(hb.lease_ids)
+    ok = await run_in_threadpool(_extend, deps(request), hb.lease_ids)
     missing = sorted(set(hb.lease_ids) - set(ok))
     return Ack(accepted=not missing, reason=f"not extended: {', '.join(missing)}" if missing else None).model_dump(mode="json")
 
@@ -137,8 +167,11 @@ async def results(request: Request):
     data = await _payload(request)
     if isinstance(data, JSONResponse):
         return data
-    msg = parse_stage_result(data)
-    d = deps(request)
+    return await run_in_threadpool(_record, deps(request), parse_stage_result(data))
+
+
+def _record(d: ServerDeps, msg) -> dict | JSONResponse:
+    """In a thread: waiting for the database or the share here would stop every other request."""
     now = d.now()
     try:
         with d.store.session() as s:

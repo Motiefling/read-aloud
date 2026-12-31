@@ -14,6 +14,7 @@ from .....base.vocab import Stage
 from .....core.catalog import can_see
 from .....core.read_along import is_of_this_text, read_along
 from ...section_docs import section_doc
+from .entries import entry_out
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
@@ -68,7 +69,7 @@ def visible_work(s, work_id: str, uid: str):
             description="Catalog works plus the caller's own private ones. For search and filters use /catalog.")
 def list_works(http: Request):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         works = [w for w in s.works.list_works() if can_see(w, uid)]
         counts = s.works.status_counts([w.id for w in works])
         queued = {e.work_id for e in s.queue.entries()}
@@ -78,11 +79,15 @@ def list_works(http: Request):
 @router.get("/works/{work_id}", response_model=WorkDetail, summary="One work, with its sources and queue state")
 def get_work(work_id: str, http: Request):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         work = visible_work(s, work_id, uid)
         q = s.queue.entry(work_id)
-        out = work_summary(work, s.works.status_counts([work_id]).get(work_id, {}), q is not None, uid)
-        out.update(sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
+        counts = s.works.status_counts([work_id]).get(work_id, {})
+        entry = s.library.entry(uid, work_id)
+        out = work_summary(work, counts, q is not None, uid)
+        out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts)
+                   if entry is not None and entry.removed_at is None else None,
+                   sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out
@@ -91,14 +96,14 @@ def get_work(work_id: str, http: Request):
 @router.get("/works/{work_id}/sections", response_model=SectionPage,
             summary="A work's sections in reading order, with stage states and the latest render")
 def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000)):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         visible_work(s, work_id, user(http))
-        secs = [x for x in s.works.sections(work_id) if x.removed_at is None]
-        page = secs[offset:offset + limit]
-        statuses = s.works.statuses(work_id=work_id)
-        records = s.works.stage_records(work_id)
-        renders = s.works.latest_renders(work_id)
-        return {"work_id": work_id, "total": len(secs), "offset": offset, "limit": limit,
+        total, page = s.works.sections_page(work_id, offset, limit)
+        ids = [x.id for x in page]                      # only this page: a book can have thousands
+        statuses = s.works.statuses(section_ids=ids)
+        records = s.works.stage_records(ids)
+        renders = s.works.latest_renders(ids)
+        return {"work_id": work_id, "total": total, "offset": offset, "limit": limit,
                 "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id)) for x in page]}
 
 
@@ -112,7 +117,7 @@ def _section_or_404(s, section_id: str, uid: str):
 
 @router.get("/sections/{section_id}", response_model=SectionDetail, summary="One section, with its active jobs")
 def get_section(section_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         sec = _section_or_404(s, section_id, user(http))
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
         out = section_out(sec, s.works.statuses(section_id=section_id).get(section_id, "pending"), records,
@@ -124,7 +129,7 @@ def get_section(section_id: str, http: Request):
 
 @router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's latest render")
 def get_render(section_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         _section_or_404(s, section_id, user(http))
         r = render_out(section_id, s.works.latest_render(section_id))
     if r is None:
@@ -134,7 +139,7 @@ def get_render(section_id: str, http: Request):
 
 def _render_file(http: Request, section_id: str, suffix: str | None):
     d = deps(http)
-    with d.store.session() as s:
+    with d.store.reading() as s:
         _section_or_404(s, section_id, user(http))
         r = s.works.latest_render(section_id)
     if r is None or not r.audio_key:
@@ -162,7 +167,7 @@ def get_alignment(section_id: str, http: Request):
             summary="The translated text in sentences, with their times when the narration has them (read-along)")
 def get_text(section_id: str, http: Request):
     d = deps(http)
-    with d.store.session() as s:
+    with d.store.reading() as s:
         sec = _section_or_404(s, section_id, user(http))
         doc = section_doc(s, d, sec, s.works.get_work(sec.work_id))
         rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]

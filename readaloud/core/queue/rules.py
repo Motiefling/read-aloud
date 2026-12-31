@@ -26,7 +26,12 @@ STAGE_RANK = {s: i for i, s in enumerate(Stage)}
 
 def boost_for(kind: WorkKind, ordinal: int) -> int:
     """priority_hint to give a new job: uploaded works' first section jumps the queue."""
-    return 1 if WorkKind(kind).is_upload and ordinal == 1 else 0
+    return 1 if may_jump(kind) and ordinal == 1 else 0
+
+
+def may_jump(kind: WorkKind) -> bool:
+    """Only works like this can have jobs with a ``priority_hint``, so a store needn't look at the others."""
+    return WorkKind(kind).is_upload
 
 
 def eligible(c: Candidate) -> bool:

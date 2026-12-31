@@ -164,7 +164,7 @@ def wake_queue(http: Request):
 @router.get("/novels/{novel_id}/replacements/{kind}")
 def worker_get_replacements(novel_id: str, kind: str, http: Request):
     stage = stage_or_404(kind)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         rules = [(r.find_text, r.replace_text or "") for r in s.rules.rules_in_creation_order(stage, novel_id)]
     return {"rules": [{"find_text": f, "replace_text": r} for f, r in rules], "hash": hash_rules(rules)}
 

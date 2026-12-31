@@ -19,7 +19,7 @@ SETTING_KEYS = {"novel_sort", "novel_sort_by", "chapter_sort", "novel_filter", "
 @router.get("")
 def get_me(http: Request):
     uid = user_id(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         settings = {k: json.loads(v) for k, v in s.library.settings(uid).items()}
         listened: dict[str, list[int]] = {}
         for m in s.library.listened(uid):

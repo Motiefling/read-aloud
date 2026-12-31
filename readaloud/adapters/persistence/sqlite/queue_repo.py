@@ -10,6 +10,7 @@ from ....base.ids import stable_id
 from ....base.models import Job, QueueEntry
 from ....base.vocab import STAGE_POOL, JobState, Pool, Stage, WorkKind
 from ....core.ports.queue import Candidate
+from ....core.queue.rules import STAGE_RANK, eligible, may_jump
 
 
 def _entry(r: sqlite3.Row) -> QueueEntry:
@@ -23,6 +24,9 @@ def job_from_row(r: sqlite3.Row) -> Job:
                created_at=r["created_at"], updated_at=r["updated_at"], render_key=r["render_key"],
                priority_hint=r["priority_hint"], attempts=r["attempts"], lease_id=r["lease_id"],
                leased_by=r["leased_by"], lease_expires_at=r["lease_expires_at"], last_error=r["last_error"])
+
+
+_STAGE_RANK = "CASE j.stage " + " ".join(f"WHEN '{s.value}' THEN {i}" for s, i in STAGE_RANK.items()) + " END"
 
 
 class SqliteQueueRepository:
@@ -137,24 +141,36 @@ class SqliteQueueRepository:
                                 "lease_expires_at = NULL, updated_at = ? WHERE state = 'leased'", (now,)).rowcount
 
     # ---------------- JobStore (the queue service's port) ----------------
-    def lease_candidates(self, pool: Pool) -> list[Candidate]:
-        """Pending jobs of a pool whose work is in the queue, with what the rules need."""
-        out = []
-        for r in self.con.execute(
-                "SELECT j.id, j.section_id, s.work_id, j.stage, j.attempts, j.created_at, j.priority_hint, "
-                "q.position, q.paused, w.kind, s.ordinal, "
-                "EXISTS (SELECT 1 FROM sections f JOIN renders r ON r.section_id = f.id "
-                "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
-                "FROM jobs j JOIN sections s ON s.id = j.section_id JOIN works w ON w.id = s.work_id "
-                "JOIN queue_order q ON q.work_id = s.work_id "
-                "WHERE j.pool = ? AND j.state = 'pending' AND s.removed_at IS NULL AND w.removed_at IS NULL",
-                (Pool(pool).value,)):
-            out.append(Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"],
-                                 stage=Stage(r["stage"]), attempts=r["attempts"], created_at=r["created_at"],
-                                 priority_hint=r["priority_hint"], position=r["position"], paused=bool(r["paused"]),
-                                 work_kind=WorkKind(r["kind"]), ordinal=r["ordinal"],
-                                 first_section_done=bool(r["first_done"])))
+    def lease_candidates(self, pool: Pool, limit: int) -> list[Candidate]:
+        """Walks the unpaused works from the front and stops once there are enough. Reading every pending
+        job took a second with 70,000 of them, and a waiting worker asks twice a second (PERF_LOG)."""
+        works = self.con.execute("SELECT q.work_id, w.kind FROM queue_order q JOIN works w ON w.id = q.work_id "
+                                 "WHERE NOT q.paused AND w.removed_at IS NULL ORDER BY q.position").fetchall()
+        # A work whose first section may jump the queue also has jobs that must wait for it: all are looked at.
+        whole = {w["work_id"]: self._pending(w["work_id"], pool) for w in works if may_jump(w["kind"])}
+        out = [c for found in whole.values() for c in found if c.priority_hint > 0]
+        for w in works:
+            if sum(map(eligible, out)) >= limit:
+                break
+            found = whole.get(w["work_id"])
+            out += self._pending(w["work_id"], pool, limit) if found is None else [c for c in found if c.priority_hint <= 0]
         return out
+
+    def _pending(self, work_id: str, pool: Pool, limit: int = -1) -> list[Candidate]:
+        """One work's first pending jobs, in the order of ``rules.sort_key``."""
+        return [Candidate(job_id=r["id"], section_id=r["section_id"], work_id=r["work_id"], stage=Stage(r["stage"]),
+                          attempts=r["attempts"], created_at=r["created_at"], priority_hint=r["priority_hint"],
+                          position=r["position"], paused=bool(r["paused"]), work_kind=WorkKind(r["kind"]),
+                          ordinal=r["ordinal"], first_section_done=bool(r["first_done"]))
+                for r in self.con.execute(
+                    "SELECT j.id, j.section_id, s.work_id, j.stage, j.attempts, j.created_at, j.priority_hint, "
+                    "q.position, q.paused, w.kind, s.ordinal, "
+                    "EXISTS (SELECT 1 FROM sections f JOIN renders r ON r.section_id = f.id "
+                    "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
+                    "FROM sections s CROSS JOIN jobs j ON j.section_id = s.id JOIN works w ON w.id = s.work_id "
+                    "JOIN queue_order q ON q.work_id = w.id WHERE s.work_id = ? AND s.removed_at IS NULL "
+                    f"AND j.pool = ? AND j.state = 'pending' ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
+                    "LIMIT ?", (work_id, Pool(pool).value, limit))]
 
     def expired_leases(self, now: str) -> list[Job]:
         return [job_from_row(r) for r in self.con.execute(

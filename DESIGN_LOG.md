@@ -998,3 +998,15 @@ and D24, which those entries still call missing. It does not have this entry's c
 for as long as a phone might still have the old app.
 
 **Tests:** `tests/web/test_switch.py` (4).
+
+### D26 (2026-12-31): reading doesn't wait for the worker
+
+**Why:** the app froze for seconds while the worker asked for work (numbers in PERF_LOG, 2026-12-31).
+- **`SqliteStore.reading()`** is the session for code that changes nothing. It takes no write lock and refuses writes.
+  New GET routes use it; `session()` is for changes.
+- **`lease_candidates` takes a limit** and may leave out jobs the rules wouldn't pick. The rules stay in the core.
+- **`/api/v2`:** a work has the caller's library `entry`, and an entry has `original_title`, `source_lang`,
+  `acquire_state` and `visibility`. No message between server and worker changed, and no migration is needed.
+
+**Tests:** `tests/compat/test_while_the_worker_is_busy.py` (7), `tests/unit/persistence/test_lease_candidates.py` (13), two in
+`tests/compat/test_api_v2.py`.
