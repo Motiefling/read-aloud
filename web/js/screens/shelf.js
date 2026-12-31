@@ -32,8 +32,8 @@ export function shelf({ signal }) {
 
 const top = (...tools) => h("div", { class: "top" }, h("h1", {}, "Your shelf"), ...tools);
 
-const empty = (reload) => [top(), notice("Nothing here yet", "Pick something from the catalog, or add a book by its link.",
-  button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a book by link", { onclick: () => addSheet(reload) }))];
+const empty = (reload) => [top(), notice("Nothing here yet", "Pick something from the catalog, or add your own by link or from a file.",
+  button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a book", { onclick: () => addSheet(reload) }))];
 
 function full(books, reload, signal) {
   const view = { words: "", filter: "All" };
@@ -101,4 +101,4 @@ function currentBook(b, signal) {
 const smallBook = (b) => h("li", {}, h("a", { class: "book", href: bookUrl(b) },
   cover(b, 102), h("h3", {}, b.title), h("span", { class: "muted" }, note(b))));
 
-const addBook = (reload) => h("button", { class: "add", type: "button", onclick: () => addSheet(reload) }, icon("add"), "Add a book");
+const addBook = (reload) => h("button", { class: "add", type: "button", onclick: () => addSheet(reload) }, icon("add"), "Add a book", h("span", {}, "Link or file"));

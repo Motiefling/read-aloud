@@ -9,7 +9,7 @@ Chapter status, first rule that matches:
 2. an active job of any later stage                 -> 'translated' (waiting for audio)
 3. a failed job                                     -> 'error'
 4. a render exists                                  -> 'audio_ready'
-5. translate done                                   -> 'translated'
+5. translate done, or skipped (already English)    -> 'translated'
 6. acquire done                                     -> 'scraped'
 7. otherwise                                        -> 'pending'   (known, not fetched yet)
 
@@ -42,7 +42,7 @@ def chapter_status(f: SectionFacts) -> str:
         return "error"
     if f.has_render:
         return "audio_ready"
-    if f.translate_state == "done":
+    if f.translate_state in ("done", "skipped"):
         return "translated"
     if f.acquired:
         return "scraped"

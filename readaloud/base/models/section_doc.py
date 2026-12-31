@@ -36,3 +36,8 @@ class SectionDoc:
     translation: TextLayer | None = None
     speech: TextLayer | None = None
     meta: dict = field(default_factory=dict)
+
+    @property
+    def reading(self) -> TextLayer | None:
+        """What a person reads: the translation, or the source itself if it was prepared without one."""
+        return self.source if self.translation is None and self.speech is not None else self.translation

@@ -13,6 +13,7 @@ def F(**kw):
     (F(), "scraped"),
     (F(acquired=False), "pending"),
     (F(translate_state="done"), "translated"),
+    (F(translate_state="skipped"), "translated"),       # already English: waiting for audio
     (F(translate_state="done", has_render=True), "audio_ready"),
     (F(has_failed_job=True, translate_state="failed"), "error"),
     (F(has_failed_job=True, has_render=True), "error"),                  # re-TTS failed: old kept audio, said error

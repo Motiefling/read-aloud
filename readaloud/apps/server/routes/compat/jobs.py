@@ -8,9 +8,11 @@ from fastapi import APIRouter, HTTPException, Request
 
 from .....adapters.persistence.sqlite.compat_store import CompatWorkState
 from .....base.ids import new_id
+from ...narration import narrate_source_again
 from .common import (deps, dequeue, enqueue_translate, ensure_queued, fire_background, live_status_counts,
-                     section_status, set_activity)
+                     section_status, set_activity, user_id)
 from .novels import _job, run_update_check
+from .visibility import hidden_works
 from .schemas import JobResponse
 
 log = logging.getLogger(__name__)
@@ -20,7 +22,8 @@ router = APIRouter()
 @router.get("", response_model=list[JobResponse])
 def list_jobs(http: Request):
     with deps(http).store.reading() as s:
-        return s.compat.jobs()
+        hidden = hidden_works(s, user_id(http))
+        return [j for j in s.compat.jobs() if j["novel_id"] not in hidden]
 
 
 @router.get("/{job_id}", response_model=JobResponse)
@@ -71,7 +74,10 @@ async def retry_job(job_id: str, http: Request):
             else:
                 for sec in s.works.sections(novel_id):
                     if section_status(s, sec.id) == "error":
-                        enqueue_translate(s, sec.id, now)
+                        if work.needs_translation:
+                            enqueue_translate(s, sec.id, now)
+                        else:
+                            narrate_source_again(s, d, work, sec, now)
                 ensure_queued(s, d, novel_id, now)
                 set_activity(s, novel_id, None, unpause=True, now=now)
                 s.works.touch_work(novel_id, now)

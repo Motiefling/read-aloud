@@ -67,7 +67,7 @@ def novel_rows(s: Session, work_id: str | None = None) -> list[dict]:
         f, st, q = facts[w.id], states.get(w.id, CompatWorkState(w.id)), queue.get(w.id)
         sources = s.works.sources(w.id)
         out.append({
-            "id": w.id, "title": w.title, "source_url": sources[0].added_url if sources else "",
+            "id": w.id, "title": w.title, "source_url": (sources[0].added_url if sources else None) or "",
             "cover_image_path": legacy_path_of(w.cover_key), "total_chapters": st.total_chapters,
             "processed_chapters": st.processed_chapters, "status": novel_status(f),
             "queue_position": q.position if q else None, "queue_status": queue_status(f),

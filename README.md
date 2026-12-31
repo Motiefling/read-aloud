@@ -170,13 +170,14 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
   contracts/v1/            # layer 1: versioned worker <-> server messages (leases, results, control)
   core/                    # layer 2: rules written against ports
     ports/                 # interfaces: works, library, rules, queue, storage, identity,
-                           #   source, translation, tts
+                           #   source, document (uploaded files), translation, tts
     stages/                # normalize, translate/ (numbered chunks + retries), speech_prep,
                            #   validate (the gate before TTS), render (layout + alignment file)
     validation/            # the checks: missing, CJK, pinyin, length band, loops, duplicates
     worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
+    uploads.py             # rules for uploaded files: language, chapter length, identity
     read_along.py          # a section's text matched to the times of its narration
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
@@ -186,6 +187,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   url_backfill.py
     storage/datadir/       # section JSON + legacy text/MP3 reader on the data dir
     sources/               # fetchers, base class, sites/ (one module per site), registry
+    documents/             # uploaded files: one reader per kind (epub, mobi), registry
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
     tts/kokoro.py          # Kokoro, sentence by sentence
     audio/assemble.py      # concatenation, normalising, MP3
@@ -193,7 +195,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
     server/                # FastAPI: compat routes (today's /api, /internal), /api/v2 (routes/v2/,
-                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, book covers, titles, startup
+                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, uploads, book covers, titles, startup
                            #   checks; python -m readaloud.apps.server
     worker/                # long-poll worker: translate pool, render loops (worker.render_loops),
                            #   engine manager, control loop;

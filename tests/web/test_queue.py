@@ -152,7 +152,7 @@ def test_an_empty_queue_says_what_to_do(page, site):
 
 
 def test_a_book_waiting_to_be_translated_can_be_queued_from_its_page(page, site):
-    work = {"id": "b", "title": "Beta", "source_lang": "en", "sections": 0, "visibility": "catalog", "in_queue": False,
+    work = {"id": "b", "title": "Beta", "source_lang": "zh", "target_lang": "en", "kind": "web_serial", "sections": 0, "visibility": "catalog", "in_queue": False,
             "status_counts": {"scraped": 3}}
     page.route("**/api/v2/works/b", lambda r: r.fulfill(json=work))
     sent = []

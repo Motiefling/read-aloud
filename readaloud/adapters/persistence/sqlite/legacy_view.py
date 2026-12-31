@@ -113,7 +113,7 @@ STATUS_SQL = """CASE
   WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed') THEN 'error'
   WHEN EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id) THEN 'audio_ready'
   WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'translate'
-               AND r.state = 'done') THEN 'translated'
+               AND r.state IN ('done', 'skipped')) THEN 'translated'
   WHEN EXISTS (SELECT 1 FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire'
                AND r.state = 'done') THEN 'scraped'
   ELSE 'pending' END"""

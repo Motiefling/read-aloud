@@ -18,6 +18,7 @@ from .....core.tags import clean_tags
 from ...book_info import UNTITLED
 from ..pictures import PICTURES
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
+from .visibility import hidden_works
 from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
 
 log = logging.getLogger(__name__)
@@ -78,7 +79,8 @@ async def request_novel(request: NovelRequest, http: Request):
 @router.get("", response_model=list[NovelResponse])
 def list_novels(http: Request):
     with deps(http).store.reading() as s:
-        return novel_rows(s)
+        hidden = hidden_works(s, user_id(http))
+        return [r for r in novel_rows(s) if r["id"] not in hidden]
 
 
 @router.get("/{novel_id}", response_model=NovelResponse)
@@ -143,8 +145,11 @@ async def add_chapters(novel_id: str, request: AddChaptersRequest, http: Request
     now = d.now()
     job_id = new_id()
     with d.store.session() as s:
-        if s.works.get_work(novel_id) is None:
+        work = s.works.get_work(novel_id)
+        if work is None:
             raise HTTPException(404, "Novel not found")
+        if work.kind.is_upload:
+            raise HTTPException(400, "This book was added as a file, so there is no site to get chapters from")
         step = "Queued — scraping more chapters"
         if request.max_chapters:
             step = f"Queued — scraping {request.max_chapters} more chapters"

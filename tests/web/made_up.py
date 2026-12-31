@@ -102,6 +102,7 @@ class Server:
         body = json.loads(req.post_data) if req.post_data else None
         counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "pending": TOTAL - READY + len(STATUS) - len(self.ready)}
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
+                "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sections": TOTAL, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
         entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "preset_hash": None,
                  "progress": self.progress, "sections": TOTAL, "status_counts": counts}

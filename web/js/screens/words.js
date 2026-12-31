@@ -22,14 +22,19 @@ export function words({ args: [workId], signal }) {
   const kinds = h("div", { class: "pills", role: "group", "aria-label": "Kind of fix" });
   const help = h("p", {});
   const list = h("div", { class: "fixes" });
-  if (workId) api.work(workId).then((b) => { about.textContent = `For ${b.title}`; }, () => {});
+  let translated = true; // a book that is in English already has nothing to swap before translating
+  if (workId) api.work(workId).then((b) => {
+    about.textContent = `For ${b.title}`;
+    translated = b.source_lang !== b.target_lang;
+    if (!translated && !signal.aborted) show("post");
+  }, () => {});
 
   async function show(to) {
     kind = to;
     view.abort();
     view = new AbortController();
     const mine = view.signal;
-    kinds.replaceChildren(...Object.entries(KINDS).map(([k, { name }]) => pill(name, k === kind, () => k !== kind && show(k))));
+    kinds.replaceChildren(...Object.entries(KINDS).filter(([k]) => translated || k === "post").map(([k, { name }]) => pill(name, k === kind, () => k !== kind && show(k))));
     help.textContent = KINDS[kind].help;
     list.replaceChildren(loading("Loading the fixes"));
     try {
@@ -43,7 +48,7 @@ export function words({ args: [workId], signal }) {
       list.replaceChildren(...[
         !fixes.length && h("p", { class: "muted" }, "No fixes yet."), cards, add,
         h("p", { class: "muted" }, "Changes save by themselves. To delete a fix, clear its Find box."),
-        h("p", { class: "muted" }, "Fixes count for everybody, in chapters made from now on. For an older chapter, choose “Translate and narrate again” in its menu."),
+        h("p", { class: "muted" }, `Fixes count for everybody, in chapters made from now on. For an older chapter, choose “${translated ? "Translate and narrate" : "Narrate"} again” in its menu.`),
       ].filter(Boolean));
     } catch (error) {
       if (!mine.aborted) list.replaceChildren(problem(error, () => show(kind)));

@@ -123,3 +123,7 @@ queue:
   max_attempts: 3
   long_poll_max_seconds: 30
   worker_offline_after_s: 60       # no report from the worker for this long: the app says it is off
+uploads:                           # new server only: books added as files
+  max_mb: 200
+  max_chapter_chars: 60000         # about an hour of audio; longer chapters are cut between paragraphs
+  languages: [en, zh]              # English is narrated as it is, Chinese is translated first

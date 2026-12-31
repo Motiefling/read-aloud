@@ -6,11 +6,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from ...adapters.documents.registry import document_readers
 from ...adapters.identity.tailscale import TailscaleIdentity
 from ...adapters.persistence.sqlite import SqliteStore
 from ...adapters.storage.datadir import DataDirStore
 from ...base.clock import Clock, SystemClock, format_ts
+from ...base.config import UploadSettings
 from ...base.models import VoicePreset
+from ...core.ports.document import DocumentReader
 from ...core.validation import ValidationConfig
 from .title_desk import TitleDesk
 
@@ -40,6 +43,8 @@ class ServerDeps:
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
     site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
     sites: list[str] = field(default_factory=list)    # the sites books can be added from; empty = not known
+    document_readers: tuple[DocumentReader, ...] = field(default_factory=document_readers)   # files people can add
+    uploads: UploadSettings = field(default_factory=UploadSettings)
 
     titles: TitleDesk = field(default_factory=TitleDesk)
 
