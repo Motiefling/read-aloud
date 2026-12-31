@@ -5,7 +5,6 @@ it didn't exist (``core.catalog.can_see``)."""
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -13,11 +12,9 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
 from .....core.catalog import can_see
-from .....core.read_along import is_of_this_text, read_along
-from ...section_docs import doc_reader
 from ..pictures import PICTURES
 from .entries import cover_url, entry_out
-from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
+from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
 router = APIRouter()
@@ -43,10 +40,12 @@ def work_summary(work, counts, queued: bool, uid: str) -> dict:
 def render_out(section_id: str, r) -> dict | None:
     if r is None:
         return None
+    # The file of a chapter narrated again has the same name, so a browser could mix its parts with those of the old one.
+    which = f"narration={quote(r.preset_hash)}&v={quote(r.created_at)}"
     return {"preset_hash": r.preset_hash, "duration_s": r.duration_s, "bytes": r.bytes, "alignment": r.alignment.value,
             "created_at": r.created_at,
-            "audio_url": f"/api/v2/sections/{section_id}/audio?narration={quote(r.preset_hash)}" if r.audio_key else None,
-            "seekable_url": f"/api/v2/sections/{section_id}/audio.mp4?narration={quote(r.preset_hash)}" if (r.audio_key or "").endswith(".mp3") else None,
+            "audio_url": f"/api/v2/sections/{section_id}/audio?{which}" if r.audio_key else None,
+            "seekable_url": f"/api/v2/sections/{section_id}/audio.mp4?{which}" if (r.audio_key or "").endswith(".mp3") else None,
             "alignment_url": f"/api/v2/sections/{section_id}/alignment?narration={quote(r.preset_hash)}" if r.alignment.value == "full" else None}
 
 
@@ -125,7 +124,7 @@ def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), lim
                 "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id)) for x in page]}
 
 
-def _section_or_404(s, section_id: str, uid: str):
+def section_or_404(s, section_id: str, uid: str):
     sec = s.works.section(section_id)
     work = s.works.get_work(sec.work_id) if sec is not None else None
     if sec is None or sec.removed_at is not None or work is None or not can_see(work, uid):
@@ -136,7 +135,7 @@ def _section_or_404(s, section_id: str, uid: str):
 @router.get("/sections/{section_id}", response_model=SectionDetail, summary="One section, with its active jobs")
 def get_section(section_id: str, http: Request):
     with deps(http).store.reading() as s:
-        sec = _section_or_404(s, section_id, user(http))
+        sec = section_or_404(s, section_id, user(http))
         narration = s.library.narration(user(http), sec.work_id)
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
         out = section_out(sec, s.works.statuses(section_id=section_id, preset=narration).get(section_id, "pending"), records,
@@ -149,7 +148,7 @@ def get_section(section_id: str, http: Request):
 @router.get("/sections/{section_id}/render", response_model=RenderOut, summary="The section's audio in the version the caller hears")
 def get_render(section_id: str, http: Request):
     with deps(http).store.reading() as s:
-        sec = _section_or_404(s, section_id, user(http))
+        sec = section_or_404(s, section_id, user(http))
         r = render_out(section_id, s.works.latest_render(section_id, s.library.narration(user(http), sec.work_id)))
     if r is None:
         raise HTTPException(404, "no audio for this section yet")
@@ -159,7 +158,7 @@ def get_render(section_id: str, http: Request):
 def _render_file(http: Request, section_id: str, suffix: str | None, narration: str | None):
     d = deps(http)
     with d.store.reading() as s:
-        sec = _section_or_404(s, section_id, user(http))
+        sec = section_or_404(s, section_id, user(http))
         r = s.works.latest_render(section_id, narration or s.library.narration(user(http), sec.work_id))
     if r is None or not r.audio_key:
         raise HTTPException(404, "no audio for this section yet")
@@ -186,26 +185,3 @@ def get_seekable_audio(section_id: str, http: Request, narration: str | None = N
 def get_alignment(section_id: str, http: Request, narration: str | None = None):
     path = _render_file(http, section_id, ".align.json", narration)
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
-
-
-@router.get("/sections/{section_id}/text", response_model=SectionText,
-            summary="The text to read (translated if it needed it) in sentences, with their times when the narration has them (read-along)")
-def get_text(section_id: str, http: Request):
-    d = deps(http)
-    with d.store.reading() as s:
-        sec = _section_or_404(s, section_id, user(http))
-        read_doc = doc_reader(s, d, sec, s.works.get_work(sec.work_id))
-        rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]
-        render = s.works.latest_render(section_id, s.library.narration(user(http), sec.work_id))
-        prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
-    doc = read_doc()
-    if doc is None or doc.reading is None:
-        raise HTTPException(404, "no text to read for this section yet")
-    times = None
-    if render is not None and render.audio_key and render.alignment.value == "full" \
-            and (doc.speech is None or is_of_this_text(render, prepared)):
-        raw = d.files.read_text(render.audio_key.rsplit(".", 1)[0] + ".align.json")
-        times = json.loads(raw) if raw else None
-    paragraphs, timed = read_along(doc, rules, times)
-    return {"section_id": section_id, "lang": doc.reading.lang, "timed": timed,
-            "paragraphs": [asdict(p) for p in paragraphs]}

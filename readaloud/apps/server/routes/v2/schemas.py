@@ -130,7 +130,36 @@ class SectionText(BaseModel):
     section_id: str
     lang: str
     timed: bool = Field(description="false: narrated without sentence times (old audio), or the text changed since")
+    narrated_at: str | None = Field(None, description="when the caller's version was made (its render's created_at)")
+    narrating: bool = Field(description="the section is waiting to be narrated, or narrated again")
     paragraphs: list[ParagraphOut]
+
+
+class EditableOut(BaseModel):
+    block_id: str
+    text: str
+    original: str | None = Field(None, description="what it was, if somebody corrected it")
+
+
+class ParagraphsOut(BaseModel):
+    section_id: str
+    lang: str
+    may_be_empty: bool = Field(description="whether a paragraph can be left out (not in a translation)")
+    paragraphs: list[EditableOut]
+
+
+class CorrectionIn(BaseModel):
+    block_id: str
+    was: str = Field(description="the paragraph as the caller saw it")
+    text: str = Field(max_length=20_000)
+
+
+class CorrectionsIn(BaseModel):
+    changes: list[CorrectionIn] = Field(min_length=1, max_length=5000)
+
+
+class CorrectedOut(BaseModel):
+    changed: int = Field(description="paragraphs; 0: nothing was different, and nothing is narrated")
 
 
 class ProgressOut(BaseModel):

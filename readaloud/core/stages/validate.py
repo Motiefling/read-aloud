@@ -21,6 +21,7 @@ from ...base.vocab import JobState, Stage, StageState
 from ..ports.queue import JobStore
 from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
+from ..edits import edited_blocks
 from ..validation import Report, ValidationConfig, validate_speech, validate_translation
 from ..validation import patterns as P
 from . import as_written, speech_prep
@@ -42,6 +43,8 @@ def gate_translation(works: WorkRepository, store: SectionStore, jobs: JobStore,
     source = [(b.id, b.text) for b in doc.source.blocks]
     translated = {b.id: b.text for b in (doc.translation.blocks if doc.translation else ())}
     report = validate_translation(source, translated, cfg)
+    by_hand = edited_blocks(doc)     # its length and wording are a person's choice; it still has to be speakable
+    report.findings = [f for f in report.findings if f.block_id not in by_hand]
     speech, _ = speech_prep.prepare([(bid, translated.get(bid, "")) for bid, _ in source], speech_rules)
     report.findings += validate_speech([(b, t) for b, t in speech if translated.get(b)]).findings
     tr = works.stage_record(job.section_id, Stage.TRANSLATE)
@@ -59,6 +62,21 @@ def gate_translation(works: WorkRepository, store: SectionStore, jobs: JobStore,
     speech_hash, new_doc = _record_passed(works.record_stage, store, job.section_id, doc, doc.translation.lang, speech, speech_rules,
                                           in_hash, now, cfg)
     return GateOutcome(True, report, speech_hash, new_doc)
+
+
+def gate_edited(store: SectionStore, doc: SectionDoc, speech_rules: list[tuple[str, str]], now: str, *,
+                cfg: ValidationConfig = ValidationConfig()) -> tuple[GateOutcome, list[StageRecord]]:
+    """A translation a person corrected: it was checked against its source when it was made, so what is left is
+    whether it can be spoken. Writes the document and returns the records, like ``gate_source``."""
+    texts = [(b.id, b.text) for b in doc.translation.blocks]
+    speech, _ = speech_prep.prepare(texts, speech_rules)
+    report = validate_speech(speech)
+    if not report.ok:
+        return GateOutcome(False, report), []
+    records: list[StageRecord] = []
+    speech_hash, new_doc = _record_passed(records.append, store, doc.section_id, doc, doc.translation.lang, speech,
+                                          speech_rules, content_hash(texts), now, cfg, edited=len(edited_blocks(doc)))
+    return GateOutcome(True, report, speech_hash, new_doc), records
 
 
 def gate_source(store: SectionStore, doc: SectionDoc, speech_rules: list[tuple[str, str]], now: str, *,

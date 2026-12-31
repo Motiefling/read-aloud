@@ -206,6 +206,14 @@ class Player extends EventTarget {
     if (await this.resume(fresh, { play: playing }) === false) this.close();
   }
 
+  /** The chapter as the server has it now. If it was narrated again since, go on in the new audio. */
+  renew(section) {
+    if (section?.id !== this.section?.id || !isReady(section) || section.render.created_at === this.section.render.created_at) return false;
+    this.chapters.forget(this.index);
+    this.open(this.book, this.chapters, this.index, section, { position: this.position, play: this.#wanted });
+    return true;
+  }
+
   /** Stop and forget the book, without saving. */
   close() {
     if (this.book) this.dropUnsaved(this.book.work_id);
@@ -356,7 +364,8 @@ class Player extends EventTarget {
     const section = this.section;
     if (!section || !this.#audio.error) return;
     const why = await api.audioProblem(section.render.audio_url);
-    if (this.section !== section) return;
+    const now = why ? null : await api.section(section.id).catch(() => null); // its file may have been replaced
+    if (this.section !== section || (now && this.renew(now))) return;
     if (!why && tryPlainAudio(section.render, this.#audio.src)) {
       this.open(this.book, this.chapters, this.index, section, { position: this.position, play: this.#wanted });
       return;

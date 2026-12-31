@@ -58,7 +58,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     const done = read.has(section.number);
     const failed = section.status === "error";
     row.className = ["chapter", now && "now", done && "read", !isReady(section) && "waiting"].filter(Boolean).join(" ");
-    const info = now ? "Now" : failed ? "Failed" : !isReady(section) ? "Not ready" : done ? "Read"
+    const info = now ? "Now" : failed ? "Failed" : !isReady(section) ? "Not ready" : section.status !== "audio_ready" ? "Updating" : done ? "Read"
       : section.render.duration_s ? `${minutes(section.render.duration_s, rate())} min` : "";
     const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section) });
     return [

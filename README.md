@@ -180,6 +180,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     uploads.py             # rules for uploaded files: language, chapter length, identity
     book_matter.py         # which pages are the publisher's (contents, copyright, praise) and not narrated
     read_along.py          # a section's text matched to the times of its narration
+    edits.py               # corrections people make to a chapter's text
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
                            #   chapter URLs from a site's chapter list)

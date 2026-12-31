@@ -15,7 +15,8 @@ export function titleOf(section) {
     || (section.title !== "Untitled" && section.title) || `Chapter ${numberOf(section)}`;
 }
 
-export const isReady = (section) => section.status === "audio_ready" && Boolean(section.render?.audio_url);
+/** Can be played. A chapter that is being narrated again keeps its old audio until then. */
+export const isReady = (section) => Boolean(section.render?.audio_url);
 
 export class Chapters {
   constructor(workId, total) {
