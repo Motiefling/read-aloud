@@ -7,6 +7,8 @@ import { SleepTimer } from "./sleep.js";
 
 export const SKIP_S = 15;
 export const SPEED = { min: 0.5, max: 3, step: 0.1, usual: 2 };
+/** The nearest speed the player has. */
+export const nearestSpeed = (x) => Math.min(SPEED.max, Math.max(SPEED.min, Math.round(x * 10) / 10));
 const SAVE_EVERY_MS = 10_000;
 const GIVE_UP_MS = 600_000; // on a save that failed: by then it could undo a newer place from another device
 const READ_AT = 0.9;      // of a chapter: counts as read
@@ -150,7 +152,7 @@ class Player extends EventTarget {
   skip(direction) { this.seek(this.position + direction * SKIP_S); }
 
   setSpeed(value) {
-    this.speed = Math.min(SPEED.max, Math.max(SPEED.min, Math.round(value * 10) / 10));
+    this.speed = nearestSpeed(value);
     this.#audio.defaultPlaybackRate = this.#audio.playbackRate = this.speed;
     this.usualSpeed = this.speed;
     this.#heard = true;

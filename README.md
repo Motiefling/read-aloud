@@ -175,6 +175,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     worker/                # engine lifecycle (decision E), gaming-mode trigger (decision F)
     queue/                 # lease rules, queue service, lease inputs, result recording
     legacy/                # old-API status strings and the chapter-list row
+    read_along.py          # a section's text matched to the times of its narration
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
                            #   chapter URLs from a site's chapter list)

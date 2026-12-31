@@ -21,7 +21,7 @@ UNFINISHED = [
     "retry, re-translate and re-narrate a section",
     "reading listened marks and marking single sections; notes, replacement rules, user settings",
     "voice presets: list them, pick one per library entry; renders for more than the latest preset",
-    "section text (source and translation) for read-along",
+    "a section's source text (its translation is at /sections/{section_id}/text)",
     "events (a websocket or server-sent events) instead of polling",
     "status in the new vocabulary (today's values are the compat API's)",
 ]

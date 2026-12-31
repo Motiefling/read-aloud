@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from .made_up import Server
+from .made_up import Server, until
 from .test_player import PLAYER, _now
 from .test_shelf import _shelf, _titles
 
@@ -96,7 +96,7 @@ def test_a_phone_loads_nothing_for_a_player_it_does_not_show(page, site):
 
 
 @pytest.mark.parametrize("width", [720, 820, 1099, 1100, 1319, 1320, 1920])
-@pytest.mark.parametrize("screen", ["shelf", "book/say", "catalog", "queue", "you"])
+@pytest.mark.parametrize("screen", ["shelf", "book/say", "catalog", "queue", "you", "notes/say", "words/say", "read"])
 def test_nothing_is_cut_off(page, site, width, screen):
     page.set_viewport_size({"width": width, "height": 800})
     Server(page)
@@ -104,6 +104,7 @@ def test_nothing_is_cut_off(page, site, width, screen):
     page.wait_for_timeout(250)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     main = page.locator("main")
+    assert not page.locator(".notice[role=alert]").count(), "it loaded"
     assert main.evaluate("(el) => el.scrollWidth <= el.clientWidth"), "sideways scrolling"
     assert main.bounding_box()["width"] >= 480
 
@@ -143,7 +144,7 @@ def test_pressing_play_wins_from_a_newer_place_that_is_still_loading(desk, site)
     server = Server(desk)
     desk.goto(site)
     expect(_dock(desk)).to_contain_text("Lantern 1126")
-    desk.wait_for_function(PLAYER % "player.playing === false")
+    until(desk, PLAYER % "player.playing === false")
     desk.route("**/library/say/progress", lambda r: r.fulfill(json=NEWER) if r.request.method == "GET" else r.fulfill(json={}))
     server.hold = "/sections/s1200$"
     with desk.expect_request("**/sections/s1200"):

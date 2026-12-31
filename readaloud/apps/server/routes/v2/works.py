@@ -5,13 +5,16 @@ it didn't exist (``core.catalog.can_see``)."""
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
 from .....core.catalog import can_see
-from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
+from .....core.read_along import is_of_this_text, read_along
+from ...section_docs import section_doc
+from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
 router = APIRouter()
@@ -153,3 +156,25 @@ def get_audio(section_id: str, http: Request):
 def get_alignment(section_id: str, http: Request):
     path = _render_file(http, section_id, ".align.json")
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
+
+
+@router.get("/sections/{section_id}/text", response_model=SectionText,
+            summary="The translated text in sentences, with their times when the narration has them (read-along)")
+def get_text(section_id: str, http: Request):
+    d = deps(http)
+    with d.store.session() as s:
+        sec = _section_or_404(s, section_id, user(http))
+        doc = section_doc(s, d, sec, s.works.get_work(sec.work_id))
+        rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, sec.work_id)]
+        render = s.works.latest_render(section_id)
+        prepared = s.works.stage_record(section_id, Stage.SPEECH_PREP)
+    if doc is None or doc.translation is None:
+        raise HTTPException(404, "no translated text for this section")
+    times = None
+    if render is not None and render.audio_key and render.alignment.value == "full" \
+            and (doc.speech is None or is_of_this_text(render, prepared)):
+        raw = d.files.read_text(render.audio_key.rsplit(".", 1)[0] + ".align.json")
+        times = json.loads(raw) if raw else None
+    paragraphs, timed = read_along(doc, rules, times)
+    return {"section_id": section_id, "lang": doc.translation.lang, "timed": timed,
+            "paragraphs": [asdict(p) for p in paragraphs]}

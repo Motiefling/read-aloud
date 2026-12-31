@@ -29,6 +29,7 @@ from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
+from ..section_docs import section_doc
 from .compat.common import deps
 
 log = logging.getLogger(__name__)
@@ -49,14 +50,6 @@ def _queue(d: ServerDeps, s) -> QueueService:
     return QueueService(s.queue, d.clock, lease_seconds=d.lease_seconds, max_attempts=d.max_attempts)
 
 
-def _doc(s, d: ServerDeps, section, work):
-    zh = s.works.stage_record(section.id, Stage.NORMALIZE)
-    en = s.works.stage_record(section.id, Stage.TRANSLATE)
-    return d.files.load_doc(work.id, section.id, section.ordinal, source_key=zh.output_key if zh else None,
-                            translation_key=en.output_key if en and en.state.value == "done" else None,
-                            source_lang=work.source_lang, target_lang=work.target_lang)
-
-
 def _preset(s, render_key: str) -> VoicePreset | None:
     row = s.con.execute("SELECT body FROM voice_presets WHERE hash = ?", (render_key,)).fetchone()
     return VoicePreset.from_dict(json.loads(row[0])) if row else None
@@ -68,7 +61,7 @@ def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
         q = _queue(d, s)
         for g in q.lease(Pool(req.pool), req.worker_id, req.limit):
             section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
-            doc = _doc(s, d, section, work)
+            doc = section_doc(s, d, section, work)
             job = s.queue.job(g.job_id)
             if doc is None:                                   # no text to work from: permanent failure
                 q.fail(g.lease_id, "permanent", "no source text for this section")
@@ -157,7 +150,7 @@ async def results(request: Request):
             section = s.works.section(job.section_id)
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
-                doc = _doc(s, d, section, work)
+                doc = section_doc(s, d, section, work)
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,

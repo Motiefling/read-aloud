@@ -62,6 +62,9 @@ renumbered.
   frontend's catalog, adding a book by link, and queue.
 - **D23:** in progress ([entry](#d23-2026-12-30-the-new-frontend-on-wide-windows)): the new frontend on
   tablets and desktops. Later screens need to fit it too.
+- **D24:** in progress ([entry](#d24-2026-12-31-the-new-frontends-settings-notes-word-fixes-and-read-along)): You,
+  notes, word fixes and read along. Every screen of the redesign now exists. Open: a pronunciation fix doesn't
+  reach a finished chapter through "Narrate again", and what has to happen before `web/` replaces `pwa/`.
 - **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
   voice is narrated with the configured `tts.lang_code` (American), the British ones included.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -914,3 +917,54 @@ before):
 - The queue's refresh lost the keyboard's place when it was on a title.
 
 **Tests:** `tests/web/test_wide.py` (45; 35 of them check that nothing is cut off, 5 screens at 7 widths).
+
+### D24 (2026-12-31): the new frontend's settings, notes, word fixes and read along
+
+**What and why:** the last screens of D21, in the settled layout. No screen is a placeholder any more.
+- **You:** light or dark, the speed for new books, gaming mode, and the voice with a sample of each. Choosing
+  a voice can be undone.
+- **Notes:** about the whole book or a chapter, private unless shared, with Undo after deleting. A note that
+  isn't saved yet survives leaving the page.
+- **Word fixes:** for one book or every book, for the translation or the pronunciation. They save by
+  themselves, and clearing the Find box deletes one (Trello), with Undo. A new fix waits for its button: half
+  a fix would cut a word out of the book.
+- **Read along:** the text with the sentence being heard marked. A tap on a sentence goes there. The page
+  follows the voice until the reader scrolls; a button returns to it.
+
+**Server addition:** `GET /api/v2/sections/{id}/text`, read only; no migration, nothing changed for the worker.
+The timing file has times and lengths but no words, so `core/read_along.py` splits the text the way
+`render_input` did and matches the two.
+- It shows the translation, not the respelled words of the pronunciation fixes, and puts back the closing
+  quotes that the narrator's sentence split drops.
+- The times are used only if the sentences are the same ones per paragraph and as long as they were. For text of
+  the old app, whose spoken form isn't stored, a few may differ, since a fix may have been added later.
+
+**Limits:**
+- Chapters narrated by the old app have no times. Their text shows, with a line saying why nothing is marked;
+  narrating them again adds the times.
+- **The voice is one for everybody**, as today. A voice per person would need its own narration per voice.
+- **A pronunciation fix doesn't reach a finished chapter through "Narrate again"** when the new worker
+  translated it: its narration text was stored with the fixes of that day. "Translate and narrate again" picks
+  it up, and the screen says so. In the old app, narrating again was enough. Applying today's fixes in
+  `render_input` would bring that back; the text would then skip the validate step, so that needs a decision.
+- The voices' grades aren't shown: several are known to be wrong (D20).
+- Checked in Chromium from 320 to 1920 px, light and dark, not on a real phone.
+
+**Before `web/` can replace `pwa/`:** update the live server (routes of D21, D22 and D24), try it on a real
+phone (sound with the screen off, lock-screen buttons, the water lock), serve `web/` and retire the old service
+worker, and decide whether offline use is needed on the first day.
+
+**Fixed after GitHub's automatic review of the pull request** (9 findings, all real):
+- The times of older audio could be put on newer text whose sentences happened to be as long. They are now used only
+  when the audio was made from the text the chapter has now, going by the recorded hashes.
+- A shorter respelling can move the point where a very long sentence is cut. Such a paragraph is now shown as
+  it was narrated.
+- Sentences in read along can be reached and chosen with the keyboard, and dragging the scrollbar also stops
+  the page from following.
+- Quick changes to gaming mode, the voice or a word fix go to the server one after the other, and the fixes
+  are read again only after the last one is saved. A fix that can't be moved to one book leaves no copy behind.
+- The speed on the You page follows the player beside it.
+
+**Tests:** `tests/web/test_you.py` (8), `test_notes_words.py` (11), `test_read.py` (10), 21 more widths in
+`test_wide.py`, `tests/unit/core/test_read_along.py` (10) and one in `tests/compat/test_api_v2.py`. Some waits in the
+browser tests were waiting for nothing: Playwright takes a promise for a yes. They now use `made_up.until`.

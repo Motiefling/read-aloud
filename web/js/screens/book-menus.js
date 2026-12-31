@@ -21,7 +21,7 @@ export function bookMenu(b, reload) {
   menu(b.title, [
     { name: "Notes", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
     b.on_shelf && { name: "Tags", go: () => tagSheet(b) },
-    { name: "Word fixes", go: goTo("#/words") },
+    { name: "Word fixes", go: goTo(`#/words/${encodeURIComponent(id)}`) },
     { name: "Get more chapters", go: more },
     { name: "Check for new chapters", go: () => {
       toast("Checking for new chapters");
@@ -85,7 +85,7 @@ export function chapterMenu({ book: b, section, index, chapters, read, changed, 
     ready && { name: "Play", go: play },
     n !== null && { name: done ? "Mark as unread" : "Mark as read", go: () => setRead(!done) },
     index > 0 && { name: "Mark everything before this as read", go: readBefore },
-    { name: "Add a note", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
+    { name: "Add a note", go: goTo(`#/notes/${encodeURIComponent(id)}${n === null ? "" : `/${n}`}`) },
     n !== null && { name: "Rename chapter", go: () => ask("Rename chapter", { label: "Title", value: titleOf(section), button: "Rename" },
       async (title) => { if (await act(api.renameChapter(id, n, title), "Renamed")) changed(index); }) },
     n !== null && ready && { name: "Narrate again", go: async () => { if (await act(api.narrateAgain(id, n), `${name} will be narrated again`)) changed(index); } },
