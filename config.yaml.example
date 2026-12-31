@@ -85,7 +85,7 @@ tts:
   pause_between_paragraphs_ms: 700
   sample_rate: 24000
   speed: 1.0
-  voice: af_bella
+  voice: af_bella     # until somebody chooses one in Settings; that choice is kept in the database
 internal_api:
   base_url: http://localhost:8800
   request_timeout_seconds: 30.0

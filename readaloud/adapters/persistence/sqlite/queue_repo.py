@@ -95,6 +95,16 @@ class SqliteQueueRepository:
              config_hash, now, now))
         return job_id
 
+    def change_render_key(self, render_key: str, config_hash: str, now: str) -> int:
+        """Render jobs still waiting are done with this key instead (another voice). Leased ones finish as they are."""
+        jobs = self.con.execute("SELECT id, section_id, input_hash, priority_hint FROM jobs WHERE state = 'pending' "
+                                "AND stage = ? AND render_key != ?", (Stage.RENDER.value, render_key)).fetchall()
+        for j in jobs:
+            self.set_state(j["id"], JobState.CANCELLED, 0, now)
+            self.enqueue(j["section_id"], Stage.RENDER, now, render_key=render_key, input_hash=j["input_hash"],
+                         config_hash=config_hash, priority_hint=j["priority_hint"])
+        return len(jobs)
+
     def supersede_failures(self, section_id: str, now: str) -> int:
         """A newer attempt replaces the section's failed jobs (they become cancelled)."""
         return self.con.execute("UPDATE jobs SET state = 'cancelled', updated_at = ? WHERE section_id = ? "

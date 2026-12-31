@@ -75,7 +75,7 @@ Settings are read from `config.yaml` by default. Set the `READ_ALOUD_CONFIG` env
 
 - **scraper** — per-site profiles, request delay, retry count, user agent
 - **translation** — model path, max decoding length, temperature, device
-- **tts** — engine (Kokoro), voice, speed, language code, device, sample rate, output format, paragraph pause duration
+- **tts** — engine (Kokoro), voice (until one is chosen in Settings; that choice is kept in the database), speed, language code, device, sample rate, output format, paragraph pause duration
 - **server** — host, port, data directory, database path
 - **celery** — Redis broker and result backend URLs
 - **internal_api** — the server URL the worker uses for `/internal/*` calls
