@@ -60,7 +60,7 @@ class MemoryWorld:
         return self.jobs[job_id]
 
     # JobStore
-    def lease_candidates(self, pool):
+    def lease_candidates(self, pool, limit):
         out = []
         for j in self.jobs.values():
             work, ordinal = self.sections[j.section_id]

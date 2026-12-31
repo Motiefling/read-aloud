@@ -52,16 +52,28 @@ class QueueService:
             n += 1
         return n
 
+    def anything_to_lease(self, pool: Pool) -> bool:
+        """Changes nothing, so a waiting worker can ask often without the write lock."""
+        return bool(self.store.expired_leases(self._now()[0])
+                    or rules.pick(self.store.lease_candidates(Pool(pool), 1), 1))
+
     def lease(self, pool: Pool, worker_id: str, limit: int) -> list[LeaseGrant]:
         self.expire()
         now_s, now = self._now()
         expires = format_ts(now + timedelta(seconds=self.lease_seconds[Pool(pool).value]))
         grants = []
-        for c in rules.pick(self.store.lease_candidates(Pool(pool)), limit):
+        for c in rules.pick(self.store.lease_candidates(Pool(pool), limit), limit):
             lease_id = new_id()
             self.store.mark_leased(c.job_id, lease_id, worker_id, expires, now_s)
             grants.append(LeaseGrant(lease_id, c.job_id, expires, c))
         return grants
+
+    def give_back(self, lease_ids: list[str]) -> None:
+        """Undo leases that never reached the worker. It costs the jobs no attempt."""
+        for lease_id in lease_ids:
+            job = self.store.job_by_lease(lease_id)
+            if job is not None and job.state is JobState.LEASED:
+                self.store.set_state(job.id, JobState.PENDING, job.attempts, self._now()[0])
 
     def _valid(self, lease_id: str) -> Job:
         job = self.store.job_by_lease(lease_id)

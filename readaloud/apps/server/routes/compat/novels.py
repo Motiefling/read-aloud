@@ -75,13 +75,13 @@ async def request_novel(request: NovelRequest, http: Request):
 
 @router.get("", response_model=list[NovelResponse])
 def list_novels(http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         return novel_rows(s)
 
 
 @router.get("/{novel_id}", response_model=NovelResponse)
 def get_novel(novel_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         rows = novel_rows(s, novel_id)
     if not rows:
         raise HTTPException(404, "Novel not found")
@@ -175,7 +175,7 @@ def rename_novel(novel_id: str, request: RenameRequest, http: Request):
 @router.get("/{novel_id}/cover")
 def get_cover_image(novel_id: str, http: Request):
     d = deps(http)
-    with d.store.session() as s:
+    with d.store.reading() as s:
         w = s.works.get_work(novel_id)
     if w is None:
         raise HTTPException(404, "Novel not found")

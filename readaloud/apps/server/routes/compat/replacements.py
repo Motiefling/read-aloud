@@ -31,7 +31,7 @@ def _response(r: ReplacementRule) -> ReplacementResponse:
 @router.get("/novels/{novel_id}/replacements/{kind}", response_model=list[ReplacementResponse])
 def list_replacements(novel_id: str, kind: str, http: Request):
     stage = stage_or_404(kind)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         return [_response(r) for r in s.rules.rules_for(stage, novel_id)]
 
 

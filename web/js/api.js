@@ -34,29 +34,14 @@ async function call(url, method = "GET", body, options = {}) {
   throw new ApiError(res.status === 401 ? "login" : "server", detail, res.status);
 }
 
-const PAGE = 500; // the most /catalog allows
-
-/** Every catalog item on the caller's shelf, however many pages that takes. */
-async function shelfWorks() {
-  const works = [];
-  for (;;) {
-    const page = await call(`${V2}/catalog?in_library=true&offset=${works.length}&limit=${PAGE}`);
-    works.push(...page.works);
-    if (!page.works.length || works.length >= page.total) return works;
-  }
-}
-
-/** The caller's books: the entry (progress, tags) joined with its work (original title, language). */
+/** The caller's books, with their progress and tags. */
 export async function shelf() {
-  const [entries, works] = await Promise.all([call(`${V2}/library`), shelfWorks()]);
-  const byId = new Map(works.map((w) => [w.id, w]));
-  return entries.map((entry) => ({ ...byId.get(entry.work_id), ...entry, on_shelf: true }));
+  return (await call(`${V2}/library`)).map((entry) => ({ ...entry, on_shelf: true }));
 }
 
 /** One book in the same shape as shelf() gives, on the shelf or not. */
 export async function book(workId) {
-  const [found, entries] = await Promise.all([work(workId), call(`${V2}/library`)]);
-  const entry = entries.find((e) => e.work_id === workId);
+  const { entry, ...found } = await work(workId);
   return { work_id: workId, tags: [], progress: null, ...found, ...entry, on_shelf: Boolean(entry) };
 }
 

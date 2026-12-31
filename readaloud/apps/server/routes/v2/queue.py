@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get("/queue", response_model=list[QueueItemOut], summary="The processing queue, in order")
 def get_queue(http: Request):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         found = [(e, s.works.get_work(e.work_id)) for e in s.queue.entries()]
         entries = [(e, w) for e, w in found if w is not None and can_see(w, uid)]
         counts = s.works.status_counts([w.id for _, w in entries])

@@ -26,7 +26,7 @@ def test_works_and_sections(store):
         rec = s.works.stage_record("ch-novel-long-0001", Stage.TRANSLATE)
         assert rec.state is StageState.DONE and rec.output_key.endswith("chapter_0001.en.txt")
         assert s.works.latest_render("ch-novel-long-0001").audio_key == "legacy/novels/novel-long/chapter_0001.mp3"
-        assert len(s.works.latest_renders(LONG)) == 20
+        assert len(s.works.latest_renders([x.id for x in s.works.sections(LONG)])) == 20
 
 
 def test_record_stage_and_save_work_upsert(store):

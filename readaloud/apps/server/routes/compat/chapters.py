@@ -17,13 +17,13 @@ router = APIRouter()
 
 @router.get("/{novel_id}/chapters", response_model=list[ChapterResponse])
 def list_chapters(novel_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         return chapter_rows(s, novel_id)
 
 
 @router.get("/{novel_id}/chapters/{chapter_num}", response_model=ChapterResponse)
 def get_chapter(novel_id: str, chapter_num: int, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         rows = chapter_rows(s, novel_id, chapter_num)
     if not rows:
         raise HTTPException(404, "Chapter not found")
@@ -111,7 +111,7 @@ def reprocess_chapter_tts(novel_id: str, chapter_num: int, http: Request):
 @router.get("/{novel_id}/chapters/{chapter_num}/audio")
 def stream_chapter_audio(novel_id: str, chapter_num: int, http: Request):
     d = deps(http)
-    with d.store.session() as s:
+    with d.store.reading() as s:
         sec = s.works.section_by_number(novel_id, chapter_num)
         render = s.works.latest_render(sec.id) if sec else None
     if sec is None:
@@ -127,7 +127,7 @@ def stream_chapter_audio(novel_id: str, chapter_num: int, http: Request):
 
 @router.get("/{novel_id}/playback", response_model=PlaybackStateResponse)
 def get_playback_state(novel_id: str, http: Request):
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         view = s.library.progress(user_id(http), novel_id)
     if view is None:
         return PlaybackStateResponse(novel_id=novel_id, chapter_number=1, position_seconds=0, playback_speed=2.0)

@@ -9,6 +9,7 @@ from .....base.models import Progress
 from .....core.catalog import can_see
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
+from .entries import entry_out, progress_out
 from .schemas import (AddToLibraryIn, LibraryEntryOut, ListenedThroughIn, ListenedThroughOut, ProgressIn, ProgressOut,
                       TagsIn)
 from .works import deps, user
@@ -16,24 +17,10 @@ from .works import deps, user
 router = APIRouter()
 
 
-def progress_out(view) -> dict | None:
-    if view is None:
-        return None
-    p = view.progress
-    return {"section_id": p.section_id, "number": view.number, "position_s": p.position_s, "speed": p.speed,
-            "block_id": p.block_id, "updated_at": p.updated_at}
-
-
-def entry_out(entry, work, progress, counts) -> dict:
-    return {"work_id": entry.work_id, "title": work.title, "added_at": entry.added_at, "tags": list(entry.tags),
-            "preset_hash": entry.preset_hash, "progress": progress_out(progress), "sections": sum(counts.values()),
-            "status_counts": dict(counts)}
-
-
 @router.get("/library", response_model=list[LibraryEntryOut], summary="The signed-in user's library")
 def list_library(http: Request):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         entries = [e for e in s.library.entries(uid) if can_see(s.works.get_work(e.work_id), uid)]
         progress = {p.work_id: p for p in s.library.all_progress(uid)}
         counts = s.works.status_counts([e.work_id for e in entries])
@@ -131,7 +118,7 @@ def mark_listened_through(work_id: str, body: ListenedThroughIn, http: Request):
 @router.get("/library/{work_id}/progress", response_model=ProgressOut | None, summary="Where the user is in a work")
 def get_progress(work_id: str, http: Request):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         _live_entry(s, uid, work_id)
         return progress_out(s.library.progress(uid, work_id))
 

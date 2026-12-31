@@ -26,7 +26,7 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
            in_library: bool | None = Query(None, description="true: only works on your shelf; false: only others"),
            offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
     uid = user(http)
-    with deps(http).store.session() as s:
+    with deps(http).store.reading() as s:
         total, works = s.works.catalog(uid, text=q, kind=kind, source=source, source_lang=source_lang,
                                        in_library=in_library, offset=offset, limit=limit)
         counts = s.works.status_counts([w.id for w in works])

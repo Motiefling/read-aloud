@@ -57,6 +57,7 @@ class VisibilityIn(BaseModel):
 
 class WorkDetail(WorkSummary):
     sources: list[SourceOut]
+    entry: LibraryEntryOut | None = Field(None, description="the caller's library entry, if it is on their shelf")
     queue_position: int | None = None
     queue_paused: bool | None = None
     created_at: str
@@ -161,6 +162,10 @@ class ListenedThroughOut(BaseModel):
 class LibraryEntryOut(BaseModel):
     work_id: str
     title: str
+    original_title: str | None = None
+    source_lang: str
+    acquire_state: str
+    visibility: str
     added_at: str
     tags: list[str]
     preset_hash: str | None = Field(None, description="the entry's own voice; null = the user's default")
@@ -197,3 +202,6 @@ class ApiIndex(BaseModel):
     user: str
     resources: dict[str, str]
     unfinished: list[str]
+
+
+WorkDetail.model_rebuild()          # LibraryEntryOut comes after it

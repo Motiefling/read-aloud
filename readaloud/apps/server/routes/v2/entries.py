@@ -1,0 +1,19 @@
+"""A library entry as /api/v2 shows it: what a shelf needs to draw the book, without asking again."""
+
+from __future__ import annotations
+
+
+def progress_out(view) -> dict | None:
+    if view is None:
+        return None
+    p = view.progress
+    return {"section_id": p.section_id, "number": view.number, "position_s": p.position_s, "speed": p.speed,
+            "block_id": p.block_id, "updated_at": p.updated_at}
+
+
+def entry_out(entry, work, progress, counts) -> dict:
+    return {"work_id": entry.work_id, "title": work.title, "original_title": work.original_title,
+            "source_lang": work.source_lang, "acquire_state": work.acquire_state.value, "visibility": work.visibility.value,
+            "added_at": entry.added_at, "tags": list(entry.tags),
+            "preset_hash": entry.preset_hash, "progress": progress_out(progress), "sections": sum(counts.values()),
+            "status_counts": dict(counts)}

@@ -19,7 +19,8 @@ def _work(id, title, original, sections, ready, lang="zh"):
 def _entry(work, tags=(), number=None, at="2026-12-01", position=0, added="2026-11-01"):
     progress = number and {"section_id": f"{work['id']}-{number}", "number": number, "position_s": position,
                            "speed": 2.0, "block_id": None, "updated_at": at}
-    return {"work_id": work["id"], "title": work["title"], "added_at": added, "tags": list(tags), "preset_hash": None,
+    shown = {k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}
+    return {"work_id": work["id"], **shown, "added_at": added, "tags": list(tags), "preset_hash": None,
             "progress": progress, "sections": work["sections"], "status_counts": work["status_counts"]}
 
 
@@ -39,8 +40,6 @@ def _answer(page, path, body, status=200):
 
 
 def _shelf(page, site, books=BOOKS):
-    works = [w for w, _ in books]
-    _answer(page, "/catalog", {"total": len(works), "offset": 0, "limit": 1000, "works": works})
     _answer(page, "/library", [e for _, e in books])
     _answer(page, "/sections/say-1126", {"id": "say-1126", "render": {"duration_s": 1696}})
     page.goto(site)
@@ -74,8 +73,6 @@ def test_resume_is_for_the_last_book_played(page, site):
 
 def test_resume_still_works_without_the_time_left(page, site):
     page.route("**/api/v2/sections/**", lambda r: r.abort())
-    works = [SAY]
-    _answer(page, "/catalog", {"total": 1, "offset": 0, "limit": 1000, "works": works})
     _answer(page, "/library", [BOOKS[1][1]])
     page.goto(site)
     expect(page.locator(".current")).to_contain_text("Chapter 1,126 of 2,384")

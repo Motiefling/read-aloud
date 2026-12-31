@@ -131,9 +131,11 @@ def section_facts(con: sqlite3.Connection, *, work_id: str | None = None,
 
 
 def statuses(con: sqlite3.Connection, *, work_id: str | None = None, section_id: str | None = None,
-             live_only: bool = False) -> dict[str, str]:
-    """Old-vocabulary status per section: of one section, one work, or (no argument) all."""
+             section_ids: list[str] | None = None, live_only: bool = False) -> dict[str, str]:
+    """Old-vocabulary status per section: of one section, some, one work, or (no argument) all."""
     clauses, args = [], []
+    if section_ids is not None:
+        clauses.append("s.id IN (SELECT value FROM json_each(?))"); args.append(json.dumps(section_ids))
     if section_id is not None:
         clauses.append("s.id = ?"); args.append(section_id)
     if work_id is not None:

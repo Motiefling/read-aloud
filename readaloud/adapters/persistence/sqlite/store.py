@@ -1,5 +1,7 @@
 """Entry point: ``SqliteStore(path).session()`` gives one connection and one transaction
-with every repository on it. Commit on success, roll back on any exception."""
+with every repository on it. Commit on success, roll back on any exception. ``reading()`` is the
+same for code that changes nothing: it doesn't wait for the write lock, so a page opens while the
+worker's requests are being handled."""
 
 from __future__ import annotations
 
@@ -46,5 +48,18 @@ class SqliteStore:
                 con.execute("ROLLBACK")
                 raise
             con.execute("COMMIT")
+        finally:
+            con.close()
+
+    @contextmanager
+    def reading(self) -> Iterator[Session]:
+        """Sees one consistent state of the database. A write through it raises.
+        Keep it short, and read no files in it: while it is open a writer can't commit, and new
+        readers wait for that writer."""
+        con = connect(self.path, self.tuning)
+        try:
+            con.execute("PRAGMA query_only = ON")
+            con.execute("BEGIN")
+            yield Session(con)
         finally:
             con.close()

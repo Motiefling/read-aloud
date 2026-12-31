@@ -122,6 +122,13 @@ class SqliteWorkRepository:
         return [rows.section(r) for r in self.con.execute(
             f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal", (work_id,))]
 
+    def sections_page(self, work_id: str, offset: int, limit: int) -> tuple[int, list[Section]]:
+        """(how many live sections the work has, one page of them in reading order)."""
+        total = self.con.execute(f"SELECT COUNT(*) FROM sections WHERE work_id = ? AND {_LIVE}", (work_id,)).fetchone()[0]
+        return total, [rows.section(r) for r in self.con.execute(
+            f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal LIMIT ? OFFSET ?",
+            (work_id, limit, offset))]
+
     def section(self, section_id: str) -> Section | None:
         r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
         return rows.section(r) if r else None
@@ -167,10 +174,10 @@ class SqliteWorkRepository:
                              (section_id, Stage(stage).value)).fetchone()
         return rows.stage_record(r) if r else None
 
-    def stage_records(self, work_id: str) -> dict[tuple[str, Stage], StageRecord]:
+    def stage_records(self, section_ids: list[str]) -> dict[tuple[str, Stage], StageRecord]:
         return {(r["section_id"], Stage(r["stage"])): rows.stage_record(r) for r in self.con.execute(
-            "SELECT sr.* FROM sections s CROSS JOIN stage_records sr ON sr.section_id = s.id WHERE s.work_id = ?",
-            (work_id,))}
+            "SELECT sr.* FROM json_each(?) x CROSS JOIN stage_records sr ON sr.section_id = x.value",
+            (json.dumps(section_ids),))}
 
     def input_hashes(self, work_id: str, stages: tuple[Stage, ...]) -> dict[tuple[str, Stage], str]:
         """Just the input hashes of some stages for a work's sections (cheap: no detail parsing)."""
@@ -195,10 +202,10 @@ class SqliteWorkRepository:
                              "LIMIT 1", (section_id,)).fetchone()
         return rows.render(r) if r else None
 
-    def latest_renders(self, work_id: str) -> dict[str, Render]:
+    def latest_renders(self, section_ids: list[str]) -> dict[str, Render]:
         out: dict[str, Render] = {}
-        for r in self.con.execute("SELECT r.* FROM sections s CROSS JOIN renders r ON r.section_id = s.id "
-                                  "WHERE s.work_id = ? ORDER BY r.section_id, r.created_at, r.preset_hash", (work_id,)):
+        for r in self.con.execute("SELECT r.* FROM json_each(?) x CROSS JOIN renders r ON r.section_id = x.value "
+                                  "ORDER BY r.section_id, r.created_at, r.preset_hash", (json.dumps(section_ids),)):
             out[r["section_id"]] = rows.render(r)
         return out
 
@@ -220,8 +227,10 @@ class SqliteWorkRepository:
     def section_facts(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, SectionFacts]:
         return legacy_view.section_facts(self.con, work_id=work_id, section_id=section_id)
 
-    def statuses(self, *, work_id: str | None = None, section_id: str | None = None) -> dict[str, str]:
-        return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, live_only=section_id is None)
+    def statuses(self, *, work_id: str | None = None, section_id: str | None = None,
+                 section_ids: list[str] | None = None) -> dict[str, str]:
+        return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, section_ids=section_ids,
+                                    live_only=section_id is None)
 
     def status_counts(self, work_ids: list[str]) -> dict[str, Counter]:
         return legacy_view.status_counts(self.con, work_ids)
