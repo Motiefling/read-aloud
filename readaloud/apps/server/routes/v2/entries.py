@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 
+def cover_url(work) -> str | None:
+    return f"/api/v2/works/{work.id}/cover" if work.cover_key else None
+
+
 def progress_out(view) -> dict | None:
     if view is None:
         return None
@@ -14,6 +18,7 @@ def progress_out(view) -> dict | None:
 def entry_out(entry, work, progress, counts) -> dict:
     return {"work_id": entry.work_id, "title": work.title, "original_title": work.original_title,
             "source_lang": work.source_lang, "acquire_state": work.acquire_state.value, "visibility": work.visibility.value,
+            "cover_url": cover_url(work),
             "added_at": entry.added_at, "tags": list(entry.tags),
             "preset_hash": entry.preset_hash, "progress": progress_out(progress), "sections": sum(counts.values()),
             "status_counts": dict(counts)}

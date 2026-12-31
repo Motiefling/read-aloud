@@ -21,7 +21,7 @@ def _entry(work, tags=(), number=None, at="2026-12-01", position=0, added="2026-
                            "speed": 2.0, "block_id": None, "updated_at": at}
     shown = {k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}
     return {"work_id": work["id"], **shown, "added_at": added, "tags": list(tags), "preset_hash": None,
-            "progress": progress, "sections": work["sections"], "status_counts": work["status_counts"]}
+            "cover_url": work.get("cover_url"), "progress": progress, "sections": work["sections"], "status_counts": work["status_counts"]}
 
 
 SAY = _work("say", "Strongest Abandoned Young Master", "最強棄少", 2384, 1310)
@@ -135,3 +135,19 @@ def test_every_shared_part_loads_and_menus_close_on_escape(page, site):
     expect(page.locator(".toast")).to_have_count(0)
     page.get_by_role("button", name="Dark").click()
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+
+
+def test_the_real_cover_shows_and_a_broken_one_leaves_the_stitched_book(page, site):
+    dot = ('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="teal"/></svg>')
+    page.route("**/api/v2/works/west/cover", lambda r: r.fulfill(content_type="image/svg+xml", body=dot))
+    page.route("**/api/v2/works/gods/cover", lambda r: r.fulfill(status=404, body=""))
+    west, gods = WEST | {"cover_url": "/api/v2/works/west/cover"}, GODS | {"cover_url": "/api/v2/works/gods/cover"}
+    _shelf(page, site, [(west, _entry(west)), (gods, _entry(gods)), (LIBERTY, _entry(LIBERTY))])
+    book = lambda title: page.locator(".books li", has_text=title).locator(".cover")
+    expect(book("Journey to the West").locator("img")).to_be_visible()
+    page.wait_for_function("document.querySelector('.cover img')?.naturalWidth === 300")
+    outer, inner = book("Journey to the West").bounding_box(), book("Journey to the West").locator("img").bounding_box()
+    assert abs(outer["width"] - inner["width"]) < 3 and abs(outer["height"] - inner["height"]) < 3
+    for title in ("Investiture of the Gods", "On Liberty"):
+        expect(book(title).locator("img")).to_have_count(0)
+        expect(book(title).locator(".slip")).to_be_visible()

@@ -2,7 +2,8 @@
 
 Features depend on declared capabilities: ``needs_browser`` (fetch through a headless
 browser), ``has_toc`` (can list all chapters from a book page; without it the acquire stage
-follows "next chapter" links), ``paginated_chapters`` (one chapter spans several pages).
+follows "next chapter" links), ``paginated_chapters`` (one chapter spans several pages),
+``has_cover`` (the book page has a cover picture).
 """
 
 from __future__ import annotations
@@ -34,6 +35,13 @@ class TocEntry:
     title: str
 
 
+@dataclass(frozen=True)
+class WorkInfo:
+    """What a book page says about the book. Anything it doesn't say is None."""
+    title: str | None = None     # as the site writes it, without the site's own name
+    cover_url: str | None = None
+
+
 class SourceError(Exception):
     """The page was fetched but couldn't be parsed (layout changed, wrong page)."""
 
@@ -46,6 +54,12 @@ class Source(Protocol):
     def is_chapter_url(self, url: str) -> bool: ...
     async def first_chapter_url(self, url: str) -> str:
         """A book / TOC URL -> its first chapter; a chapter URL is returned as is."""
+        ...
+    async def work_info(self, url: str) -> WorkInfo:
+        """From the book page, also when ``url`` is one of its chapters (empty if that page can't be found)."""
+        ...
+    async def fetch_cover(self, cover_url: str) -> bytes:
+        """``has_cover`` only."""
         ...
     async def fetch_chapter(self, url: str) -> ChapterPage: ...
     async def next_chapter_url(self, url: str) -> str | None:

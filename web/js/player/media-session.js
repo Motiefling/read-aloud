@@ -20,7 +20,10 @@ export function connect(player) {
   }
   player.addEventListener("change", () => {
     if (!player.section) { session.metadata = null; session.playbackState = "none"; return; }
-    session.metadata = new MediaMetadata({ title: player.title, artist: player.book.title });
+    session.metadata = new MediaMetadata({
+      title: player.title, artist: player.book.title,
+      artwork: player.book.cover_url ? [{ src: player.book.cover_url }] : [],
+    });
     session.playbackState = player.playing ? "playing" : "paused";
   });
   player.addEventListener("time", () => {

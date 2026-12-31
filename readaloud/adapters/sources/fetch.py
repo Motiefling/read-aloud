@@ -22,6 +22,11 @@ class HttpFetcher:
             return r.content.decode(self.encoding, errors="replace")
         return r.text
 
+    async def get_bytes(self, url: str) -> bytes:
+        r = await self.client.get(url)
+        r.raise_for_status()
+        return r.content
+
     async def close(self) -> None:
         await self.client.aclose()
 
@@ -54,6 +59,13 @@ class BrowserFetcher:
                 await page.wait_for_timeout(2000)
         raise RuntimeError("unreachable")
 
+    async def get_bytes(self, url: str) -> bytes:
+        """With the browser's cookies, so a bot check passed on a page counts for its pictures."""
+        r = await (await self._ensure()).context.request.get(url, timeout=30000)
+        if not r.ok:
+            raise RuntimeError(f"{url} answered {r.status}")
+        return await r.body()
+
     async def close(self) -> None:
         if self._browser:
             await self._browser.close()
@@ -81,6 +93,9 @@ class Recording:
         with open(self.folder / "index.tsv", "a", encoding="utf-8") as f:
             f.write(f"{name}\t{url}\n")
         return html
+
+    async def get_bytes(self, url: str) -> bytes:
+        return await self.inner.get_bytes(url)
 
     async def close(self) -> None:
         await self.inner.close()

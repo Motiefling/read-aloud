@@ -30,6 +30,9 @@ class DataDirStore:
     def audio_key(self, work_id: str, section_id: str, preset_hash: str) -> str:
         return f"audio/{work_id}/{section_id}/{preset_hash.replace(':', '-')}.mp3"
 
+    def cover_key(self, work_id: str, kind: str) -> str:
+        return f"covers/{work_id}.{kind}"
+
     def path(self, key: str) -> Path:
         rel = key[len(LEGACY):] if key.startswith(LEGACY) else key
         rel = rel.replace("\\", "/")

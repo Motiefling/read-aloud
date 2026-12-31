@@ -5,7 +5,7 @@ Lives in the app layer because it imports the old package; it goes away with ``a
 from __future__ import annotations
 
 from ...base.config import SiteProfile
-from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError
+from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, WorkInfo
 
 
 class LegacyScraperSource:
@@ -27,6 +27,13 @@ class LegacyScraperSource:
     async def first_chapter_url(self, url: str) -> str:
         from app.pipeline.scraper import resolve_start_url
         return await resolve_start_url(url)
+
+    async def work_info(self, url: str) -> WorkInfo:
+        from app.pipeline.scraper import scrape_novel_title
+        return WorkInfo(title=await scrape_novel_title(url))
+
+    async def fetch_cover(self, cover_url: str) -> bytes:
+        raise SourceError(f"{self.id}: no covers through the old scraper (no has_cover)")
 
     async def fetch_chapter(self, url: str) -> ChapterPage:
         from app.config import settings
