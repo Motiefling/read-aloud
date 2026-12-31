@@ -14,7 +14,8 @@ from .....base.vocab import Stage
 from .....core.catalog import can_see
 from .....core.read_along import is_of_this_text, read_along
 from ...section_docs import doc_reader
-from .entries import entry_out
+from ..pictures import PICTURES
+from .entries import cover_url, entry_out
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SectionText, SourceOut, StageOut, WorkDetail,
                       WorkSummary)
 
@@ -35,7 +36,7 @@ def work_summary(work, counts, queued: bool, uid: str) -> dict:
             "kind": work.kind.value, "source_lang": work.source_lang, "target_lang": work.target_lang,
             "acquire_state": work.acquire_state.value, "sections": sum(counts.values()),
             "status_counts": dict(counts), "in_queue": queued, "visibility": work.visibility.value,
-            "added_by_me": work.added_by == uid}
+            "added_by_me": work.added_by == uid, "cover_url": cover_url(work)}
 
 
 def render_out(section_id: str, r) -> dict | None:
@@ -91,6 +92,19 @@ def get_work(work_id: str, http: Request):
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out
+
+
+@router.get("/works/{work_id}/cover", summary="The cover picture from the source, if it has one",
+            responses={200: {"content": {t: {} for t in PICTURES.values()}}})
+def get_cover(work_id: str, http: Request):
+    d = deps(http)
+    with d.store.reading() as s:
+        key = visible_work(s, work_id, user(http)).cover_key
+    path = d.files.local_path(key) if key else None
+    if path is None or not path.exists():
+        raise HTTPException(404, "no cover for this work")
+    return FileResponse(str(path), media_type=PICTURES.get(path.suffix.lower(), "image/jpeg"),
+                        headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/works/{work_id}/sections", response_model=SectionPage,

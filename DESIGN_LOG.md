@@ -1017,3 +1017,22 @@ In the new app's chapter list, chapters marked Read were drawn over other rows (
 a read chapter's row shared the class `read`, so the screen's layout replaced the row's own position. The screen's class is now
 `read-along`. No other class is shared between a screen and a chapter's row. The tests had looked at the text and scrolling of the rows but not
 at where each one is; `test_chapters_already_read_keep_their_place_in_the_list` does, and fails without the fix.
+
+### D28 (2026-12-31): the books' real covers
+
+**Why:** the new app drew a stitched cover for every book, although 116 of the 122 books on the live server have a picture from
+their site. The step that fetched title and cover for a new book had also been lost in the restructure (new books stayed "Untitled Novel").
+- **`Source.work_info(url)` and `fetch_cover`:** each site says where its book page and picture are, behind the existing capability
+  `has_cover` (funs.me, ttkan.co, ixdzs8.com, piaotia.com). A site that fails here doesn't stop the chapters.
+- **When:** before a new book's chapters are fetched. Books still without a cover or title are asked about once after each server start,
+  when no chapters wait. Only what is missing is filled in, so a typed title stays.
+- **What is kept:** JPEG, PNG, WebP or GIF up to 5 MB, recognised by its content, as `covers/<work>.<kind>` in the data folder.
+- **Where a picture may come from:** a site's page names the address, so `adapters/sources/download.py` only asks public addresses
+  (checked again at each redirect, never this server, the home network or the tailnet) and stops at the size limit.
+- **`GET /api/v2/works/{id}/cover`** respects `visibility`; `cover_url` is on works, library entries and queue items.
+- **In the app** the picture lies over the stitched cover, which still shows while it loads, if it fails, and for books without one.
+  The lock screen shows it too.
+
+**Checked** on made-up pages that follow what the four sites show; the live server will show whether the books without a cover get one.
+
+(D25: the switch to the new frontend was made on 2026-12-30.)

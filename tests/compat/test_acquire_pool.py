@@ -3,6 +3,7 @@ Decision B (re-adding a URL) and restart safety (bug 17) included."""
 
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 
 from readaloud.adapters.persistence.sqlite import SqliteStore
@@ -12,7 +13,7 @@ from readaloud.apps.server.acquire_pool import AcquirePool
 from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.deps import ServerDeps
 from readaloud.base.models import VoicePreset
-from readaloud.core.ports.source import ChapterPage, SourceCapabilities
+from readaloud.core.ports.source import ChapterPage, SourceCapabilities, WorkInfo
 from tests.characterization import fixture_data
 
 from .conftest import IMPORT_OPTIONS, _old_schema_db
@@ -26,10 +27,21 @@ def chapter_url(n):
 
 class FakeSite:
     id = "fake.example"
-    capabilities = SourceCapabilities(has_toc=True)
+    capabilities = SourceCapabilities(has_toc=True, has_cover=True)
+    info, picture = WorkInfo("燈", "https://fake.example/7.jpg"), b"\xff\xd8\xff picture"
 
     def __init__(self, n_chapters=6, fail_at=None):
-        self.n, self.fail_at, self.fetched = n_chapters, fail_at, []
+        self.n, self.fail_at, self.fetched, self.asked = n_chapters, fail_at, [], []
+
+    async def work_info(self, url):
+        self.asked.append(url)
+        if isinstance(self.info, Exception):
+            raise self.info
+        return self.info
+
+    async def fetch_cover(self, cover_url):
+        self.asked.append(cover_url)
+        return self.picture
 
     def matches(self, url):
         return "fake.example" in url
@@ -130,3 +142,84 @@ def test_a_failure_mid_run_keeps_what_was_stored_and_resumes(tmp_path):
     with d.store.session() as s:
         assert [x.number for x in s.works.sections(nid)] == [1, 2, 3, 4, 5]
     assert site.fetched == [1, 2, 3, 4, 5]
+
+
+def add(d, tmp_path, **body):
+    with TestClient(create_app(d, run_startup_hook=False, pwa_dir=tmp_path / "none", run_acquire_pool=False)) as c:
+        return c.post("/api/novels", json={"url": BOOK, "max_chapters": 1, **body}, headers=ALAN).json()["novel_id"]
+
+
+def work_of(d, nid):
+    with d.store.session() as s:
+        return s.works.get_work(nid), len(s.works.sections(nid))
+
+
+def test_a_new_book_gets_its_title_and_cover_from_the_site(tmp_path):
+    site = FakeSite()
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path)
+    drain(d, site)
+    work, chapters = work_of(d, nid)
+    assert (work.title, work.original_title, chapters) == ("燈", "燈", 1)
+    assert site.asked == [BOOK, "https://fake.example/7.jpg"]
+    with TestClient(create_app(d, run_startup_hook=False, pwa_dir=tmp_path / "none", run_acquire_pool=False)) as c:
+        url = c.get(f"/api/v2/works/{nid}", headers=ALAN).json()["cover_url"]
+        for path in (url, f"/api/novels/{nid}/cover"):
+            r = c.get(path, headers=ALAN)
+            assert (r.status_code, r.headers["content-type"], r.content) == (200, "image/jpeg", site.picture)
+    add(d, tmp_path)                                               # more chapters: nothing is missing any more
+    drain(d, site)
+    assert len(site.asked) == 2 and work_of(d, nid)[1] == 2
+
+
+def test_a_typed_title_stays(tmp_path):
+    site = FakeSite()
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path, title="Lantern")
+    drain(d, site)
+    work, _ = work_of(d, nid)
+    assert (work.title, work.original_title) == ("Lantern", "燈") and work.cover_key
+
+
+@pytest.mark.parametrize("trouble", [{"info": ConnectionError("down")}, {"info": WorkInfo()}, {"picture": b"<html>not found"},
+                                     {"picture": b"\xff\xd8\xff" + b"0" * 5_000_000}])
+def test_a_book_without_a_usable_cover_still_gets_its_chapters(tmp_path, trouble):
+    site = FakeSite()
+    vars(site).update(trouble)
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path)
+    drain(d, site)
+    work, chapters = work_of(d, nid)
+    assert work.cover_key is None and chapters == 1
+    with TestClient(create_app(d, run_startup_hook=False, pwa_dir=tmp_path / "none", run_acquire_pool=False)) as c:
+        assert c.get(f"/api/v2/works/{nid}", headers=ALAN).json()["cover_url"] is None
+        assert c.get(f"/api/v2/works/{nid}/cover", headers=ALAN).status_code == 404
+
+
+def test_a_book_still_without_a_cover_is_asked_about_again_after_a_start(tmp_path):
+    site = FakeSite()
+    d = _setup(tmp_path, site)
+    picture, site.picture = site.picture, b"<html>not found"
+    nid = add(d, tmp_path)
+    drain(d, site)
+    assert work_of(d, nid)[0].cover_key is None
+    site.picture = picture
+
+    async def after_a_start(source_for):
+        async def no_wait(_):
+            pass
+        pool = AcquirePool(d, source_for, sleep=no_wait)
+        tried = 0
+        while await pool.complete_one():
+            tried += 1
+        return tried
+
+    def not_configured(url):
+        raise ValueError("unknown site")
+
+    missing = asyncio.run(after_a_start(not_configured))             # the fixture has books without a cover too
+    assert missing >= 1
+    assert work_of(d, nid)[0].cover_key is None
+    assert asyncio.run(after_a_start(lambda url: site)) == missing
+    assert work_of(d, nid)[0].cover_key
+    assert asyncio.run(after_a_start(lambda url: site)) == 0

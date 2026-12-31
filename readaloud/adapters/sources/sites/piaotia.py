@@ -13,8 +13,17 @@ from ..base import SiteSource
 
 class Piaotia(SiteSource):
     id = "piaotia.com"
-    declared = SourceCapabilities(needs_browser=True, has_toc=True)
+    declared = SourceCapabilities(needs_browser=True, has_toc=True, has_cover=True)
     chapter_pattern = re.compile(r"/html/\d+/\d+/\d+\.html")
+
+    def book_url(self, url):
+        return re.sub(r"/html/(\d+)/(\d+)/?(?:[/?#].*)?$", r"/bookinfo/\1/\2.html", url)
+
+    def cover_url(self, soup, url):
+        """The page head names no picture; the one of this book is in the table with its details."""
+        m = re.search(r"/bookinfo/(\d+/\d+)\.html", url)
+        img = soup.find("img", src=re.compile(rf"/files/article/image/{m.group(1)}/")) if m else None
+        return urljoin(url, img["src"]) if img else None
 
     def clean_content(self, element):
         for tag in element.find_all(["h1", "table", "div", "a", "script"]):

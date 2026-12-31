@@ -15,6 +15,8 @@ from .....base.vocab import AcquireState, WorkKind
 from .....core.catalog import default_visibility
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
+from ...book_info import UNTITLED
+from ..pictures import PICTURES
 from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
 from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
 
@@ -48,7 +50,7 @@ async def request_novel(request: NovelRequest, http: Request):
         novel_id = existing.id if existing else new_id()
         if existing is None:
             s.library.ensure_user(uid, now)                    # added_by references users
-            s.works.save_work(Work(id=novel_id, title=request.title or "Untitled Novel",
+            s.works.save_work(Work(id=novel_id, title=request.title or UNTITLED,
                                    source_lang=d.legacy_source_lang, kind=WorkKind.WEB_SERIAL,
                                    acquire_state=AcquireState.PENDING, created_at=now, updated_at=now,
                                    visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid))
@@ -184,8 +186,7 @@ def get_cover_image(novel_id: str, http: Request):
     path = d.files.local_path(w.cover_key)
     if path is None or not path.exists():
         raise HTTPException(404, "Cover image file not found on disk")
-    media_type = {".png": "image/png", ".webp": "image/webp"}.get(path.suffix, "image/jpeg")
-    return FileResponse(str(path), media_type=media_type)
+    return FileResponse(str(path), media_type=PICTURES.get(path.suffix, "image/jpeg"))
 
 
 @router.delete("/{novel_id}")

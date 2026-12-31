@@ -12,8 +12,11 @@ from ..base import SiteSource
 
 class Ixdzs8(SiteSource):
     id = "ixdzs8.com"
-    declared = SourceCapabilities(needs_browser=True, has_toc=False)
+    declared = SourceCapabilities(needs_browser=True, has_toc=False, has_cover=True)
     chapter_pattern = re.compile(r"/read/\d+/p\d+\.html")
+
+    def book_url(self, url):
+        return re.sub(r"(/read/\d+/)p\d+\.html.*$", r"\1", url)
 
     def next_link(self, soup, url):
         a = self.link_with_text(soup, "下一章")

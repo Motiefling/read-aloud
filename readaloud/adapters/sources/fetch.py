@@ -8,6 +8,8 @@ import hashlib
 import re
 from pathlib import Path
 
+from .download import download
+
 
 class HttpFetcher:
     def __init__(self, user_agent: str, encoding: str | None = None, timeout_s: float = 30.0) -> None:
@@ -21,6 +23,9 @@ class HttpFetcher:
         if self.encoding:
             return r.content.decode(self.encoding, errors="replace")
         return r.text
+
+    async def get_bytes(self, url: str, max_bytes: int) -> bytes:
+        return await download(self.client, url, max_bytes)
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -54,6 +59,14 @@ class BrowserFetcher:
                 await page.wait_for_timeout(2000)
         raise RuntimeError("unreachable")
 
+    async def get_bytes(self, url: str, max_bytes: int) -> bytes:
+        """With the browser's cookies for that address, so a bot check passed on a page counts for its pictures.
+        Not through the browser itself, which would load the whole file before its size is known."""
+        import httpx
+        cookies = await (await self._ensure()).context.cookies(url)
+        async with httpx.AsyncClient(headers={"User-Agent": self.user_agent}, timeout=30.0) as client:
+            return await download(client, url, max_bytes, cookies={c["name"]: c["value"] for c in cookies})
+
     async def close(self) -> None:
         if self._browser:
             await self._browser.close()
@@ -81,6 +94,9 @@ class Recording:
         with open(self.folder / "index.tsv", "a", encoding="utf-8") as f:
             f.write(f"{name}\t{url}\n")
         return html
+
+    async def get_bytes(self, url: str, max_bytes: int) -> bytes:
+        return await self.inner.get_bytes(url, max_bytes)
 
     async def close(self) -> None:
         await self.inner.close()

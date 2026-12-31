@@ -3,8 +3,9 @@ and the ``Source`` methods built on each site's parse hooks.
 
 A site module subclasses ``SiteSource`` and fills in only what is particular to it:
 ``chapter_pattern`` (which URLs are chapters), ``next_link`` (how "next chapter" looks),
-``title_fallback`` / ``clean_content`` if the selectors aren't enough, and ``toc_urls`` /
-``first_chapter_url`` for its book pages. No ``if domain == ...`` anywhere.
+``title_fallback`` / ``clean_content`` if the selectors aren't enough, ``toc_urls`` /
+``first_chapter_url`` for its book pages, and ``book_url`` / ``cover_url`` for what they say
+about the book. No ``if domain == ...`` anywhere.
 """
 
 from __future__ import annotations
@@ -16,7 +17,8 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ...base.config import ScraperSettings, SiteProfile
-from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, TocEntry
+from ...core.covers import MAX_BYTES
+from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, TocEntry, WorkInfo
 from .fetch import BrowserFetcher, HttpFetcher
 
 
@@ -90,6 +92,21 @@ class SiteSource:
                 return a
         return None
 
+    def book_url(self, url: str) -> str:
+        """The book page a chapter belongs to; sites that can't tell return the URL as it is."""
+        return url
+
+    def book_title(self, soup: BeautifulSoup) -> str | None:
+        """Without brackets, the site's name and "latest chapters" (as the old app cleaned it)."""
+        og = soup.find("meta", property="og:title")
+        raw = (og.get("content") if og else None) or (soup.title.get_text() if soup.title else "")
+        title = re.split(r"\s*[-–|]\s*", re.sub(r"[《》]", "", raw).strip())[0]
+        return re.sub(r"\s*最新.*$", "", title).strip() or None
+
+    def cover_url(self, soup: BeautifulSoup, url: str) -> str | None:
+        og = soup.find("meta", property="og:image")
+        return urljoin(url, og["content"]) if og and og.get("content") else None
+
     def toc_urls(self, soup: BeautifulSoup, url: str) -> list[str]:
         return []
 
@@ -111,6 +128,17 @@ class SiteSource:
         if not urls:
             raise SourceError(f"no chapters found on {url}")
         return urls[0]
+
+    async def work_info(self, url: str) -> WorkInfo:
+        page = self.book_url(url)
+        if self.is_chapter_url(page):
+            return WorkInfo()
+        soup = self.soup(await self.fetcher.get(page))
+        return WorkInfo(self.book_title(soup), self.cover_url(soup, page) if self.capabilities.has_cover else None)
+
+    async def fetch_cover(self, cover_url: str) -> bytes:
+        await asyncio.sleep(self.scraper.request_delay_seconds)      # the book page was just fetched
+        return await self.fetcher.get_bytes(cover_url, MAX_BYTES)
 
     async def fetch_chapter(self, url: str) -> ChapterPage:
         return self.parse_chapter(await self.fetcher.get(url), url)

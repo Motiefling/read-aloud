@@ -6,6 +6,9 @@ acquire + normalize, queue translation if the work is in the queue, count down t
 each chapter is its own transaction, so a restart resumes where it stopped and nothing is ever
 deleted (bug 17). Waits ``request_delay_seconds`` between requests to the site.
 
+A book without a title or cover first gets them from its page (``book_info``). Books that are
+still missing one are asked about once more after each server start, when nothing else waits.
+
 Decision B: a work that already has chapters continues from its last chapter's "next" link
 (only that page is fetched again, for the link); a URL that is already a section ends the run.
 """
@@ -21,6 +24,7 @@ from ...base.models import Section, SectionDoc, StageRecord, TextLayer
 from ...base.vocab import AcquireState, Stage, StageState
 from ...core.ports.source import Source
 from ...core.stages import normalize
+from .book_info import fill_in, incomplete
 from .deps import ServerDeps
 
 log = logging.getLogger(__name__)
@@ -34,11 +38,12 @@ class AcquirePool:
         self.d, self.source_for, self.delay_s, self.idle_s, self.sleep = d, source_for, delay_s, idle_s, sleep
         self.wakeup = asyncio.Event()
         self.stopping = False
+        self.to_complete: list[tuple[str, str]] | None = None      # not looked up yet
 
     async def run_forever(self) -> None:
         while not self.stopping:
             try:
-                did = await self.run_once()
+                did = await self.run_once() or await self.complete_one()
             except Exception:
                 log.exception("acquire pool error")
                 did = False
@@ -63,6 +68,25 @@ class AcquirePool:
                 if n >= MAX_FAILURES:
                     self._finish(s, req, "failed", str(e))
             await self.sleep(self.delay_s * 4)
+        return True
+
+    async def complete_one(self) -> bool:
+        """One book's missing title or cover; False when every such book has been tried."""
+        if self.to_complete is None:
+            self.to_complete = incomplete(self.d)
+        if not self.to_complete:
+            return False
+        work_id, url = self.to_complete.pop()
+        try:
+            source = self.source_for(url)
+        except Exception as e:                           # a site that isn't configured (any more)
+            log.info("no cover for %s: %s", work_id, e)
+            return True
+        try:
+            if await fill_in(self.d, source, work_id):
+                await self.sleep(self.delay_s)
+        finally:
+            await source.close()
         return True
 
     def _finish(self, s, req, state: str, error: str | None = None) -> None:
@@ -94,6 +118,8 @@ class AcquirePool:
         start = req.start_url or (sources[0].added_url if sources else None)
         source = self.source_for(start or (last.source_ref if last else ""))
         try:
+            if await fill_in(self.d, source, work.id):
+                await self.sleep(self.delay_s)
             if last is None:
                 url = await source.first_chapter_url(start)
             elif req.start_url and source.is_chapter_url(req.start_url):   # "add chapters from this URL"

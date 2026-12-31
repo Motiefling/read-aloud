@@ -32,6 +32,7 @@ class WorkSummary(BaseModel):
     in_queue: bool
     visibility: str = Field(description="catalog: everyone can browse it; private: only whoever added it")
     added_by_me: bool = Field(description="the caller added this work (and so may change its visibility)")
+    cover_url: str | None = Field(None, description="the picture from the source; null: it has none")
 
 
 class CatalogItem(WorkSummary):
@@ -166,6 +167,7 @@ class LibraryEntryOut(BaseModel):
     source_lang: str
     acquire_state: str
     visibility: str
+    cover_url: str | None = None
     added_at: str
     tags: list[str]
     preset_hash: str | None = Field(None, description="the entry's own voice; null = the user's default")
@@ -179,6 +181,7 @@ class QueueItemOut(BaseModel):
     title: str
     original_title: str | None = None
     source_lang: str
+    cover_url: str | None = None
     position: int
     paused: bool
     sections: int

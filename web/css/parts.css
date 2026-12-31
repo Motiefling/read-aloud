@@ -30,6 +30,7 @@
   font: 600 calc(var(--w) * .17 * var(--fit, 1))/1.15 var(--serif);
 }
 .cover .slip:lang(zh) { font-family: var(--cjk); }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 
 /* tabs.js */
 .tabs { display: flex; flex-shrink: 0; background: var(--panel); padding: 4px 8px calc(12px + env(safe-area-inset-bottom)); }

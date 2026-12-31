@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 
 from .....core.catalog import can_see
 from .schemas import QueueItemOut
+from .entries import cover_url
 from .works import deps, user
 
 router = APIRouter()
@@ -22,6 +23,6 @@ def get_queue(http: Request):
         for e, work in entries:
             c = counts.get(e.work_id, {})
             out.append({"work_id": e.work_id, "title": work.title, "original_title": work.original_title,
-                        "source_lang": work.source_lang, "position": e.position,
+                        "source_lang": work.source_lang, "cover_url": cover_url(work), "position": e.position,
                         "paused": e.paused, "sections": sum(c.values()), "status_counts": dict(c)})
         return out
