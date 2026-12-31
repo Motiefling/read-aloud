@@ -1363,7 +1363,9 @@ stretch being made now. When half of it is used up the stretch moves on, so chap
 - **In the app:** "Chapters ready ahead" in a book's menu (it replaces "Add to the queue"), and "25 more" in the queue for a book that rests.
 
 **Measured** on a made-up database (39 novels, 124,800 chapters, 68,640 waiting, 78 plans, in the cloud): a worker's question takes 1 to 2 ms when everything rests. Without plans it is as before (about
-50 ms for narration, both versions). What the plans add to the queue page is 0.15 to 0.25 s for all 39 books. Not measured on Alan's server.
+50 ms for narration, both versions). What the plans add to the queue page is 0.15 to 0.25 s for all 39 books.
+**Tried on a copy of the real library** on Alan's server (126 books, 130,962 chapters, 33 paused): the first 300 translation jobs come in the same order as before; the migration takes 5.5 s and changes no
+count; with all 33 paused books continued the queue page takes 0.33 s, and a worker's question 2 ms for translation and 41 ms for narration.
 A rehearsal of the trial found one slow question before going live: with a single chapter asked for by itself in a book of 1,000, SQLite read all waiting jobs once for each chapter, about a second a
 time. The query now names its index (0.7 ms), and a test counts its steps.
 
