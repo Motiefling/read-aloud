@@ -12,7 +12,7 @@ from ....base.models import Render, Section, StageRecord, VoicePreset, Work, Wor
 from ....base.vocab import Stage
 from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
-from . import legacy_view, rows
+from . import catalog_query, legacy_view, rows
 
 _LIVE = "removed_at IS NULL"
 
@@ -75,36 +75,8 @@ class SqliteWorkRepository:
                          (s.work_id, s.source, s.identity, s.added_url))
 
     # ---------------- catalog (D12) ----------------
-    def catalog(self, user_id: str, *, text: str | None = None, kind: str | None = None, source: str | None = None,
-                source_lang: str | None = None, in_library: bool | None = None, offset: int = 0,
-                limit: int = 100) -> tuple[int, list[Work]]:
-        """Works ``user_id`` may see (catalog ones and their own private ones), filtered, by title.
-        Returns (total matching, the page)."""
-        where = [f"w.{_LIVE}", "(w.visibility = 'catalog' OR w.added_by = ?)"]
-        args: list = [user_id]
-        if text:
-            pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            where.append("(w.title LIKE ? ESCAPE '\\' OR w.original_title LIKE ? ESCAPE '\\' "
-                         "OR w.author LIKE ? ESCAPE '\\')")
-            args += [pattern] * 3
-        if kind:
-            where.append("w.kind = ?")
-            args.append(kind)
-        if source_lang:
-            where.append("w.source_lang = ?")
-            args.append(source_lang)
-        if source:
-            where.append("EXISTS (SELECT 1 FROM work_sources ws WHERE ws.work_id = w.id AND ws.source = ?)")
-            args.append(source)
-        if in_library is not None:
-            where.append(("" if in_library else "NOT ") + "EXISTS (SELECT 1 FROM library_entries e WHERE "
-                         "e.work_id = w.id AND e.user_id = ? AND e.removed_at IS NULL)")
-            args.append(user_id)
-        sql = " FROM works w WHERE " + " AND ".join(where)
-        total = self.con.execute("SELECT COUNT(*)" + sql, args).fetchone()[0]
-        page = [rows.work(r) for r in self.con.execute(
-            "SELECT w.*" + sql + " ORDER BY w.title COLLATE NOCASE, w.id LIMIT ? OFFSET ?", args + [limit, offset])]
-        return total, page
+    def catalog(self, user_id: str, **asked) -> tuple[int, list[Work]]:
+        return catalog_query.find(self.con, user_id, **asked)
 
     def followers(self, work_id: str) -> list[str]:
         """Users with the work on their shelf (library entry not removed)."""

@@ -37,17 +37,6 @@ class WorkSummary(BaseModel):
     cover_url: str | None = Field(None, description="the picture from the source; null: it has none")
 
 
-class CatalogItem(WorkSummary):
-    in_library: bool = Field(description="on the caller's shelf")
-
-
-class CatalogPage(BaseModel):
-    total: int
-    offset: int
-    limit: int
-    works: list[CatalogItem]
-
-
 class AddToLibraryIn(BaseModel):
     work_id: str | None = Field(None, description="a work from the catalog")
     url: str | None = Field(None, description="or its source address: a work already in the catalog is just added "

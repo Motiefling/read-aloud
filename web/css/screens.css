@@ -33,7 +33,13 @@
 .catalog li, .queue .book { display: flex; gap: 14px; }
 .catalog .about, .queue .about { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .catalog h2, .queue h2 { font-size: 17px; overflow-wrap: anywhere; }
-.catalog .pill { margin-top: 6px; }
+.catalog li .pill { margin-top: 6px; }
+.catalog .find, .catalog .by-tag { flex-shrink: 0; }
+.catalog .by-tag { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pill.without[aria-pressed="true"] { background: none; border-color: var(--danger); color: var(--danger); }
+.catalog .find { display: flex; gap: 10px; }
+.catalog .find select { flex: 0 0 auto; width: auto; }
+.catalog .tags { overflow-wrap: anywhere; }
 .catalog .mine { display: flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
 
 /* queue */
