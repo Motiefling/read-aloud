@@ -199,4 +199,5 @@ def translate_section(blocks: list[tuple[str, str]], engine: TranslationEngine, 
     if not report.ok:
         run.warnings.append("blocks still failing validation: " + ", ".join(report.failed_blocks()[:10]))
     final = [(bid, (out.get(bid) or "") if bid in out else t) for bid, t in src]
-    return Outcome(blocks=final, report=report, calls=run.calls, warnings=run.warnings, guesses=guesses.most_frequent())
+    return Outcome(blocks=final, report=report, calls=run.calls, warnings=run.warnings, 
+                   guesses=guesses.most_frequent([(t, n) for (_, t), (_, n) in zip(blocks, src)]))

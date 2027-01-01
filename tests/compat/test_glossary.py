@@ -7,6 +7,7 @@ import pytest
 from readaloud.adapters.persistence.sqlite.migrator import migrate
 from readaloud.base.models import ReplacementRule
 from readaloud.base.vocab import Stage
+from readaloud.core.ports.rules import Guess
 from tests.characterization import fixture_data
 from tests.characterization.fixture_data import USER_A, USER_B
 
@@ -33,6 +34,20 @@ def test_terms_travel_beside_the_text_and_other_rules_change_it(server):
     assert [b["text"] for b in got["blocks"]] == ["第29章 。", "第二段。"]
     assert got["glossary"][0] == {"source": "第二段", "target": "Part Two"}          # the book's own come first
     assert all(t in got["glossary"] for t in OF_ALL_BOOKS)
+
+
+def test_a_fix_for_part_of_a_term_leaves_the_term_alone(server):
+    client, deps, *_ = server
+    add(deps, "第", "")
+    add(deps, "第二段", "Part Two")
+    assert [b["text"] for b in lease(client, "translate", **KNOWS)[0]["input"]["blocks"]] == ["29章 内容。", "第二段。"]
+
+
+def test_the_same_for_a_worker_from_before(server):
+    client, deps, *_ = server
+    add(deps, "第", "")
+    add(deps, "第二段", "Part Two")
+    assert [b["text"] for b in lease(client, "translate")[0]["input"]["blocks"]] == ["29章 内容。", "Part Two。"]
 
 
 def test_a_worker_from_before_gets_them_in_the_text(server):
@@ -66,6 +81,16 @@ def test_guesses_are_counted_over_the_book_without_what_is_pinned(guessed):
         {"source": "修", "times": 9, "chapters": 1, "context": "他修", "english": "he fixed"}]}
     add(deps, "沈师傅", "Master Shen")
     assert [g["source"] for g in ask(client).json()["guesses"]] == ["修"]
+
+
+@pytest.mark.parametrize("find", ["沈师傅", "沈師傅", "沈師"])
+def test_a_fix_in_either_script_takes_the_guess_off_the_list(guessed, find):
+    client, deps = guessed
+    with deps.store.session() as s:
+        section = s.con.execute("SELECT section_id FROM term_guesses WHERE source = '沈师傅'").fetchone()[0]
+        s.rules.save_guesses(section, [Guess("沈师傅", 9, "", "", original="沈師傅")], "2026-01-02 00:00:00")
+    add(deps, find, "Master Shen")
+    assert "沈师傅" not in [g["source"] for g in ask(client).json()["guesses"]]
 
 
 def test_a_word_can_be_taken_off_the_list_and_put_back(guessed):
@@ -112,12 +137,12 @@ def test_0014_adds_the_first_terms_but_not_over_somebodys_own(tmp_path):
     con.execute("UPDATE works SET removed_at = NULL WHERE id = 'novel-long'")
     con.execute("INSERT INTO works (id, title, source_lang, kind, created_at, updated_at) VALUES (?, 'x', 'zh', 'web_serial', '', '')", (the_book,))
     con.execute("INSERT INTO replacement_rules (id, stage, work_id, find_text, replace_text, created_at, updated_at) "
-                "VALUES ('mine', 'translate', NULL, '元嬰', 'Infant Soul', '', '')")
+                "VALUES ('mine', 'translate', NULL, '元嬰', 'Infant Soul', '', ''), ('too', 'translate', NULL, '張大師', 'Grandmaster Zhang', '', '')")
     con.commit()
     report = migrate(db, now="2026-01-01 00:00:00")
-    assert report["glossary"] == {"first_terms": 4}
+    assert report["glossary"] == {"first_terms": 3}
     rules = con.execute("SELECT find_text, replace_text, work_id FROM replacement_rules WHERE stage = 'translate' "
                         "AND (created_by IS NULL AND created_at = '2026-01-01 00:00:00' OR id = 'mine')").fetchall()
     assert {r[:2] for r in rules if r[2] is None} >= {("元嬰", "Infant Soul"), ("梼杌", "Taowu")}
     assert ("元婴", "Nascent Soul", None) not in rules
-    assert {r[0] for r in rules if r[2] == the_book} == {"张逸风", "张大师", "风大师"}
+    assert {r[0] for r in rules if r[2] == the_book} == {"张逸风", "风大师"}

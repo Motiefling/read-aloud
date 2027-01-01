@@ -18,7 +18,7 @@ SHOWN = 50
 
 def _guesses(s, work_id: str) -> dict:
     pinned, _ = split_rules((r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work_id))
-    left = [g for g in s.rules.guesses(work_id) if not is_pinned(g.source, pinned)]
+    left = [g for g in s.rules.guesses(work_id) if not is_pinned((g.source, g.original), pinned)]
     return {"work_id": work_id, "total": len(left), "guesses": [asdict(g) for g in left[:SHOWN]]}
 
 

@@ -1,9 +1,9 @@
 """Pinned terms, and the words the token block made the model guess."""
 
-from readaloud.core.glossary import is_term, same_script, split_rules, terms_in
+from readaloud.core.glossary import change_text, is_term, same_script, split_rules, terms_in
 from readaloud.core.ports.translation import EngineCapabilities, ForcedChoice, GenerationResult
 from readaloud.core.stages.translate import TranslateParams, translate_section, translate_titles
-from readaloud.core.stages.translate.guesses import Guesses
+from readaloud.core.stages.translate.guesses import Guesses, as_written
 
 from .test_translate_stage import BLOCKS, FakeEngine, english_for
 
@@ -61,6 +61,16 @@ def test_a_title_gets_its_own_books_terms():
 
 
 CHAPTER = ["剑上浮现出梼杌的虚影。", "梼杌怒吼一声，那元婴修士退了。", "元婴修士和梼杌对视，元婴之力涌现。"]
+
+
+def test_a_rule_for_part_of_a_term_leaves_the_term_alone():
+    rules = [("张", ""), ("张逸风", "Zhang Yifeng"), ("张逸风大人", "大人"), ("风", "風")]
+    assert change_text("张三见张逸风。张逸风大人来了，风起。", rules) == "三见张逸风。大人来了，風起。"
+
+
+def test_a_guess_knows_how_the_site_writes_it():
+    guess = lambda original: as_written("张逸风", [("無", "无"), (original, "是张逸风来")])
+    assert guess("是張逸風來") == "張逸風" and guess("是张逸风来") == "" and guess("是張逸風來了") == ""
 
 
 def _guesses(answer, *wanted, pinned=()):

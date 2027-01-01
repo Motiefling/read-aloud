@@ -15,7 +15,7 @@ from ...base.ids import content_hash, new_id
 from ...base.vocab import Stage
 from ...contracts.v1 import Block, Lease, TitlesInput, TitlesResult
 from ...core import titles as T
-from ...core.glossary import split_rules
+from ...core.glossary import change_text
 from ...core.queue.inputs import pinned_terms
 from ...core.rules.replacements import apply_pre_replacements
 
@@ -66,8 +66,8 @@ class TitleDesk:
                 asked[id] = (kind, title, number)
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
                 if knows_glossary:
-                    glossary[id], rules = pinned_terms(rules), split_rules(rules)[1]
-                blocks.append(Block(id=id, text=apply_pre_replacements(text, rules)))
+                    glossary[id] = pinned_terms(rules)
+                blocks.append(Block(id=id, text=(change_text if knows_glossary else apply_pre_replacements)(text, rules)))
         if not blocks:
             return None
         lease_id = f"titles-{new_id()}"

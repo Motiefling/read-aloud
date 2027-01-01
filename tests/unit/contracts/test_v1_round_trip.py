@@ -89,3 +89,7 @@ def test_limits():
 def test_preset_converts_both_ways_with_the_same_hash():
     model = VoicePreset.single("af_bella", "kokoro", 1.0, legacy=True)
     assert VoicePresetV1.from_model(model).to_model() == model
+
+
+def test_a_server_from_before_the_glossary_sends_null():
+    assert TranslateInput(source_lang="zh", target_lang="en", blocks=[], glossary=None).glossary == []

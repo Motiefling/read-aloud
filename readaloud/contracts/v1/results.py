@@ -29,6 +29,7 @@ class TermGuess(Part):
     times: int = Field(1, ge=1)
     context: str = ""               # the Chinese around it
     english: str = ""               # what the model wrote there
+    original: str = ""              # ``source`` in the site's characters, if those are others (traditional)
 
 
 class TranslateResult(Message):

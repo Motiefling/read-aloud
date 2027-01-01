@@ -8,7 +8,7 @@ nearly always occurs.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from ...glossary import Term
@@ -29,6 +29,7 @@ class TermGuess:
     times: int
     context: str            # the Chinese around its first place
     english: str            # what the model wrote there
+    original: str = ""      # the word as the site writes it, if that is in other characters
 
 
 def _place(wanted: bytes, source: str, share: float) -> tuple[int, int] | None:
@@ -70,6 +71,15 @@ def _around(text: str, at: int, size: int) -> str:
     return line[left:right].strip()
 
 
+def as_written(word: str, paragraphs: Iterable[tuple[str, str]]) -> str:
+    """``paragraphs``: (as the site has it, in the model's characters). "" if the word is the same in both."""
+    for original, text in paragraphs:
+        at = text.find(word)
+        if at >= 0 and len(original) == len(text) and original[at:at + len(word)] != word:
+            return original[at:at + len(word)]
+    return ""
+
+
 class Guesses:
     """Collects those of one chapter."""
 
@@ -98,5 +108,5 @@ class Guesses:
             self.found[word] = replace(seen, times=seen.times + 1) if seen else TermGuess(
                 word, 1, source[max(0, at - SOURCE_AROUND):at + length + SOURCE_AROUND], _around(answer, choice.at, ENGLISH_AROUND))
 
-    def most_frequent(self) -> list[TermGuess]:
-        return sorted(self.found.values(), key=lambda g: -g.times)[:MOST]
+    def most_frequent(self, paragraphs: Sequence[tuple[str, str]] = ()) -> list[TermGuess]:
+        return [replace(g, original=as_written(g.source, paragraphs)) for g in sorted(self.found.values(), key=lambda g: -g.times)[:MOST]]

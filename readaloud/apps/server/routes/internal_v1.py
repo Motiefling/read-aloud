@@ -235,7 +235,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _to_translate(d, section_doc(s, d, section, work))
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
-                s.rules.save_guesses(section.id, [Guess(g.source, g.times, g.context, g.english) for g in msg.guesses[:MOST_GUESSES]], now)
+                s.rules.save_guesses(section.id, [Guess(g.source, g.times, g.context, g.english, original=g.original) for g in msg.guesses[:MOST_GUESSES]], now)
                 d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]

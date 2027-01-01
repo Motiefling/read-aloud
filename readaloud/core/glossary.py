@@ -8,6 +8,7 @@ word already in the text, the repetition penalty (which also counts the prompt) 
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Iterable, Sequence
 
 from .rules.replacements import Rule
@@ -28,6 +29,24 @@ def split_rules(rules: Iterable[Rule]) -> tuple[list[Term], list[Rule]]:
     for rule in rules:
         (terms if is_term(rule) else others).append(rule)
     return terms, others
+
+
+_MARK = 0xF0000                  # private characters that no text has
+
+
+def change_text(text: str, rules: Iterable[Rule]) -> str:
+    """The rules that aren't pinned terms, applied to the text. Longest first counts for all of them together: a rule that
+    takes out 张 leaves the term 张逸风 alone."""
+    kept: list[str] = []
+
+    def keep(m: re.Match) -> str:
+        kept.append(m.group(0))
+        return chr(_MARK + len(kept) - 1)
+    for rule in sorted((r for r in rules if r[0]), key=lambda r: len(r[0]), reverse=True):
+        text = re.sub(re.escape(rule[0]), keep if is_term(rule) else (lambda _, use=rule[1]: use), text, flags=re.IGNORECASE)
+    for i in reversed(range(len(kept))):
+        text = text.replace(chr(_MARK + i), kept[i])
+    return text
 
 
 def same_script(terms: Iterable[Term], normalize: Callable[[str], str] | None) -> list[Term]:
@@ -56,5 +75,7 @@ def missing_in(translation: str, source: str, terms: Sequence[Term]) -> int:
     return sum(english.lower() not in translation.lower() for _, english in terms_in(source, terms))
 
 
-def is_pinned(word: str, terms: Iterable[Term]) -> bool:
-    return any(word in chinese or chinese in word for chinese, _ in terms)
+def is_pinned(words: Iterable[str], terms: Iterable[Term]) -> bool:
+    """``words``: one word in the scripts it is known in."""
+    words = [w for w in words if w]
+    return any(word in chinese or chinese in word for chinese, _ in terms for word in words)

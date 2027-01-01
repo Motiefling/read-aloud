@@ -47,15 +47,15 @@ class SqliteRuleRepository:
     # ---------------- words the model had to guess ----------------
     def save_guesses(self, section_id: str, guesses: list[Guess], now: str) -> None:
         self.con.execute("DELETE FROM term_guesses WHERE section_id = ?", (section_id,))
-        self.con.executemany("INSERT OR REPLACE INTO term_guesses (section_id, source, times, context, english, seen_at) "
-                             "VALUES (?, ?, ?, ?, ?, ?)",
-                             [(section_id, g.source, g.times, g.context, g.english, now) for g in guesses])
+        self.con.executemany("INSERT OR REPLACE INTO term_guesses (section_id, source, times, context, english, original, seen_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             [(section_id, g.source, g.times, g.context, g.english, g.original, now) for g in guesses])
 
     def guesses(self, work_id: str) -> list[Guess]:
         """The most frequent first, but single characters last: most of those are ordinary words. The example is from the
         chapter that has the word most often (SQLite takes the bare columns from the row of the MAX)."""
-        return [Guess(r["source"], r["total"], r["context"], r["english"], r["chapters"]) for r in self.con.execute(
-            "SELECT g.source, SUM(g.times) AS total, COUNT(*) AS chapters, MAX(g.times), g.context, g.english "
+        return [Guess(r["source"], r["total"], r["context"], r["english"], r["chapters"], r["original"]) for r in self.con.execute(
+            "SELECT g.source, SUM(g.times) AS total, COUNT(*) AS chapters, MAX(g.times), g.context, g.english, g.original "
             "FROM sections s CROSS JOIN term_guesses g ON g.section_id = s.id "
             "WHERE s.work_id = ? AND s.removed_at IS NULL "
             "AND g.source NOT IN (SELECT source FROM hidden_guesses WHERE work_id = ?) "

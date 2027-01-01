@@ -20,7 +20,7 @@ TRADITIONAL = {"元婴": "元嬰", "梼杌": "檮杌", "张逸风": "張逸風",
 def apply(ctx) -> None:
     con = ctx.con
     con.execute("CREATE TABLE term_guesses (section_id TEXT NOT NULL REFERENCES sections(id), source TEXT NOT NULL, "
-                "times INTEGER NOT NULL, context TEXT NOT NULL, english TEXT NOT NULL, seen_at TEXT NOT NULL, "
+                "times INTEGER NOT NULL, context TEXT NOT NULL, english TEXT NOT NULL, original TEXT NOT NULL, seen_at TEXT NOT NULL, "
                 "PRIMARY KEY (section_id, source))")
     con.execute("CREATE TABLE hidden_guesses (work_id TEXT NOT NULL REFERENCES works(id), source TEXT NOT NULL, hidden_by TEXT, "
                 "hidden_at TEXT NOT NULL, PRIMARY KEY (work_id, source))")
@@ -30,9 +30,9 @@ def apply(ctx) -> None:
               if con.execute("SELECT 1 FROM works WHERE id = ? AND removed_at IS NULL", (id,)).fetchone()]
     for work_id, terms in books:
         for chinese, english in terms.items():
-            if con.execute("SELECT 1 FROM replacement_rules WHERE stage = 'translate' AND work_id IS ? AND find_text IN (?, ?)",
+            if con.execute("SELECT 1 FROM replacement_rules WHERE stage = 'translate' AND (work_id IS ? OR work_id IS NULL) AND find_text IN (?, ?)",
                            (work_id, chinese, TRADITIONAL[chinese])).fetchone():
-                continue                  # somebody has chosen a translation already
+                continue                  # somebody has chosen a translation already, for this book or for every book
             con.execute("INSERT INTO replacement_rules (id, stage, work_id, find_text, replace_text, created_at, updated_at) "
                         "VALUES (?, 'translate', ?, ?, ?, ?, ?)", (str(uuid.uuid5(uuid.NAMESPACE_URL, f"read-aloud/glossary/{work_id}/{chinese}")), work_id, chinese, english, ctx.now, ctx.now))
             added += 1

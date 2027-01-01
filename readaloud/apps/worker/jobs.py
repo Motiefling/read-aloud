@@ -45,7 +45,7 @@ def translate_job(lease: Lease, engine: TranslationEngine, vcfg: ValidationConfi
     return TranslateResult(lease_id=lease.lease_id, blocks=[Block(id=b, text=t) for b, t in out.blocks],
                            calls=CallStats(count=st["count"], retries=st["retries"], tokens=st["tokens"], seconds=st["seconds"]),
                            engine=EngineInfo(id=engine.id, version=engine.version()), warnings=out.warnings[:20],
-                           guesses=[TermGuess(source=g.source, times=g.times, context=g.context, english=g.english) for g in out.guesses])
+                           guesses=[TermGuess(source=g.source, times=g.times, context=g.context, english=g.english, original=g.original) for g in out.guesses])
 
 
 def titles_job(lease: Lease, engine: TranslationEngine, normalize: Callable[[str], str] | None):

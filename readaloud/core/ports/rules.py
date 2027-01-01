@@ -17,6 +17,7 @@ class Guess:
     context: str             # the Chinese around it, at one place
     english: str             # what the model wrote there
     chapters: int = 1
+    original: str = ""       # the word in the site's characters, if those are others
 
 
 class RuleRepository(Protocol):

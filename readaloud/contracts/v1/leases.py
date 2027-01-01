@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from .common import Message, Part
 from .voice import VoicePresetV1
@@ -46,7 +46,8 @@ class TranslateInput(Part):
     target_lang: str
     blocks: list[Block]
     pre_rules_applied: bool = True
-    glossary: list[PinnedTerm] = []       # the book's own before those for every book
+    # The book's own before those for every book. Servers from before the glossary send null.
+    glossary: Annotated[list[PinnedTerm], BeforeValidator(lambda v: [] if v is None else v)] = []
 
 
 class SentenceRef(Part):

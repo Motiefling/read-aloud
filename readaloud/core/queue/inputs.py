@@ -9,7 +9,7 @@ from typing import Iterable, Sequence
 from ...base.models import ReplacementRule, SectionDoc, VoicePreset
 from ...contracts.v1 import Block, PinnedTerm, RenderInput, SentenceRef, TranslateInput, VoicePresetV1
 from ..glossary import split_rules
-from ..rules.replacements import Rule, apply_pre_replacements
+from ..rules.replacements import Rule
 from ..stages import speech_prep
 from ..stages.source_text import to_translate
 
@@ -27,11 +27,8 @@ def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lan
     """Source blocks with the translate-stage rules already applied (``pre_rules_applied``), and the
     pinned terms beside them. A worker that doesn't know those gets them as it used to: put into the text."""
     pairs = _pairs(rules)
-    blocks = to_translate(doc, pairs, junk)
-    terms = pinned_terms(pairs)
-    if not knows_glossary:
-        pinned = split_rules(pairs)[0]
-        blocks, terms = [Block(id=b.id, text=apply_pre_replacements(b.text, pinned)) for b in blocks], []
+    blocks = to_translate(doc, pairs, junk, terms_in_text=not knows_glossary)
+    terms = pinned_terms(pairs) if knows_glossary else []
     return TranslateInput(source_lang=doc.source.lang, target_lang=target_lang, pre_rules_applied=True,
                           blocks=[Block(id=b.id, text=b.text) for b in blocks], glossary=terms)
 
