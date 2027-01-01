@@ -84,7 +84,8 @@ class Worker:
         if self.gaming.paused:
             return "paused"
         caps = WorkerCapabilities(engine_id=self.engine.id, supports_batching=True,
-                                  supports_token_block=self.engine.capabilities.supports_token_block, supports_titles=True)
+                                  supports_token_block=self.engine.capabilities.supports_token_block, supports_titles=True,
+                                  supports_glossary=True)
         leases = self.source.lease("translate", self.lease_limit, self.long_poll_s, caps)
         if not leases:
             return "idle"

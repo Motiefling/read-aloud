@@ -15,7 +15,15 @@ from typing import Protocol
 class EngineCapabilities:
     supports_batching: bool = False       # many requests in flight at once
     supports_token_block: bool = False    # can forbid CJK tokens at sampling time
+    reports_forced_choices: bool = False  # can tell where that changed what the model would have written
     max_concurrency: int = 1
+
+
+@dataclass(frozen=True)
+class ForcedChoice:
+    """A place where the model's first choice was Chinese, which the token block forbids."""
+    at: int                               # position in the result's text
+    wanted: bytes                         # UTF-8; a rare character may come in pieces, and then this is the first
 
 
 @dataclass(frozen=True)
@@ -28,6 +36,7 @@ class GenerationRequest:
     max_tokens: int = 4096
     seed: int | None = None
     token_block: bool = False
+    report_forced: bool = False
     tag: dict = field(default_factory=dict, compare=False)   # caller's bookkeeping, echoed back
 
 
@@ -37,6 +46,7 @@ class GenerationResult:
     finish_reason: str | None = None      # 'stop', 'length', ...
     output_tokens: int = 0
     seconds: float = 0.0
+    forced: tuple[ForcedChoice, ...] = ()
 
 
 class EngineUnavailable(RuntimeError):

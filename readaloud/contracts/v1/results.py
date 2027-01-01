@@ -23,6 +23,15 @@ class EngineInfo(Part):
     version: str = ""
 
 
+class TermGuess(Part):
+    """A word the model wanted to leave in Chinese and had to guess in English."""
+    source: str
+    times: int = Field(1, ge=1)
+    context: str = ""               # the Chinese around it
+    english: str = ""               # what the model wrote there
+    original: str = ""              # ``source`` in the site's characters, if those are others (traditional)
+
+
 class TranslateResult(Message):
     type: Literal["translate_result"] = "translate_result"
     lease_id: str
@@ -30,6 +39,7 @@ class TranslateResult(Message):
     calls: CallStats = CallStats()
     engine: EngineInfo
     warnings: list[str] = []
+    guesses: list[TermGuess] = []
 
 
 class TitlesResult(Message):
