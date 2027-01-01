@@ -1502,7 +1502,7 @@ This changes decision 7, which made every tag personal: after D44 each person co
 
 ### D53 (2027-01-01): The glossary
 
-**Asked by Port and Alan:** names and terms should be translated the same way every time ("Nascent Soul", not "Core Formation"; "Master Feng", not "Master Wind"), and the places where the token block forced a guess should be
+**Asked for:** names and terms should be translated the same way every time ("Nascent Soul", not "Core Formation"; "Master Feng", not "Master Wind"), and the places where the token block forced a guess should be
 listed, to find the terms that need it. How it was measured is in [PERF_LOG](PERF_LOG.md#2027-01-01-pinned-translations-and-the-words-the-block-forces-p2-d53).
 
 - **A glossary entry is a translation fix.** The rules that were already there (shared, per book or for every book) cover it, so there is no second list to keep. A fix from Chinese to English is now *shown to the model* as

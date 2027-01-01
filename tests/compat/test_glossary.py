@@ -107,10 +107,10 @@ def test_0014_adds_the_first_terms_but_not_over_somebodys_own(tmp_path):
     data.mkdir()
     fixture_data.seed(db, data)
     migrate(db, now="2026-01-01 00:00:00", options=IMPORT_OPTIONS, target=11)
-    alans_book = "34b448b7-61a8-4641-a5e5-d9f35cbaa351"
+    the_book = "34b448b7-61a8-4641-a5e5-d9f35cbaa351"
     con = sqlite3.connect(db)
     con.execute("UPDATE works SET removed_at = NULL WHERE id = 'novel-long'")
-    con.execute("INSERT INTO works (id, title, source_lang, kind, created_at, updated_at) VALUES (?, 'x', 'zh', 'web_serial', '', '')", (alans_book,))
+    con.execute("INSERT INTO works (id, title, source_lang, kind, created_at, updated_at) VALUES (?, 'x', 'zh', 'web_serial', '', '')", (the_book,))
     con.execute("INSERT INTO replacement_rules (id, stage, work_id, find_text, replace_text, created_at, updated_at) "
                 "VALUES ('mine', 'translate', NULL, '元嬰', 'Infant Soul', '', '')")
     con.commit()
@@ -120,4 +120,4 @@ def test_0014_adds_the_first_terms_but_not_over_somebodys_own(tmp_path):
                         "AND (created_by IS NULL AND created_at = '2026-01-01 00:00:00' OR id = 'mine')").fetchall()
     assert {r[:2] for r in rules if r[2] is None} >= {("元嬰", "Infant Soul"), ("梼杌", "Taowu")}
     assert ("元婴", "Nascent Soul", None) not in rules
-    assert {r[0] for r in rules if r[2] == alans_book} == {"张逸风", "张大师", "风大师"}
+    assert {r[0] for r in rules if r[2] == the_book} == {"张逸风", "张大师", "风大师"}

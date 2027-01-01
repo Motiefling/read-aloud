@@ -3,7 +3,7 @@
 ``term_guesses`` holds, per chapter, the words the model wanted to leave in Chinese and had to guess in English: candidates
 for pinned terms. ``hidden_guesses`` remembers the ones somebody took off a book's list.
 
-Pinned terms are translate-stage replacement rules, so they need no table. The first ones come from Alan's review of
+Pinned terms are translate-stage replacement rules, so they need no table. The first ones come from a listener's review of
 2026-12-11. They are ordinary rules from here on: changed or deleted in the app, they stay that way.
 """
 

@@ -103,7 +103,7 @@ already turned the model away from Chinese, which are guesses just the same. Cos
 Most frequent without a glossary: 瀚沙幻域 (15), 裂天之痕 (14), 玄级 (13), 元婴 (7), 梼杌 (6). With it, the last two are gone.
 
 **Caveats.** A hit means the fixed words are in the paragraph, not that the sentence is right, and a miss can be a correct "he". Small set: the five terms come from two of the seven books, and Master Feng from 3 samples.
-The ways to pin were compared on chapters that overlap the regression set. Whether the English reads better is for Alan to judge.
+The ways to pin were compared on chapters that overlap the regression set. Whether the English reads better is for a listener to judge.
 
 ### 2026-12-31: chapters with cut paragraphs (D43)
 
