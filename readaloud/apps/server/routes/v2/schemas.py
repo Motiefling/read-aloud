@@ -67,6 +67,8 @@ class HideSkippedIn(BaseModel):
 
 
 class WorkDetail(WorkSummary):
+    number_offset: int = Field(description="what shown_number adds to number in this book")
+    last_number: int | None = Field(None, description="shown_number of the last chapter")
     skipped: SkippedOut
     start: int = Field(description="the ordinal the book starts at for somebody who hasn't begun: after the skipped chapters")
     sources: list[SourceOut]
@@ -101,7 +103,8 @@ class SectionOut(BaseModel):
     id: str
     work_id: str
     ordinal: int = Field(description="reading order, 1..n")
-    number: int | None = Field(None, description="the source's chapter number (may have gaps)")
+    number: int | None = Field(None, description="what notes, read marks and routes call it: counted as the chapters arrived (may have gaps)")
+    shown_number: int | None = Field(None, description="the number to show: in a book added from a later chapter, the one its titles say")
     label: str | None = None
     title: str | None = None
     title_translated: str | None = None
@@ -205,6 +208,7 @@ class CorrectedOut(BaseModel):
 class ProgressOut(BaseModel):
     section_id: str
     number: int | None = None
+    shown_number: int | None = Field(None, description="the number to show: in a book added from a later chapter, the one its titles say")
     position_s: float
     speed: float
     block_id: str | None = None
@@ -290,6 +294,8 @@ class LibraryEntryOut(BaseModel):
     preset_hash: str | None = Field(None, description="the narration the user hears; null: the work has only one")
     progress: ProgressOut | None = None
     sections: int
+    number_offset: int = Field(description="what shown_number adds to number in this book")
+    last_number: int | None = Field(None, description="shown_number of the last chapter")
     status_counts: dict[str, int]
     problem: str | None = Field(None, description="as in /works/{id}")
 

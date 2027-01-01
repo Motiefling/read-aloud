@@ -10,7 +10,7 @@ import { toast } from "../parts/toast.js";
 import { player } from "../player/player.js";
 
 const drafts = new Map(); // work id -> text not saved yet, so leaving the page doesn't lose it
-const about = (number) => (number === null ? "The whole book" : `Chapter ${count(number)}`);
+const about = (number, offset) => (number === null ? "The whole book" : `Chapter ${count(number + offset)}`);
 
 /** The address can name a chapter, for a note about that one. */
 export function notes({ args: [workId, asked], signal }) {
@@ -21,10 +21,10 @@ export function notes({ args: [workId, asked], signal }) {
       const [b, found] = await Promise.all([api.book(workId), api.notes(workId)]);
       if (signal.aborted) return;
       const here = player.book?.work_id === workId ? player.section.number : b.progress?.number;
-      const list = h("ul", {}, found.map((note) => item(note, workId, load)));
+      const list = h("ul", {}, found.map((note) => item(note, b, load)));
       const start = {
         chapter_number: asked ? Number(asked) : null, chapter: asked ? Number(asked) : here ?? null,
-        title: "", body: drafts.get(workId) ?? "", shared: false,
+        offset: b.number_offset, title: "", body: drafts.get(workId) ?? "", shared: false,
       };
       const write = editor(start, {
         label: "New note", name: "Save note", typing: (text) => drafts.set(workId, text),
@@ -55,7 +55,7 @@ function editor(note, { label, name, save, cancel, typing }) {
   const shared = h("input", { type: "checkbox", checked: note.shared });
   const choice = h("div", { class: "choices start", role: "group", "aria-label": "What the note is about" });
   const show = () => choice.replaceChildren(...[null, ...(note.chapter === null ? [] : [note.chapter])].map((n) =>
-    pill(about(n), n === number, () => { number = n; show(); })));
+    pill(about(n, note.offset), n === number, () => { number = n; show(); })));
   show();
   const submit = h("button", { class: "btn main" }, name);
   return h("form", {
@@ -71,19 +71,19 @@ function editor(note, { label, name, save, cancel, typing }) {
   h("div", { class: "row" }, cancel && button("Cancel", { onclick: cancel }), submit));
 }
 
-function item(note, workId, reload) {
+function item(note, { work_id: workId, number_offset: offset }, reload) {
   const el = h("li", {});
   const { chapter_number, title, body, shared } = note;
   const from = note.mine ? shared && "shared" : `from ${note.author.split("@")[0]}`;
   const read = () => el.replaceChildren(...[
-    h("p", { class: "muted" }, [about(chapter_number), from].filter(Boolean).join(", ")),
+    h("p", { class: "muted" }, [about(chapter_number, offset), from].filter(Boolean).join(", ")),
     title && h("h2", {}, title), body && h("p", { class: "words" }, body),
     note.mine && h("div", { class: "tools" },
       h("button", { class: "word", type: "button", onclick: edit }, "Edit"),
       h("button", { class: "word", type: "button", onclick: remove }, "Delete")),
   ].filter(Boolean));
   const edit = () => {
-    el.replaceChildren(editor({ ...note, chapter: chapter_number }, {
+    el.replaceChildren(editor({ ...note, chapter: chapter_number, offset }, {
       label: "Note", name: "Save", cancel: () => { read(); el.querySelector("button").focus(); },
       save: async (changed) => { if (await act(api.changeNote(note.id, changed), "Note saved")) reload(); },
     }));

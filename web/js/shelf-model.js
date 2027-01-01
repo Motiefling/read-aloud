@@ -62,22 +62,24 @@ export const size = (b) => (b.sections ? `${count(b.sections)} ${b.sections === 
 /** The line under a small cover. */
 export function note(b) {
   if (!made(b)) return fetching(b);
-  if (b.progress?.number) return b.progress.number > b.sections ? `Chapter ${count(b.progress.number)}` : `${count(b.progress.number)} of ${count(b.sections)}`;
+  if (b.progress) return whereIn(b);
   if (ready(b) < made(b)) return `${count(ready(b))} of ${count(made(b))} ready`;
   return b.sections === 1 ? "Not started" : `${count(b.sections)}, not started`;
 }
 
-/** "Chapter 12 of 100". Sites skip numbers, so the last chapters can be numbered past the total. */
-function chapterOf(number, total) {
-  if (!number) return `${count(total)} chapters`;
-  return `Chapter ${count(number)}${number <= total ? ` of ${count(total)}` : ""}`;
+/** "Chapter 430 of 500": the chapter somebody is on and the last one there is, by the numbers in the chapter list. Never
+ *  how many were heard, or are ready. */
+function whereIn({ progress, last_number: last, sections }, chapter = "Chapter") {
+  const number = progress.shown_number ?? progress.number;
+  if (sections === 1 || !number) return "Started";
+  return `${chapter} ${count(number)}${number <= last ? ` of ${count(last)}` : ""}`;
 }
 
 /** The line under the title on the book page. */
 export function summary(b) {
   if (!b.sections) return b.problem || fetching(b); // why its site doesn't give it
-  const lines = [chapterOf(b.progress?.number, b.sections)];
-  if (ready(b) < made(b)) lines.push(`${count(ready(b))} ready to play`);
+  const lines = [b.progress ? whereIn(b, "You’re on chapter") : size(b)];
+  if (ready(b) < made(b)) lines.push(`${count(ready(b))} ${ready(b) === 1 ? "chapter" : "chapters"} ready to play`);
   if (b.problem) lines.push(b.problem.replace(/\.$/, "")); // it has some chapters, and its site doesn't give the next
   if (b.visibility === "private") lines.push("Only you can see this");
   return `${lines.join(". ")}.`;
@@ -85,10 +87,10 @@ export function summary(b) {
 
 /** The lines beside the big cover. `section` arrives later, or never: the book still shows. */
 export function place(b, section) {
-  const { number, position_s: at, speed: rate } = b.progress;
+  const { position_s: at, speed: rate } = b.progress;
   const duration = section?.render?.duration_s;
   return [
-    chapterOf(number, b.sections),
+    whereIn(b),
     duration ? `${timeLeft(duration, at, rate)} at ${speed(rate)}` : "",
   ];
 }

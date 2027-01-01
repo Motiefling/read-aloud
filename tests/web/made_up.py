@@ -66,14 +66,15 @@ def silence(seconds):
 class Server:
     """Answers /api for one book and remembers what was sent."""
 
-    def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
+    def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0, offset=0):
+        self.offset = offset    # the book was added from a later chapter
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
         self.catalog_tags = ["chinese"]
         self.timed, self.left_out = True, None
         self.hidden = 0    # how many chapters at the start a list without the skipped ones leaves out
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
-        self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
+        self.progress = at and {"section_id": f"s{at}", "number": number(at), "shown_number": number(at) + self.offset, "position_s": position, "speed": speed,
                                 "block_id": None, "updated_at": "2026-12-30"}
         page.route(re.compile(r"/api/"), self.answer)
 
@@ -96,8 +97,9 @@ class Server:
 
     def section(self, ordinal):
         s = section(ordinal, self.audio_s)
+        s |= {"shown_number": s["number"] + self.offset}
         return s if ordinal not in self.ready else {**section(1, self.audio_s), **{
-            k: s[k] for k in ("id", "ordinal", "number", "title_translated")}, "status": "audio_ready"}
+            k: s[k] for k in ("id", "ordinal", "number", "shown_number", "title_translated")}, "status": "audio_ready"}
 
     def reply(self, route):
         req, url = route.request, urlparse(route.request.url)
@@ -107,10 +109,10 @@ class Server:
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
                 "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],
-                "sections": TOTAL, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
+                "sections": TOTAL, "number_offset": self.offset, "last_number": number(TOTAL) + self.offset, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
         work |= self.work
         entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "catalog_tags": self.catalog_tags, "preset_hash": None,
-                 "progress": self.progress, "sections": work["sections"], "status_counts": work["status_counts"]}
+                 "progress": self.progress, "sections": work["sections"], "number_offset": self.offset, "last_number": work["last_number"], "status_counts": work["status_counts"]}
         if path.endswith("/sections"):
             q = parse_qs(url.query)
             offset, limit = int(q["offset"][0]), int(q["limit"][0])

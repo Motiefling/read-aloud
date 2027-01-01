@@ -91,6 +91,8 @@ renumbered.
 - **D52:** built and live (2027-01-01, afternoon) ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
+- **D54:** built, not live ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter. Open: numbers that drift from the titles
+  inside a book.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1671,3 +1673,25 @@ guess is what is in doubt).
 The matching is by characters, so a short term can match inside a longer word; the longest entry is listed with it. A guess is reported as the piece of Chinese the model was about to write, which is not always the whole word.
 
 **Tests:** `tests/unit/core/test_glossary.py`, `tests/unit/translation/test_forced_choices.py`, `tests/compat/test_glossary.py`, `tests/web/test_notes_words.py`.
+
+### D54 (2027-01-01): The chapter you are on
+
+**Asked for (Trello: "Show read count on main screen"; Port):** the shelf should say which chapter somebody is on, "430 of 500" and not "30 of 100" for a novel added from chapter 400, and nobody should take it for the number of chapters
+that are finished processing.
+
+**Looked at first** (development copy of 2026-12-12: 121 books, 130,870 chapters): chapters are numbered in the order they arrive. Two books were added by the link of a later chapter, and begin with "chapter 426" and "chapter 431" as
+number 1. So the shelf, the chapter list and the player all said 30 for chapter 455. Books started with a chapter number (D49) are right already, because the skipped ones are listed.
+
+**What changed:**
+- `core/numbering.py`: what the first of a book's titles says, less its stored number, is added to every number that is shown: shelf, book page, chapter list, "Jump to", menus, notes, player. It is worked out when asked, not stored, so the two
+  books are right at once and there is no migration. Never less than 0, and 0 if one of the first five chapters says a smaller number (some books have their newest chapter first).
+- **The stored number stays** what notes, read marks and the routes go by. /api/v2 has `shown_number` beside `number`, and `number_offset` and `last_number` for the book. Skipped chapters are asked for by the number shown.
+- **"of 500" is the last chapter's number,** no longer how many chapters there are. So books whose site skips numbers have a total again.
+- **Words:** "Chapter 430 of 500" on the shelf instead of "430 of 500", "You’re on chapter 430 of 500. 60 chapters ready to play." on the book page. Counts of finished chapters always say "ready".
+- **Without usable numbers** the place in the list counts, as the chapter list shows it: files, and titles that say no number. A book of one chapter says "Started". Only some chapters of a file keep the numbers of the whole (D40).
+
+**Limit, and open:** inside a long book the number still drifts from the titles, because notices and double chapters count too. Of 120,221 chapters whose title says a number, 53,225 (44%) agree, 33,196 are off by 1 to 5, and 17,131 (14%)
+by more than 20; that includes the two books above, which this fixes to within a few. The shelf, the list and the player agree with each other, but the title read aloud (D52) can say another number. Showing each title's own number would fix that, but the list
+would no longer count up in books that begin at 1 again in each volume, and "Jump to" relies on it.
+
+**Tests:** `tests/unit/core/test_numbering.py`, `tests/compat/test_numbering.py`, `tests/web/test_shelf.py`, `tests/web/test_book.py`.

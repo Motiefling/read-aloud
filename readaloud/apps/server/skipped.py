@@ -78,9 +78,9 @@ def ask_for(s, d: ServerDeps, uid: str, work: Work, now: str, chapters: str | No
     before everything else; the others follow when somebody gets near them, or with the rest of a book made whole."""
     from .routes.compat.common import ensure_queued      # it imports what imports this
 
-    there = s.works.skipped(work.id)
-    part = part_of("chapter", chapters, max(x.number or 0 for x in there), "book") if chapters and there else None
-    wanted = [x for x in there if part is None or x.number in part.numbers]
+    there, shown = s.works.skipped(work.id), s.works.numbering([work.id])[work.id].shown
+    part = part_of("chapter", chapters, max(shown(x.number) or 0 for x in there), "book") if chapters and there else None
+    wanted = [x for x in there if part is None or shown(x.number) in part.numbers]
     if not wanted:
         return 0
     s.library.ensure_user(uid, now)

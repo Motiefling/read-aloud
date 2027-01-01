@@ -25,7 +25,8 @@ def _entry(work, tags=(), number=None, at="2026-12-01", position=0, added="2026-
                            "speed": 2.0, "block_id": None, "updated_at": at}
     shown = {k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}
     return {"work_id": work["id"], **shown, "added_at": added, "tags": list(tags), "preset_hash": None,
-            "cover_url": work.get("cover_url"), "progress": progress, "sections": work["sections"], "status_counts": work["status_counts"]}
+            "cover_url": work.get("cover_url"), "progress": progress, "sections": work["sections"],
+            "number_offset": 0, "last_number": work["sections"], "status_counts": work["status_counts"]}
 
 
 SAY = _work("say", "Strongest Abandoned Young Master", "最強棄少", 2384, 1310)
@@ -96,7 +97,23 @@ def test_resume_is_for_the_last_book_played(page, site):
     expect(now).to_contain_text("7 min left at 2x")
     expect(now.get_by_role("button", name="Resume")).to_be_visible()
     assert _titles(page) == ["Journey to the West", "Investiture of the Gods", "On Liberty"]
-    assert page.locator(".books .muted").all_text_contents() == ["40 of 100", "38 of 100 ready", "5, not started"]
+    assert page.locator(".books .muted").all_text_contents() == ["Chapter 40 of 100", "38 of 100 ready", "5, not started"]
+
+
+def test_the_count_is_the_chapter_somebody_is_on(page, site):
+    """By the book's own numbers, never how many were heard or are ready."""
+    def one(id, sections, number, offset=0, last=None):
+        work = _work(id, id, None, sections, 35)
+        entry = _entry(work, number=number)
+        entry["progress"]["shown_number"] = number and number + offset
+        return work, entry | {"number_offset": offset, "last_number": last or sections + offset}
+    unnumbered = one("unnumbered", 8, 3)
+    unnumbered[1]["progress"] |= {"number": None, "shown_number": None}
+    _shelf(page, site, [(SAY, _entry(SAY, number=1126, at="2026-12-30")), one("later", 101, 31, offset=399),
+                        one("skipped", 500, 430), one("gaps", 90, 95, last=97), one("file", 1, 1), unnumbered])
+    notes = dict(zip(_titles(page), page.locator(".books .muted").all_text_contents()))
+    assert notes == {"later": "Chapter 430 of 500", "skipped": "Chapter 430 of 500", "gaps": "Chapter 95 of 97",
+                     "file": "Started", "unnumbered": "Started"}
 
 
 def test_resume_still_works_without_the_time_left(page, site):
@@ -199,7 +216,7 @@ def test_a_book_with_some_chapters_says_why_there_are_no_more(page, site):
         s.acquire.request(work.id, remaining=None, start_url=None, requested_by=None, now="2026-01-02 00:00:00")
         s.acquire.waits(work.id, "The site is busy. This goes on by itself.")
     page.goto(f"{site}/#/book/{work.id}")
-    page.get_by_text(re.compile(r"Chapter.* of .*The site is busy\. This goes on by itself\.")).wait_for()
+    page.get_by_text(re.compile(r"(chapter .* of |\d chapters?\.|Started).*The site is busy\. This goes on by itself\.")).wait_for()
     with site.deps.store.session() as s:
         s.acquire.finish(work.id, "done", "2026-01-02 00:00:00")
 
