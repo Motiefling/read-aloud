@@ -183,6 +183,31 @@ class ListenedThroughOut(BaseModel):
     marked: int = Field(description="how many sections weren't marked before")
 
 
+class BookmarkOut(BaseModel):
+    site: str = Field(description="e.g. example.com")
+    url: str = Field(description="where to open it: the address as it was added")
+    supported: bool = Field(description="the site can be read by now, so a retry would put the book in the queue")
+
+
+class BookmarkIn(BaseModel):
+    url: str = Field(max_length=2000)
+    title: str | None = Field(None, max_length=300)
+
+
+class BookmarkedOut(BaseModel):
+    work_id: str
+    known: bool = Field(description="the link was kept before")
+
+
+class TryAgainIn(BaseModel):
+    work_ids: list[str] = Field(min_length=1, max_length=1000)
+
+
+class TriedOut(BaseModel):
+    queued: list[str]
+    unsupported: list[str] = Field(description="their site still can't be read; nothing changed")
+
+
 class LibraryEntryOut(BaseModel):
     work_id: str
     title: str
@@ -194,6 +219,7 @@ class LibraryEntryOut(BaseModel):
     cover_url: str | None = None
     added_at: str
     tags: list[str]
+    bookmark: BookmarkOut | None = Field(None, description="only a link so far: nothing was fetched from its site")
     preset_hash: str | None = Field(None, description="the narration the user hears; null: the work has only one")
     progress: ProgressOut | None = None
     sections: int

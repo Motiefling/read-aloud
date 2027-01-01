@@ -29,6 +29,14 @@ def canonical_url(url: str, aliases: Mapping[str, str] | None = None) -> str:
     return f"https://{source_of(url, aliases)}{path}"
 
 
+def bookmark_url(url: str) -> str:
+    """The same for a site nobody has written an adapter for. Any part of the address can be what names the book there
+    (``novel.php?id=12``, ``#/book/12``), so the query stays, and so does a fragment that is a path."""
+    parts = urlsplit(url.strip())
+    return (canonical_url(url) + (f"?{parts.query}" if parts.query else "")
+            + (f"#{parts.fragment}" if parts.fragment.startswith(("/", "!")) else ""))
+
+
 def is_alias(url: str, aliases: Mapping[str, str] | None) -> bool:
     """The URL's host is an alias domain (its identity uses another host)."""
     return source_of(url) != source_of(url, aliases)

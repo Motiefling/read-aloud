@@ -15,7 +15,10 @@ export function addSheet(added) {
   const go = h("button", { class: "btn main", disabled: true }, "Add to shelf");
   let adding = false;
   const say = (words) => { wrong.textContent = words; };
-  const check = () => { go.disabled = adding || !ways[way].ready(); };
+  const check = () => {
+    go.disabled = adding || !ways[way].ready();
+    if (!adding) go.textContent = ways[way].button?.() ?? "Add to shelf";
+  };
 
   // Both are made once and kept, so looking at the other one loses nothing.
   const ways = Object.fromEntries(Object.entries(WAYS).map(([k, { make }]) => [k, make({ say, check: () => check() })]));
@@ -37,13 +40,12 @@ export function addSheet(added) {
     say("");
     go.textContent = "Adding";
     try {
-      const { workId, known, scanPages } = await ways[way].add();
+      const { workId, known, scanPages, words } = await ways[way].add();
       close();
-      toast(known ? ways[way].known : scanPages ? "Added. It’s a scan, so its pages are read first. The book’s page shows how far it is." : "Added to your shelf and the queue",
+      toast(words ?? (known ? ways[way].known : scanPages ? "Added. It’s a scan, so its pages are read first. The book’s page shows how far it is." : "Added to your shelf and the queue"),
         { name: "Open", go: () => { location.hash = `#/book/${encodeURIComponent(workId)}`; } });
       added?.();
     } catch (error) {
-      go.textContent = "Add to shelf";
       adding = false;
       check();
       say(explain(error)); // a toast would be hidden behind the sheet

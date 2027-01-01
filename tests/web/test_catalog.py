@@ -115,17 +115,15 @@ def test_a_late_answer_to_an_older_search_is_dropped(page, site):
     expect(page.locator(".catalog h2")).to_have_text(["new 0"])
 
 
-def test_only_links_from_known_sites_can_be_added(page, site):
+def test_only_web_addresses_can_be_added(page, site):
     _open(page, site)
     sheet = _add_sheet(page)
     expect(sheet).to_contain_text("Works with funs.me and dxmwx.org.")
     link, go = sheet.get_by_label("Link to the book"), sheet.get_by_role("button", name="Add to shelf")
-    for text, fine in [("", False), ("not a link", False), ("https://example.com/book/1", False), ("javascript:alert(1)", False),
+    for text, fine in [("", False), ("not a link", False), ("javascript:alert(1)", False),
                        ("https://funs.me/book/1.html", True), ("www.fun8.us/book/1.html", True)]:
         link.fill(text)
         assert go.is_enabled() == fine, text
-    link.fill("https://example.com/book/1")
-    expect(sheet.get_by_role("alert")).to_have_text("Books can’t be added from example.com yet.")
     link.fill("https://funs.me/book/1.html")
     for many, fine in [("0", False), ("x", False), ("1.5", False), ("20", True)]:
         sheet.get_by_label("How many chapters").fill(many)

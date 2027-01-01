@@ -7,6 +7,7 @@ import { count } from "../format.js";
 import { pill } from "../parts/buttons.js";
 import { aheadSheet } from "../parts/ahead-sheet.js";
 import { ask, menu, sheet } from "../parts/sheet.js";
+import { tried } from "../shelf-model.js";
 import { toast } from "../parts/toast.js";
 import { voiceSheet } from "../parts/voice-sheet.js";
 import { player } from "../player/player.js";
@@ -16,8 +17,11 @@ const goTo = (hash) => () => { location.hash = hash; };
 const isFile = (b) => b.kind.startsWith("upload_");
 const isTranslated = (b) => b.source_lang !== b.target_lang;
 
+/** A novel none of whose chapters could be fetched, or a bookmark. */
+const nothingYet = (b) => !isFile(b) && !b.sections && b.acquire_state === "failed";
+
 /** A novel can always get new chapters; a file has something to choose while some of it isn't ready. */
-const canChoose = (b) => !isFile(b) || b.status_counts.scraped > 0 || b.status_counts.translated > 0;
+const canChoose = (b) => (!isFile(b) && !nothingYet(b)) || b.status_counts.scraped > 0 || b.status_counts.translated > 0;
 
 /** A book from a file starts out private. Whoever added it can change that. */
 const sharing = (b, reload) => (b.visibility === "private"
@@ -34,8 +38,12 @@ function common(b, reload) {
     tags: b.on_shelf && { name: "Tags", short: "Tags", icon: "tag", go: () => tagSheet(b) },
     voice: { name: "Voice", short: "Voice", icon: "voice", go: () => voiceSheet(b, reload) },
     words: { name: "Word fixes", short: "Fixes", icon: "edit", go: goTo(`#/words/${encodeURIComponent(id)}`) },
-    more: !isFile(b) && { name: "Get more chapters", short: "Get more", icon: "fetch", go: more },
+    more: nothingYet(b) ? b.on_shelf && { name: "Retry", short: "Retry", icon: "retry", go: () => retry(b, reload) } : !isFile(b) && { name: "Get more chapters", short: "Get more", icon: "fetch", go: more },
   };
+}
+
+async function retry(b, reload) {
+  if (await act(api.tryAgain([b.work_id]), (answer) => toast(tried(answer)))) reload();
 }
 
 /** The four buttons in the bar. Word fixes takes the place of one this book doesn't have. */
@@ -49,7 +57,7 @@ export function bookMenu(b, reload) {
   const { notes, tags, voice, words, more } = common(b, reload);
   menu(b.title, [
     notes, tags, voice, words, more,
-    !isFile(b) && { name: "Check for new chapters", go: () => {
+    !isFile(b) && !nothingYet(b) && { name: "Check for new chapters", go: () => {
       toast("Checking for new chapters");
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more.go }) : toast("No new chapters yet")));
     } },

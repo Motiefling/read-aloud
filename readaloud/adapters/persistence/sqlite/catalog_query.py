@@ -7,6 +7,7 @@ import sqlite3
 
 from ....base.models import Work
 from . import rows
+from .bookmarks import is_bookmark
 
 _VISIBLE = "w.removed_at IS NULL AND (w.visibility = 'catalog' OR w.added_by = ?)"
 _ORDER = {
@@ -22,9 +23,14 @@ _ORDER = {
 def find(con: sqlite3.Connection, user_id: str, *, text: str | None = None, kind: str | None = None,
          source: str | None = None, source_lang: str | None = None, in_library: bool | None = None,
          tags: list[str] | None = None, without: list[str] | None = None, sort: str = "title", offset: int = 0,
-         limit: int = 100) -> tuple[int, list[Work]]:
-    """(total matching, one page). Tags are the user's own: a work has all of ``tags`` and none of ``without``."""
+         limit: int = 100, hosts: list[str] | None = None) -> tuple[int, list[Work]]:
+    """(total matching, one page). Tags are the user's own: a work has all of ``tags`` and none of ``without``.
+    With ``hosts`` (of the sites that can be read) bookmarks are left out: they are links on somebody's shelf, not books."""
     where, args = [_VISIBLE], [user_id]
+    if hosts is not None:
+        sql, known = is_bookmark(hosts)
+        where.append(f"NOT {sql}")
+        args += known
     if text:
         pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where.append("(w.title LIKE ? ESCAPE '\\' OR w.original_title LIKE ? ESCAPE '\\' "

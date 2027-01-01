@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from .....base.vocab import Visibility
 from .....core.catalog import can_see, visibility_change_refused
+from ...bookmarks import bookmarks, known_hosts
 from .catalog_schemas import CatalogPage, TagCount
 from .schemas import VisibilityIn, WorkSummary
 from .works import deps, user, visible_work, work_summary
@@ -24,7 +25,7 @@ router = APIRouter()
 
 
 @router.get("/catalog", response_model=CatalogPage, summary="Browse the works visible to the caller",
-            description="Catalog works plus the caller's own private ones. Filters combine.")
+            description="Catalog works plus the caller's own private ones, without bookmarks. Filters combine.")
 def browse(http: Request, q: str | None = Query(None, description="text in the title, original title or author"),
            kind: str | None = Query(None, description="web_serial, upload_epub, ..."),
            source: str | None = Query(None, description="the site, e.g. funs.me"),
@@ -38,7 +39,7 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
     with deps(http).store.reading() as s:
         total, works = s.works.catalog(uid, text=q, kind=kind, source=source, source_lang=source_lang,
                                        in_library=in_library, tags=tag, without=without,
-                                       sort=sort, offset=offset, limit=limit)
+                                       sort=sort, offset=offset, limit=limit, hosts=known_hosts(deps(http)))
         counts = s.works.status_counts([w.id for w in works])
         queued = {e.work_id for e in s.queue.entries()}
         shelf = {e.work_id: e for e in s.library.entries(uid)}
@@ -52,7 +53,8 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
 def tags(http: Request):
     uid = user(http)
     with deps(http).store.reading() as s:
-        used = Counter(t for e in s.library.entries(uid) if e.tags and can_see(s.works.get_work(e.work_id), uid) for t in e.tags)
+        links = bookmarks(s, deps(http))
+        used = Counter(t for e in s.library.entries(uid) if e.tags and e.work_id not in links and can_see(s.works.get_work(e.work_id), uid) for t in e.tags)
         return [{"tag": t, "works": n} for t, n in sorted(used.items(), key=lambda x: (-x[1], x[0]))]
 
 
