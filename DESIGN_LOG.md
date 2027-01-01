@@ -78,10 +78,11 @@ renumbered.
   away books with nothing to do is live, and so are chapters ahead of each listener (both 2026-12-31; migration 0009, which only adds a table and an index).
 - **D43:** built and live (2026-12-31) ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
-- **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
-- **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
-- **D46:** built, not live ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
-- **D47:** built, not live ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
+- **D44:** built, live since 2026-12-31 ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
+- **D45:** built, live since 2026-12-31 ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
+- **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
+- **D47:** merged ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
+- **D48:** built, not live ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1479,3 +1480,21 @@ This changes decision 7, which made every tag personal: after D44 each person co
 **In the app:** "Tags" on a book has two parts, "In the catalog" and "Only yours". The catalog shows both on each book.
 
 **Tests:** `tests/compat/test_catalog_tags.py`, `tests/web/test_book.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.
+
+### D48 (2027-01-01): Tags a book gets by itself
+
+**Asked by Port:** fill in the sites' genres as English catalog tags, and give every book a tag for the type of work it is, assigned automatically ("pdf, mobi, epub, light novel").
+
+- **Kind:** "pdf", "epub" or "mobi" for files, "light novel" for books from the web. New books get it when they are added, and migration 0011 gives it to those that are there.
+- **Genre:** from the book page that already gives title and cover, behind a new capability `has_genres` (funs.me and piaotia.com). Books without one are asked about after a server start, one at a time,
+  when no chapters wait, as for covers (D28). ttkan.co and ixdzs8.com turned the cloud container away, so how they write a genre is not known, and they don't declare it.
+- **A shelf of two things is one tag.** In 45 of funs.me's book pages (2027-01-01) there are seven genres, and most name two: 都市言情 (17 of the 45) holds city life and romance. Giving such a book both
+  "urban" and "romance" would be wrong for most, so the tag says "urban & romance". A shelf nobody has put into English gives no tag and is logged.
+- **They are ordinary catalog tags,** so anybody can take one off. `given_tags` remembers what a book was given, so it isn't put back.
+- **Going back** to the version before needs no backup: it doesn't look at `given_tags`. The tags stay on the books.
+
+**Changed snapshots:** the first app's API shows catalog tags too, so five of its compatibility snapshots now have "light novel" on each book, and nothing else differs.
+
+**Rejected:** translating genres with the model (a dozen fixed words need no GPU, and would vary), and working the kind out when tags are shown (then it couldn't be taken off or changed like the others).
+
+**Tests:** `tests/unit/core/test_given_tags.py`, `tests/unit/sources/test_work_info.py`, `tests/compat/test_catalog_tags.py`, `tests/compat/test_acquire_pool.py`, `tests/compat/test_uploads.py`, with SQLite 3.45.1.

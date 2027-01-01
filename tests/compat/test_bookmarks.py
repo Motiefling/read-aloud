@@ -154,7 +154,7 @@ def test_the_bookmarks_tags_go_along_but_private_ones_stay_private(api, private)
         assert api.put(f"/api/v2/works/{id}/visibility", json={"visibility": "private"}).status_code == 200
     api.deps.sites = ["funs.me", "fake.example"]
     book = api.post("/api/novels", json={"url": LINK}, headers=ALAN).json()["novel_id"]
-    assert api.patch(f"/api/v2/works/{book}/tags", json={"add": [f"t{i}" for i in range(19)]}).status_code == 200
+    assert api.patch(f"/api/v2/works/{book}/tags", json={"add": [f"t{i}" for i in range(18)]}).status_code == 200
     _retry(api, id)
     entry = _on_shelf(api, book)
     assert ("road" in entry["catalog_tags"], entry["tags"]) == ((False, ["road"]) if private else (True, []))

@@ -11,6 +11,7 @@ from readaloud.adapters.persistence.sqlite import SqliteStore
 from readaloud.adapters.persistence.sqlite.migrator import migrate
 from readaloud.adapters.storage.datadir import DataDirStore
 from readaloud.apps.server.acquire_pool import AcquirePool
+from readaloud.apps.server.book_info import fill_in, incomplete
 from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.deps import ServerDeps
 from readaloud.base.models import VoicePreset
@@ -28,8 +29,8 @@ def chapter_url(n):
 
 class FakeSite:
     id = "fake.example"
-    capabilities = SourceCapabilities(has_toc=True, has_cover=True)
-    info, picture = WorkInfo("燈", "https://fake.example/7.jpg"), b"\xff\xd8\xff picture"
+    capabilities = SourceCapabilities(has_toc=True, has_cover=True, has_genres=True)
+    info, picture = WorkInfo("燈", "https://fake.example/7.jpg", ("都市言情",)), b"\xff\xd8\xff picture"
 
     def __init__(self, n_chapters=6, fail_at=None):
         self.n, self.fail_at, self.fetched, self.asked = n_chapters, fail_at, [], []
@@ -195,6 +196,24 @@ def test_a_book_without_a_usable_cover_still_gets_its_chapters(tmp_path, trouble
     with TestClient(create_app(d, run_startup_hook=False, pwa_dir=tmp_path / "none", run_acquire_pool=False)) as c:
         assert c.get(f"/api/v2/works/{nid}", headers=ALAN).json()["cover_url"] is None
         assert c.get(f"/api/v2/works/{nid}/cover", headers=ALAN).status_code == 404
+
+
+def test_a_book_gets_the_genre_of_its_site_as_a_tag_once(tmp_path):
+    site = FakeSite()
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path)
+    drain(d, site)
+    with d.store.session() as s:
+        assert s.works.tags(nid)[nid] == ["light novel", "urban & romance"]
+        s.works.set_tags(nid, [])                                          # somebody takes them off
+    assert nid not in [w for w, _ in incomplete(d)]
+    site.info = WorkInfo("燈", None, ("其他",))                              # a shelf without English
+    with d.store.session() as s:
+        other = next(w.id for w in s.works.list_works() if w.id != nid)
+    assert asyncio.run(fill_in(d, site, other))
+    with d.store.reading() as s:
+        assert nid not in s.works.tags() and not any("&" in t for t in s.works.tags(other).get(other, []))
+    assert other in [w for w, _ in incomplete(d)]                          # asked again after the next start
 
 
 def test_a_book_still_without_a_cover_is_asked_about_again_after_a_start(tmp_path):

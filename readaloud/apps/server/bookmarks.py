@@ -9,12 +9,14 @@ from ...base.ids import new_id
 from ...base.models import Work, WorkSource
 from ...base.vocab import AcquireState, Visibility, WorkKind
 from ...core.catalog import can_see, default_visibility
+from ...core.given_tags import kind_tags
 from ...core.ports.works import Bookmark
 from ...core.sources.identity import bookmark_url, canonical_url, source_of
 from ...core.tags import joined
 from .ahead import rest_first
 from .book_info import UNTITLED
 from .deps import ServerDeps
+from .give_tags import give_tags
 from .narration import start_narration
 
 
@@ -41,6 +43,7 @@ def keep(s, d: ServerDeps, uid: str, url: str, title: str | None, now: str) -> t
                     visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid)
         s.works.save_work(work)
         s.works.add_source(WorkSource(work.id, site, identity, url))
+        give_tags(s, work.id, kind_tags(work.kind))
     elif title and work.title in ("", UNTITLED):
         work = replace(work, title=title, updated_at=now)
         s.works.save_work(work)
@@ -74,10 +77,10 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
     elif (same.id != work_id and can_see(same, uid)      # somebody added the book itself meanwhile
           and any(bookmark_url(x.added_url or x.identity, d.site_aliases) == full for x in s.works.sources(same.id))):
         kept = s.library.add_entry(uid, same.id, now)
-        tags, own = s.works.tags(work_id).get(work_id, []), entry.tags
+        tags, own, there = s.works.tags(work_id).get(work_id, []), entry.tags, s.works.tags(same.id).get(same.id, [])
         if work.visibility is Visibility.PRIVATE:        # nobody else saw these, and nobody else should now
-            tags, own = [], (*own, *tags)
-        s.works.set_tags(same.id, joined(s.works.tags(same.id).get(same.id, []), tags))
+            tags, own = [], (*own, *(t for t in tags if t not in there))
+        s.works.set_tags(same.id, joined(there, tags))
         s.library.set_tags(kept.id, joined(kept.tags, own))
         s.library.remove_entry(uid, work_id, now)
         try_again(s, d, uid, same.id, now)               # it may have failed too

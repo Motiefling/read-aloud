@@ -59,3 +59,12 @@ def test_piaotia_takes_the_picture_of_this_book(url):
     assert (got.title, got.cover_url) == ("燈", "https://www.piaotia.com" + own)
     assert asked == ["https://www.piaotia.com/bookinfo/9/12.html"]
     assert info("piaotia.com", url, "<title>燈</title>")[0].cover_url is None
+
+
+def test_the_genre_in_the_sites_own_words():
+    got, _ = info("funs.me", "https://funs.me/book/12.html", '<img src="/s.gif"> 小說分類：<a href=/romance/><font>都市言情</font></a>\n　<a href="#">分享</a>')
+    assert got.genres == ("都市言情",)
+    nested = "<li><a>其他类型</a></li><table><tr><td><table><tr><td>类&nbsp;&nbsp;&nbsp; 别：玄幻魔法</td><td>作 者：某</td></tr></table></td></tr></table>"
+    got, _ = info("piaotia.com", "https://www.piaotia.com/bookinfo/9/12.html", nested)
+    assert got.genres == ("玄幻魔法",)
+    assert info("funs.me", "https://funs.me/book/12.html", "<p>nothing</p>")[0].genres == ()

@@ -13,9 +13,11 @@ from .....base.ids import new_id
 from .....base.models import Work, WorkSource
 from .....base.vocab import AcquireState, WorkKind
 from .....core.catalog import default_visibility
+from .....core.given_tags import kind_tags
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
+from ...give_tags import give_tags
 from ...narration import start_narration
 from ...ahead import rest_first
 from ..pictures import PICTURES
@@ -59,6 +61,7 @@ async def request_novel(request: NovelRequest, http: Request):
                                    visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid))
             s.works.add_source(WorkSource(novel_id, source_of(request.url, d.site_aliases),
                                           canonical_url(request.url, d.site_aliases), request.url))
+            give_tags(s, novel_id, kind_tags(WorkKind.WEB_SERIAL))
             s.compat.save_state(CompatWorkState(novel_id))
         elif d.acquire_source is not None and s.works.last_section(novel_id) is None:      # a failed one is on its way again
             s.works.save_work(replace(existing, acquire_state=AcquireState.PENDING))

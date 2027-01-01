@@ -29,8 +29,8 @@ def test_characterization_fixture_imports_cleanly(tmp_path):
     # novel-long is queued: 13 scraped -> translate pending, 8 translated -> render pending, 4 error -> failed
     jobs = dict(con.execute("SELECT stage || ' ' || state, COUNT(*) FROM jobs GROUP BY 1").fetchall())
     assert jobs == {"translate pending": 13 + 3, "render pending": 8, "translate failed": 4}
-    # the old shared tags end up on the works (0010), by way of the owner's entries
-    assert [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("work_tags", "entry_tags")] == [3, 0]
+    # the old shared tags end up on the works (0010), by way of the owner's entries, and each book has one for its kind (0011)
+    assert [con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("work_tags", "entry_tags", "given_tags")] == [6, 0, 3]
     assert con.execute("SELECT value FROM compat_settings WHERE key='tags_owner'").fetchone()[0] == "user-a@example.com"
 
 
@@ -97,7 +97,7 @@ def test_duplicate_pair_merges_into_the_copy_with_more_audio(tmp_path):
     marks = dict(con.execute("SELECT section_id, listened_at FROM listened_sections").fetchall())
     assert marks == {"B1": "2024-12-01 10:00:00", "B3": T}
     assert rep["orphans"]["listened_dropped"] == [{"novel": "B", "chapter": 9}]
-    assert {r[0] for r in con.execute("SELECT tag FROM work_tags")} == {"x", "y"}
+    assert {r[0] for r in con.execute("SELECT tag FROM work_tags")} == {"x", "y", "light novel"}
     # A's paused queue entry is dropped with the merge, and listed
     assert rep["queue"]["dropped_entries_of_merged_copies"][0]["novel"] == "A"
     assert con.execute("SELECT COUNT(*) FROM queue_order").fetchone()[0] == 0

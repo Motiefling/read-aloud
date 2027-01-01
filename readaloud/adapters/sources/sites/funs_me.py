@@ -15,7 +15,7 @@ _CH_NUM = r"[\d一二三四五六七八九十百千零〇]+"
 
 class FunsMe(SiteSource):
     id = "funs.me"
-    declared = SourceCapabilities(has_toc=True, has_cover=True)
+    declared = SourceCapabilities(has_toc=True, has_cover=True, has_genres=True)
     chapter_pattern = re.compile(r"/m?text/\d+/\d+\.html")
 
     def book_url(self, url):
@@ -24,6 +24,11 @@ class FunsMe(SiteSource):
     def cover_url(self, soup, url):
         m = re.search(r"/book/(\d+)\.html", url)
         return urljoin(url, f"/bimg/{m.group(1)}.jpg") if m else super().cover_url(soup, url)
+
+    def genres(self, soup):
+        label = soup.find(string=re.compile("小說分類"))
+        link = label.find_next("a") if label else None
+        return [link.get_text(strip=True)] if link else []
 
     def title_fallback(self, soup):
         sel = self.profile.content_selector or "#ChSize"
