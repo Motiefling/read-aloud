@@ -87,7 +87,7 @@ renumbered.
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
-- **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. Open: whether AO3 lets Alan's server in.
+- **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. AO3 let Alan's server in on the one try. Open: whether it does for a whole story.
 - **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -1589,8 +1589,10 @@ three quick tries were used up within seconds. This holds for every site fetched
 - From the cloud container, AO3 sorted the app among the robots, whose servers were "currently overloaded": the first few requests got 429, later ones got through after the rests. What came through was read
   correctly: title, author, language, chapter list, chapters, and refusals
   for a Spanish story and a link without a story. A story for people with an account wasn't seen on the real site.
-- From Port's home connection (Windows, Python 3.11), four of four requests got 403 from Cloudflare. **So it may not work from the server either, which is at the same home; that has to be tried there first.** A 403 isn't tried again:
+- From Port's home connection (Windows, Python 3.11), four of four requests got 403 from Cloudflare. A 403 isn't tried again:
   the book's page says to download the story as an EPUB on AO3 and add the file, which needs none of this.
+- From Alan's server, one request (the story's main link, the server's own Python, the same user agent) got 200 after one redirect, with the story's text in it. **So AO3 lets the server in**, though one request doesn't show that it always
+  will, or for many chapters in a row.
 - Not done: another user agent, or the headless browser that other sites use (`use_browser`). Getting past a door that AO3 closes to programs is for Port to decide, not a default.
 
 **Also changed:** "Check for new chapters" asks the site's adapter instead of the first app's scraper, which doesn't know AO3.
