@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from readaloud.apps.server.acquire_pool import AcquirePool
+from readaloud.apps.server.book_info import incomplete
 from readaloud.apps.server.compat_app import create_app
 from readaloud.base.models import Work, WorkSource
 from readaloud.base.vocab import AcquireState, WorkKind
@@ -109,7 +110,6 @@ def test_retry_fetches_it_once_its_site_can_be_read(api):
     entry = _on_shelf(api, id)
     assert (entry["sections"], entry["title"], entry["acquire_state"]) == (3, "燈", "done")
     assert id in [q["work_id"] for q in api.get("/api/v2/queue").json()]
-    assert api.post("/api/v2/library", json={"url": "https://fake.example/novel.php"}).json()["work_id"] == id
 
 
 def test_only_the_callers_own_shelf_is_retried(api):
@@ -118,13 +118,51 @@ def test_only_the_callers_own_shelf_is_retried(api):
     assert _retry(api, id, who=ALAN) == {"queued": [], "unsupported": []}
 
 
-def test_a_book_added_meanwhile_takes_the_bookmarks_place(api):
+def test_it_is_a_book_like_any_other_after_a_retry(api):
+    id = _keep(api, "https://fake.example/novel/7/")["work_id"]
+    api.deps.sites, api.deps.site_aliases = ["real.example"], {"fake.example": "real.example"}
+    assert _retry(api, id)["queued"] == [id]
+    assert api.post("/api/v2/library", json={"url": "https://real.example/novel/7?from=x"}).json()["work_id"] == id
+
+
+def test_novels_told_apart_by_the_query_stay_apart(api):
+    ids = [_keep(api, f"https://fake.example/novel.php?id={n}")["work_id"] for n in (7, 8)]
+    api.deps.sites = ["funs.me", "fake.example"]
+    assert _retry(api, *ids)["queued"] == ids
+    assert all(_on_shelf(api, id)["acquire_state"] == "pending" for id in ids)
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_a_book_added_meanwhile_takes_the_bookmarks_place(api, failed):
     id = _keep(api)["work_id"]
     api.put(f"/api/v2/library/{id}/tags", json={"tags": ["later"]})
     api.deps.sites = ["funs.me", "fake.example"]
-    book = api.post("/api/novels", json={"url": "https://fake.example/novel.php"}, headers=ALAN).json()["novel_id"]
+    book = api.post("/api/novels", json={"url": LINK}, headers=ALAN).json()["novel_id"]
+    if failed:
+        _fail(api, book)
     assert book != id and _retry(api, id)["queued"] == [id]
     assert _on_shelf(api, id) is None and _on_shelf(api, book)["tags"] == ["later"]
+    assert _on_shelf(api, book)["acquire_state"] == "pending"
+
+
+def test_somebodys_private_link_stays_theirs(api):
+    id = _keep(api)["work_id"]
+    assert api.put(f"/api/v2/works/{id}/visibility", json={"visibility": "private"}).status_code == 200
+    assert api.post("/api/v2/bookmarks", json={"url": LINK, "title": "Mine"}, headers=ALAN).status_code == 404
+    assert _on_shelf(api, id)["title"] == "Untitled Novel"
+
+
+def test_a_bookmark_is_not_looked_up_until_it_is_retried(api):
+    id = _keep(api)["work_id"]
+    api.deps.sites = ["funs.me", "fake.example"]
+    assert id not in [w for w, _ in incomplete(api.deps)]
+    _retry(api, id)
+    assert id in [w for w, _ in incomplete(api.deps)]
+
+
+def _fail(api, id):
+    with api.deps.store.session() as s:
+        AcquirePool(api.deps, api.deps.acquire_source)._finish(s, s.acquire.get(id), "failed", "site down")
 
 
 def _old_book(api, id, url, site):
@@ -146,9 +184,7 @@ def test_a_link_from_the_old_app_is_a_bookmark_too(api):
 
 def test_a_site_that_failed_is_not_a_bookmark_but_can_be_retried(api):
     id = api.post("/api/novels", json={"url": "https://funs.me/book/9.html"}).json()["novel_id"]
-    with api.deps.store.session() as s:
-        pool = AcquirePool(api.deps, api.deps.acquire_source)
-        pool._finish(s, s.acquire.get(id), "failed", "site down")
+    _fail(api, id)
     entry = _on_shelf(api, id)
     assert entry["acquire_state"] == "failed" and entry["bookmark"] is None and _in_catalog(api, id)
     assert _retry(api, id)["queued"] == [id] and _on_shelf(api, id)["acquire_state"] == "pending"

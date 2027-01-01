@@ -49,6 +49,19 @@ def test_a_link_to_an_unknown_site_becomes_a_bookmark(page, site):
     expect(page.locator(".books h3", has_text="one.example")).to_have_count(0)
 
 
+def test_nothing_is_queued_when_the_sites_did_not_load(page, site):
+    page.route("**/api/v2/sources", lambda route: route.abort())
+    page.goto(f"{site}/#/shelf")
+    page.get_by_role("button", name="Add a book").click()
+    sheet = page.get_by_role("dialog")
+    sheet.get_by_label("Link to the book").fill("https://six.example/1")
+    sheet.get_by_role("button", name="Add to shelf").click()
+    expect(sheet.get_by_role("alert")).to_have_text("Can’t reach the server")
+    page.unroute("**/api/v2/sources")
+    sheet.get_by_role("button", name="Add to shelf").click()
+    expect(page.get_by_text("It’s with the bookmarks at the bottom of your shelf")).to_be_visible()
+
+
 def test_several_are_retried_at_once(page, site):
     _keep(page, site, "https://two.example/1", "Second Lantern")
     _keep(page, site, "https://three.example/1", "Third Lantern")

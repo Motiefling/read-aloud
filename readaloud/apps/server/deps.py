@@ -60,5 +60,10 @@ class ServerDeps:
     scans: Any = field(default_factory=_scan_desk)
     looked_into: tuple[str, Document] | None = None   # (hash, contents) of the file somebody is choosing a part of
 
+    @property
+    def known_hosts(self) -> list[str]:
+        """Of the sites that can be read, other addresses included. Empty: not known."""
+        return [*self.sites, *self.site_aliases] if self.sites else []
+
     def now(self) -> str:
         return format_ts(self.clock.now())

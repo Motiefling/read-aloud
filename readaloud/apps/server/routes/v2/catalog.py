@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from .....base.vocab import Visibility
 from .....core.catalog import can_see, visibility_change_refused
-from ...bookmarks import bookmarks, known_hosts
+from ...bookmarks import bookmarks
 from .catalog_schemas import CatalogPage, TagCount
 from .schemas import VisibilityIn, WorkSummary
 from .works import deps, user, visible_work, work_summary
@@ -39,7 +39,7 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
     with deps(http).store.reading() as s:
         total, works = s.works.catalog(uid, text=q, kind=kind, source=source, source_lang=source_lang,
                                        in_library=in_library, tags=tag, without=without,
-                                       sort=sort, offset=offset, limit=limit, hosts=known_hosts(deps(http)))
+                                       sort=sort, offset=offset, limit=limit, hosts=deps(http).known_hosts)
         counts = s.works.status_counts([w.id for w in works])
         queued = {e.work_id for e in s.queue.entries()}
         shelf = {e.work_id: e for e in s.library.entries(uid)}

@@ -1454,9 +1454,10 @@ how the first app left its own. In the copy of the library from 2026-12-13 (122 
 
 **Choices:**
 - Bookmarks are works, so their tags and notes stay when they become books. They are left out of the catalog, as nobody else can play them. Two people keeping one link share the work, and each has it on their own shelf.
-- The address keeps its query (`novel.php?id=12`): a work's usual identity drops it, which would make one book of every novel on such a site. On a retry the usual identity is added. If somebody added the book itself
+- The address keeps its query (`novel.php?id=12`): a work's usual identity drops it, which would make one book of every novel on such a site. On a retry the usual identity is added, unless the address has a query. If somebody added the book itself
   meanwhile, that one takes the bookmark's place on the shelf, with its tags (notes stay with the hidden bookmark).
 
-**Limits:** no real site has gone from unsupported to supported yet, so that step is tested with a made-up one.
+**Limits:** no real site has gone from unsupported to supported yet, so that step is tested with a made-up one. Adding a book the usual way still drops the query, so support for a site that names its novels there has to settle their
+identity first.
 
 **Tests:** `tests/compat/test_bookmarks.py`, `tests/web/test_bookmarks.py` (320, 390 and 1440 px).

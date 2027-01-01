@@ -17,24 +17,21 @@ from .deps import ServerDeps
 from .narration import start_narration
 
 
-def known_hosts(d: ServerDeps) -> list[str]:
-    """Of the sites that can be read, other addresses included. Empty: not known."""
-    return [*d.sites, *d.site_aliases] if d.sites else []
-
-
 def bookmarks(s, d: ServerDeps) -> dict[str, Bookmark]:
-    return s.works.bookmarks(known_hosts(d))
+    return s.works.bookmarks(d.known_hosts)
 
 
 def bookmark(s, d: ServerDeps, work_id: str) -> Bookmark | None:
-    return s.works.bookmarks(known_hosts(d), work_id).get(work_id)
+    return s.works.bookmarks(d.known_hosts, work_id).get(work_id)
 
 
-def keep(s, d: ServerDeps, uid: str, url: str, title: str | None, now: str) -> tuple[Work, bool]:
-    """Put a link on their shelf: (the work, whether somebody had kept it before)."""
+def keep(s, d: ServerDeps, uid: str, url: str, title: str | None, now: str) -> tuple[Work, bool] | None:
+    """Put a link on their shelf: (the work, whether somebody had kept it before). None: it is somebody's private one."""
     site, identity = source_of(url), bookmark_url(url)
     work = s.works.find_by_source(site, identity) or _from_the_old_app(s, site, url)
     known = work is not None
+    if known and not can_see(work, uid):
+        return None
     s.library.ensure_user(uid, now)
     if work is None:
         # "failed" is what the old app left such a book in, and the only state in which nothing is on its way.
@@ -65,17 +62,20 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
         return None
     source = s.works.sources(work_id)[0]
     url = source.added_url or source.identity
-    site, hosts = source_of(url, d.site_aliases), known_hosts(d)
+    site, hosts = source_of(url, d.site_aliases), d.known_hosts
     if d.acquire_source is None or (hosts and site not in hosts):
         return False
-    identity = canonical_url(url, d.site_aliases)        # from now on it is a book like any other from this site
+    identity, full = canonical_url(url, d.site_aliases), bookmark_url(url, d.site_aliases)
     same = s.works.find_by_source(site, identity)
     if same is None:
-        s.works.add_source(WorkSource(work_id, site, identity, url))
-    elif same.id != work_id and can_see(same, uid):      # somebody added the book itself meanwhile
+        if identity == full:                             # from now on it is a book like any other from this site
+            s.works.add_source(WorkSource(work_id, site, identity, url))
+    elif (same.id != work_id and can_see(same, uid)      # somebody added the book itself meanwhile
+          and any(bookmark_url(x.added_url or x.identity, d.site_aliases) == full for x in s.works.sources(same.id))):
         kept = s.library.add_entry(uid, same.id, now)
         s.library.set_tags(kept.id, sorted({*kept.tags, *entry.tags}))
         s.library.remove_entry(uid, work_id, now)
+        try_again(s, d, uid, same.id, now)               # it may have failed too
         return True
     _fetch(s, d, uid, work, url, now)
     return True

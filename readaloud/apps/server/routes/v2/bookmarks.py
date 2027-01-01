@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 
 from .....core.sources.identity import source_of
-from ...bookmarks import keep, known_hosts, try_again
+from ...bookmarks import keep, try_again
 from .schemas import BookmarkedOut, BookmarkIn, TriedOut, TryAgainIn
 from .works import deps, user
 
@@ -27,10 +27,13 @@ def add_bookmark(body: BookmarkIn, http: Request):
         fine = False
     if not fine:
         raise HTTPException(400, "this is not a web address")
-    if not d.sites or source_of(url) in known_hosts(d):
+    if not d.sites or source_of(url) in d.known_hosts:
         raise HTTPException(409, "books can be added from this site")
     with d.store.session() as s:
-        work, known = keep(s, d, uid, url, (body.title or "").strip() or None, d.now())
+        kept = keep(s, d, uid, url, (body.title or "").strip() or None, d.now())
+    if kept is None:
+        raise HTTPException(404, "work not found")
+    work, known = kept
     return {"work_id": work.id, "known": known}
 
 
