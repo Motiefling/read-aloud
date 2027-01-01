@@ -8,6 +8,7 @@ import { pill } from "../parts/buttons.js";
 import { aheadSheet } from "../parts/ahead-sheet.js";
 import { ask, menu, sheet } from "../parts/sheet.js";
 import { tried } from "../shelf-model.js";
+import { tagSheet } from "../parts/tag-sheet.js";
 import { toast } from "../parts/toast.js";
 import { voiceSheet } from "../parts/voice-sheet.js";
 import { player } from "../player/player.js";
@@ -35,7 +36,7 @@ function common(b, reload) {
     (text) => act(api.getMoreChapters(id, parseInt(text, 10) || null), "Getting more chapters. New ones show up here as they arrive."));
   return {
     notes: { name: "Notes", short: "Notes", icon: "note", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
-    tags: b.on_shelf && { name: "Tags", short: "Tags", icon: "tag", go: () => tagSheet(b) },
+    tags: (b.on_shelf || b.visibility !== "private") && { name: "Tags", short: "Tags", icon: "tag", go: () => tagSheet(b) },
     voice: { name: "Voice", short: "Voice", icon: "voice", go: () => voiceSheet(b, reload) },
     words: { name: "Word fixes", short: "Fixes", icon: "edit", go: goTo(`#/words/${encodeURIComponent(id)}`) },
     more: nothingYet(b) ? b.on_shelf && { name: "Retry", short: "Retry", icon: "retry", go: () => retry(b, reload) } : !isFile(b) && { name: "Get more chapters", short: "Get more", icon: "fetch", go: more },
@@ -76,27 +77,6 @@ export function bookMenu(b, reload) {
       } }
       : { name: "Add to shelf", go: async () => { if (await act(api.addToShelf(id), "Added to your shelf")) reload(); } },
   ].filter(Boolean));
-}
-
-/** Tags are the person's own. Tapping one takes effect at once. */
-async function tagSheet(b) {
-  const known = new Set(b.tags);
-  api.shelf().then((books) => { books.flatMap((x) => x.tags).forEach((t) => known.add(t)); show(); }, () => {});
-  const pills = h("div", { class: "choices start" });
-  const input = h("input", { "aria-label": "New tag", placeholder: "New tag", maxlength: 40 });
-  // Each change replaces all the tags, so they go one at a time, each starting from what the last one left.
-  let last = Promise.resolve();
-  const set = (change) => {
-    last = last.then(() => act(api.setTags(b.work_id, change(b.tags)), (entry) => { b.tags = entry.tags; b.tags.forEach((t) => known.add(t)); })).then(show);
-  };
-  const toggle = (t) => set((tags) => (tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t]));
-  const show = () => pills.replaceChildren(...[...known].sort((x, y) => x.localeCompare(y)).map((t) =>
-    pill(t, b.tags.includes(t), () => toggle(t))));
-  show();
-  sheet("Tags", pills, h("form", {
-    class: "add-tag",
-    onsubmit: (e) => { e.preventDefault(); const tag = input.value; if (tag.trim()) set((tags) => [...tags, tag]); input.value = ""; },
-  }, input, h("button", { class: "btn" }, "Add")));
 }
 
 /** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list. */

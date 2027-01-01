@@ -24,7 +24,7 @@ def find(con: sqlite3.Connection, user_id: str, *, text: str | None = None, kind
          source: str | None = None, source_lang: str | None = None, in_library: bool | None = None,
          tags: list[str] | None = None, without: list[str] | None = None, sort: str = "title", offset: int = 0,
          limit: int = 100, hosts: list[str] | None = None) -> tuple[int, list[Work]]:
-    """(total matching, one page). Tags are the user's own: a work has all of ``tags`` and none of ``without``.
+    """(total matching, one page). A work's tags are its catalog tags and the user's own: it has all of ``tags`` and none of ``without``.
     With ``hosts`` (of the sites that can be read) bookmarks are left out: they are links on somebody's shelf, not books."""
     where, args = [_VISIBLE], [user_id]
     if hosts is not None:
@@ -51,8 +51,9 @@ def find(con: sqlite3.Connection, user_id: str, *, text: str | None = None, kind
         args.append(user_id)
     for wanted, has in ((tags, "= ?"), (without, "= 0")):
         if wanted:
-            where.append("(SELECT COUNT(*) FROM library_entries e JOIN entry_tags t ON t.entry_id = e.id JOIN json_each(?) x "
-                         f"ON x.value = t.tag WHERE e.work_id = w.id AND e.user_id = ? AND e.removed_at IS NULL) {has}")
+            where.append("(SELECT COUNT(*) FROM json_each(?) x WHERE EXISTS (SELECT 1 FROM work_tags t WHERE t.work_id = w.id "
+                         "AND t.tag = x.value) OR EXISTS (SELECT 1 FROM library_entries e JOIN entry_tags t ON t.entry_id = e.id "
+                         f"WHERE e.work_id = w.id AND e.user_id = ? AND e.removed_at IS NULL AND t.tag = x.value)) {has}")
             args += [json.dumps(sorted(set(wanted))), user_id] + ([len(set(wanted))] if wanted is tags else [])
     sql = " FROM works w WHERE " + " AND ".join(where)
     total = con.execute("SELECT COUNT(*)" + sql, args).fetchone()[0]

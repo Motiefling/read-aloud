@@ -19,7 +19,7 @@ from ...book_info import UNTITLED
 from ...narration import start_narration
 from ...ahead import rest_first
 from ..pictures import PICTURES
-from .common import deps, fire_background, novel_rows, set_activity, tags_owner, user_id, ensure_queued
+from .common import deps, fire_background, novel_rows, set_activity, user_id, ensure_queued
 from .visibility import hidden_works
 from .schemas import AddChaptersRequest, NovelRequest, NovelResponse, RenameRequest, TagsUpdate
 
@@ -101,8 +101,8 @@ def get_novel(novel_id: str, http: Request):
 
 @router.put("/{novel_id}/tags")
 def set_novel_tags(novel_id: str, update: TagsUpdate, http: Request):
-    """Replace a novel's tags (trimmed, lowercased, de-duplicated). Tags are still shared by
-    everyone through the old API: they live on one user's library entry (bug 13, kept)."""
+    """Replace a novel's tags (trimmed, lowercased, de-duplicated). These are the catalog
+    tags, the same for everyone; the old API doesn't know personal ones."""
     try:
         tags = clean_tags(update.tags)
     except ValueError as e:
@@ -111,9 +111,7 @@ def set_novel_tags(novel_id: str, update: TagsUpdate, http: Request):
     with d.store.session() as s:
         if s.works.get_work(novel_id) is None:
             raise HTTPException(404, "Novel not found")
-        owner = tags_owner(s, fallback=user_id(http))
-        entry = s.library.ensure_entry(owner, novel_id, d.now())
-        s.library.set_tags(entry.id, tags)
+        s.works.set_tags(novel_id, tags)
     return {"tags": sorted(tags)}
 
 

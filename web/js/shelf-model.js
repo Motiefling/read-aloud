@@ -7,6 +7,8 @@ const STATES = {
   Ready: (b) => b.sections > 0 && ready(b) === b.sections,
 };
 
+/** Catalog tags first, then the person's own. */
+export const allTags = (b) => [...new Set([...(b.catalog_tags ?? []), ...(b.tags ?? [])])];
 const ready = (b) => b.status_counts.audio_ready ?? 0;
 /** A bookmark nobody gave a title goes by its address. */
 export const bookmarkTitle = (b) => (b.title && b.title !== "Untitled Novel" ? b.title : b.bookmark.url.replace(/^https?:\/\/(www\.)?|\/$/g, ""));
@@ -39,13 +41,13 @@ export const current = (books) => inOrder(books).find((b) => b.progress);
 
 /** Filter buttons: the states, then every tag in use. A tag named like a state gets no second button. */
 export function filters(books) {
-  const tags = new Set(books.flatMap((b) => b.tags));
+  const tags = new Set(books.flatMap(allTags));
   return [...Object.keys(STATES), ...[...tags].filter((t) => !Object.hasOwn(STATES, t)).sort((a, b) => a.localeCompare(b))];
 }
 
 export function matches(book, words, filter) {
-  const text = [book.title, book.original_title ?? "", book.bookmark?.url ?? "", ...book.tags].join(" ").toLowerCase();
-  const inFilter = Object.hasOwn(STATES, filter) ? STATES[filter](book) : book.tags.includes(filter);
+  const text = [book.title, book.original_title ?? "", book.bookmark?.url ?? "", ...allTags(book)].join(" ").toLowerCase();
+  const inFilter = Object.hasOwn(STATES, filter) ? STATES[filter](book) : allTags(book).includes(filter);
   return inFilter && text.includes(words.trim().toLowerCase());
 }
 
