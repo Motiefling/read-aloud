@@ -24,10 +24,12 @@ def _original_missing(work) -> bool:
 
 
 def incomplete(d: ServerDeps) -> list[tuple[str, str]]:
-    """Web books without a title, original title or cover: (work id, the URL it was added with)."""
+    """Web books without a title, original title or cover: (work id, the URL it was added with).
+    Not bookmarks: their sites are left alone until somebody retries them."""
     with d.store.reading() as s:
+        links = s.works.bookmarks(d.known_hosts)
         works = [w for w in s.works.list_works() if not w.kind.is_upload and (w.cover_key is None or _title_missing(w) or _original_missing(w))]
-        sources = {w.id: s.works.sources(w.id) for w in works}
+        sources = {w.id: s.works.sources(w.id) for w in works if w.id not in links}
     return [(id, known[0].added_url or known[0].identity) for id, known in sources.items() if known]
 
 

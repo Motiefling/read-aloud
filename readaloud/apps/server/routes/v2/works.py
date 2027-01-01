@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
 from .....core.catalog import can_see
+from ...bookmarks import bookmark
 from ..pictures import PICTURES
 from .entries import cover_url, entry_out, reading_out
 from .schemas import (JobOut, RenderOut, SectionDetail, SectionOut, SectionPage, SourceOut, StageOut, WorkDetail,
@@ -92,7 +93,7 @@ def get_work(work_id: str, http: Request):
         counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}).get(work_id, {})
         entry = s.library.entry(uid, work_id)
         out = work_summary(work, counts, q is not None, uid)
-        out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts)
+        out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts, bookmark(s, deps(http), work_id))
                    if entry is not None and entry.removed_at is None else None,
                    sources=[source_out(x) for x in s.works.sources(work_id)],
                    reading=reading_out(deps(http), work_id),

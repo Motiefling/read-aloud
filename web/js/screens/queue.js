@@ -80,6 +80,7 @@ export function queue({ signal }) {
 
   function fold(name, title, books) {
     return h("details", {
+      class: "fold",
       open: unfolded.has(name),
       ontoggle: (e) => { if (e.target.isConnected) unfolded[e.target.open ? "add" : "delete"](name); },
     }, h("summary", key("fold", name), h("span", { class: "name" }, title), h("span", { class: "muted" }, books.length === 1 ? "1 book" : `${count(books.length)} books`)),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from ...base.models import Render, Section, StageRecord, VoicePreset, Work, WorkSource
@@ -10,6 +11,14 @@ from collections import Counter
 
 from ..legacy.listing import ChapterListing
 from ..legacy.status import SectionFacts, WorkFacts
+
+
+@dataclass(frozen=True, slots=True)
+class Bookmark:
+    """What a work is while it is only a link (D46)."""
+    source: str               # the site, e.g. example.com
+    url: str
+    supported: bool           # the site can be read by now
 
 
 class WorkRepository(Protocol):
@@ -26,7 +35,9 @@ class WorkRepository(Protocol):
     def catalog(self, user_id: str, *, text: str | None = None, kind: str | None = None, source: str | None = None,
                 source_lang: str | None = None, in_library: bool | None = None,
                 tags: list[str] | None = None, without: list[str] | None = None, sort: str = "title", offset: int = 0,
-                limit: int = 100) -> tuple[int, list[Work]]: ...   # sort: title, newest, oldest, played, longest
+                limit: int = 100, hosts: list[str] | None = None) -> tuple[int, list[Work]]: ...
+    # sort: title, newest, oldest, played, longest. hosts (of the sites that can be read): leaves out the bookmarks
+    def bookmarks(self, hosts: list[str], work_id: str | None = None) -> dict[str, Bookmark]: ...   # by work id (D46)
     def followers(self, work_id: str) -> list[str]: ...
     def set_visibility(self, work_id: str, visibility: str, now: str) -> None: ...
     # sections

@@ -8,8 +8,21 @@ const STATES = {
 };
 
 const ready = (b) => b.status_counts.audio_ready ?? 0;
+/** A bookmark nobody gave a title goes by its address. */
+export const bookmarkTitle = (b) => (b.title && b.title !== "Untitled Novel" ? b.title : b.bookmark.url.replace(/^https?:\/\/(www\.)?|\/$/g, ""));
+
+/** How a retry went, in a sentence. */
+export function tried({ queued, unsupported }) {
+  const [yes, no] = [queued.length, unsupported.length];
+  const added = yes === 1 ? "1 book is in the queue now" : `${count(yes)} books are in the queue now`;
+  if (!no) return yes ? added : "Nothing to retry";
+  const not = no === 1 ? "1 site still isn’t supported" : `${count(no)} are on sites that still aren’t supported`;
+  return yes ? `${added}. ${not}.` : no === 1 ? "This site still isn’t supported" : "These sites still aren’t supported";
+}
+
 /** What a book without any chapters yet says. */
 export function fetching(b) {
+  if (b.bookmark) return b.bookmark.supported ? `Bookmark. ${b.bookmark.site} is supported now` : `Bookmark. ${b.bookmark.site} isn’t supported yet`;
   const failed = b.acquire_state === "failed";
   if (!b.kind?.startsWith("upload_")) return failed ? "Couldn’t get the chapters" : "Getting chapters";
   if (failed) return "Couldn’t read this scan";
@@ -31,7 +44,7 @@ export function filters(books) {
 }
 
 export function matches(book, words, filter) {
-  const text = [book.title, book.original_title ?? "", ...book.tags].join(" ").toLowerCase();
+  const text = [book.title, book.original_title ?? "", book.bookmark?.url ?? "", ...book.tags].join(" ").toLowerCase();
   const inFilter = Object.hasOwn(STATES, filter) ? STATES[filter](book) : book.tags.includes(filter);
   return inFilter && text.includes(words.trim().toLowerCase());
 }

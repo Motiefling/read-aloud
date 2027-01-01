@@ -94,6 +94,13 @@ export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);
 
+/** Keeps a link to a novel whose site can't be read. Resolves like addByLink(). */
+export async function addBookmark(url, title) {
+  const { work_id: workId, known } = await call(`${V2}/bookmarks`, "POST", { url, title });
+  return { workId, known };
+}
+/** Fetch books that have no chapters, bookmarks above all. Resolves to {queued, unsupported}, both lists of ids. */
+export const tryAgain = (workIds) => call(`${V2}/library/retry`, "POST", { work_ids: workIds });
 export const addToShelf = (workId) => call(`${V2}/library/${id(workId)}`, "PUT");
 export const removeFromShelf = (workId) => call(`${V2}/library/${id(workId)}`, "DELETE");
 export const setTags = (workId, tags) => call(`${V2}/library/${id(workId)}/tags`, "PUT", { tags });

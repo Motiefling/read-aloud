@@ -60,6 +60,8 @@ async def request_novel(request: NovelRequest, http: Request):
             s.works.add_source(WorkSource(novel_id, source_of(request.url, d.site_aliases),
                                           canonical_url(request.url, d.site_aliases), request.url))
             s.compat.save_state(CompatWorkState(novel_id))
+        elif d.acquire_source is not None and s.works.last_section(novel_id) is None:      # a failed one is on its way again
+            s.works.save_work(replace(existing, acquire_state=AcquireState.PENDING))
         rest_first(s, d, uid, novel_id, now)
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)

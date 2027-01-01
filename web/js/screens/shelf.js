@@ -3,6 +3,7 @@ import * as api from "../api.js";
 import { h } from "../dom.js";
 import { addSheet } from "../parts/add-sheet.js";
 import { button, iconButton, pill } from "../parts/buttons.js";
+import { bookmarks } from "../parts/bookmarks.js";
 import { cover } from "../parts/cover.js";
 import { icon } from "../parts/icons.js";
 import { loading, notice, problem } from "../parts/notice.js";
@@ -19,11 +20,12 @@ const bookUrl = (b) => `#/book/${encodeURIComponent(b.work_id)}`;
 export function shelf({ signal }) {
   const body = h("div", { class: "shelf" });
   const screen = h("main", { class: "screen" }, body);
+  const links = { open: false, ticked: new Set() }; // stays when the shelf is loaded again
   const load = async () => {
     body.replaceChildren(top(), loading("Loading your shelf"));
     try {
       const books = await api.shelf();
-      body.replaceChildren(...(books.length ? full(books, load, signal) : empty(load)));
+      body.replaceChildren(...(books.length ? full(books, load, signal, links) : empty(load)));
     } catch (error) {
       body.replaceChildren(top(), problem(error, load));
     }
@@ -37,7 +39,8 @@ const top = (...tools) => h("div", { class: "top" }, h("h1", {}, "Your shelf"), 
 const empty = (reload) => [top(), notice("Nothing here yet", "Pick something from the catalog, or add your own by link or from a file.",
   button("Browse the catalog", { main: true, href: "#/catalog" }), button("Add a book", { onclick: () => addSheet(reload) }))];
 
-function full(books, reload, signal) {
+function full(all, reload, signal, links) {
+  const [books, kept] = [all.filter((b) => !b.bookmark), all.filter((b) => b.bookmark)];
   const view = { words: "", filter: "All" };
   const list = h("div", { class: "shelf" });
   const now = current(books);
@@ -46,13 +49,15 @@ function full(books, reload, signal) {
   const show = () => {
     const searching = view.words.trim() !== "" || view.filter !== "All";
     const found = inOrder(books).filter((b) => (searching ? matches(b, view.words, view.filter) : b !== now || wide.matches));
+    const marked = inOrder(kept).filter((b) => !searching || matches(b, view.words, view.filter));
     list.replaceChildren(...[
       !searching && !wide.matches && hero, // on a wide window it is in the player already
       (found.length > 0 || !searching) && h("ul", { class: "books" }, found.map(smallBook), !searching && h("li", {}, addBook(reload))),
-      !found.length && searching && h("p", { class: "muted", role: "status" }, "No books on your shelf match. ",
+      marked.length > 0 && bookmarks(marked, { searching, state: links, reload }),
+      !found.length && !marked.length && searching && h("p", { class: "muted", role: "status" }, "No books on your shelf match. ",
         h("button", { class: "link", type: "button", onclick: reset }, "Clear the search")),
     ].filter(Boolean));
-    pills.replaceChildren(...filters(books).map((name) =>
+    pills.replaceChildren(...filters(all).map((name) =>
       pill(name, view.filter === name, () => { view.filter = name; show(); pills.querySelector('[aria-pressed="true"]').focus(); })));
   };
   const reset = () => { view.words = input.value = ""; view.filter = "All"; show(); input.focus(); };

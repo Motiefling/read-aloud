@@ -12,7 +12,8 @@ from ....base.models import Render, Section, StageRecord, VoicePreset, Work, Wor
 from ....base.vocab import Stage
 from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
-from . import catalog_query, legacy_view, rows
+from ....core.ports.works import Bookmark
+from . import bookmarks, catalog_query, legacy_view, rows
 
 _LIVE = "removed_at IS NULL"
 
@@ -77,6 +78,9 @@ class SqliteWorkRepository:
     # ---------------- catalog (D12) ----------------
     def catalog(self, user_id: str, **asked) -> tuple[int, list[Work]]:
         return catalog_query.find(self.con, user_id, **asked)
+
+    def bookmarks(self, hosts: list[str], work_id: str | None = None) -> dict[str, Bookmark]:
+        return bookmarks.find(self.con, hosts, work_id)
 
     def followers(self, work_id: str) -> list[str]:
         """Users with the work on their shelf (library entry not removed)."""
