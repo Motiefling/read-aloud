@@ -1425,10 +1425,12 @@ three dots, with the bar beside them empty.
 - The title is a link to the address the book was added with (`added_url`, as in the old app), with a small arrow. `/api/v2/works/{id}` now gives it as `sources[].page_url`; it is null for files, whose title stays plain
   text. Only http and https addresses become links, and the site isn't told where it was opened from.
 - A book whose chapters couldn't be fetched has nothing to play, so its big button is "Open original site" instead of "Start".
-- The original, untranslated title is under the English one, where there is one (asked by Alan too: it was stored, but only seen on drawn covers, cut off). A tap copies it.
+- The original, untranslated title is under the English one, where there is one (asked by Alan too). A tap copies it.
+- **Most original titles were missing:** the trial on a copy of the live library found one for only 11 of the 122 web novels, since the first app kept just the English title. They are on the books' own sites, so the
+  lookup of D28 now also asks for them: once per book after a server start, when no chapters wait. Only a Chinese title is taken, so the title of an error page isn't. A typed title stays.
 - The bar has Notes, Tags, Voice and Get more, each an icon with its word. Word fixes takes the place of one that a book doesn't have (a file has no more chapters to get). The menu still has everything: from 1320 px the
   bar is in a narrow column without room for the buttons.
 
 **Limits:** which four are in the bar is a guess, not yet confirmed by Alan. The Add screen refuses links from unknown sites (D22), so new bookmarks of that kind can't be made.
 
-**Tests:** `tests/web/test_book.py` (sizes 320 to 1440 px), `tests/compat/test_api_v2.py`, `tests/compat/test_uploads.py`.
+**Tests:** `tests/web/test_book.py` (sizes 320 to 1440 px), `tests/compat/test_api_v2.py`, `test_uploads.py`, `test_acquire_pool.py`.

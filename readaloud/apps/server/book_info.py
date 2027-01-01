@@ -7,6 +7,7 @@ import logging
 from dataclasses import replace
 
 from ...core.covers import MAX_BYTES, picture_type
+from ...core.titles import needs_english
 from .deps import ServerDeps
 
 log = logging.getLogger(__name__)
@@ -17,10 +18,15 @@ def _title_missing(work) -> bool:
     return work.title in ("", UNTITLED)
 
 
+def _original_missing(work) -> bool:
+    """The first app kept only the English title of a translated book."""
+    return work.needs_translation and not work.original_title
+
+
 def incomplete(d: ServerDeps) -> list[tuple[str, str]]:
-    """Web books without a title or cover: (work id, the URL it was added with)."""
+    """Web books without a title, original title or cover: (work id, the URL it was added with)."""
     with d.store.reading() as s:
-        works = [w for w in s.works.list_works() if not w.kind.is_upload and (w.cover_key is None or _title_missing(w))]
+        works = [w for w in s.works.list_works() if not w.kind.is_upload and (w.cover_key is None or _title_missing(w) or _original_missing(w))]
         sources = {w.id: s.works.sources(w.id) for w in works}
     return [(id, known[0].added_url or known[0].identity) for id, known in sources.items() if known]
 
@@ -29,7 +35,7 @@ async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
     """True if the site was asked. A site that fails here doesn't stop the chapters."""
     with d.store.reading() as s:
         work, known = s.works.get_work(work_id), s.works.sources(work_id)
-    if work is None or not known or not (_title_missing(work) or (work.cover_key is None and source.capabilities.has_cover)):
+    if work is None or not known or not (_title_missing(work) or _original_missing(work) or (work.cover_key is None and source.capabilities.has_cover)):
         return False
     try:
         info = await source.work_info(known[0].added_url or known[0].identity)
@@ -46,8 +52,10 @@ async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
         work = s.works.get_work(work_id)                 # it may have been renamed or removed meanwhile
         if work is not None:
             named = {}
-            if info.title:
-                named = {"original_title": work.original_title or info.title} | ({"title": info.title} if _title_missing(work) else {})
+            if info.title and _title_missing(work):
+                named = {"title": info.title, "original_title": work.original_title or info.title}
+            elif _original_missing(work) and needs_english(info.title, None):    # not the title of an error page
+                named = {"original_title": info.title}
             s.works.save_work(replace(work, cover_key=work.cover_key or cover_key, updated_at=d.now(), **named))
     return True
 
