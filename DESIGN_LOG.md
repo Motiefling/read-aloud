@@ -83,14 +83,14 @@ renumbered.
 - **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
 - **D47:** built and live (2026-12-31, late evening) ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
 - **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
-- **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
+- **D49:** built and live (2027-01-01, afternoon) ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
-- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
+- **D50:** built and live (2027-01-01, afternoon) ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
 - **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. AO3 let Alan's server in on the one try. Open: whether it does for a whole story.
-- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
+- **D52:** built and live (2027-01-01, afternoon) ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
-- **D53:** built, not live ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
+- **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
