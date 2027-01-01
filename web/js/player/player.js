@@ -238,7 +238,7 @@ class Player extends EventTarget {
     this.#heard = false;
     this.#saved = Date.now();
     const progress = { section_id: this.section.id, position_s: this.position, speed: this.speed };
-    this.book.progress = { ...progress, number: this.number, updated_at: new Date().toISOString() };
+    this.book.progress = { ...progress, number: this.section.number, shown_number: this.number, updated_at: new Date().toISOString() };
     this.#send(this.book.work_id, { progress, since: Date.now() });
   }
 

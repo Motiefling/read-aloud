@@ -4,8 +4,9 @@ import * as api from "./api.js";
 
 const PAGE = 100;
 
-/** The number people know a chapter by. Sites skip numbers, so it isn't always the position. */
-export const numberOf = (section) => section.number ?? section.ordinal;
+/** The number people know a chapter by. Sites skip numbers, so it isn't always the position. `section.number` is what
+ *  the server calls it: another one in a book that was added from a later chapter (D54). */
+export const numberOf = (section) => section.shown_number ?? section.number ?? section.ordinal;
 
 /** "Chapter 12: A Plain Box" is shown beside its number already, so only "A Plain Box" is kept. Not in the
  *  original title: a book from a file counts its preface too, so its "Chapter 1" can be number 3. */

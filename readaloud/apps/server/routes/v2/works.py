@@ -52,13 +52,13 @@ def render_out(section_id: str, r) -> dict | None:
             "alignment_url": f"/api/v2/sections/{section_id}/alignment?narration={quote(r.preset_hash)}" if r.alignment.value == "full" else None}
 
 
-def section_out(sec, status: str, records: dict, render, skipped: bool) -> dict:
+def section_out(sec, status: str, records: dict, render, skipped: bool, numbering) -> dict:
     stages = {}
     for st in STAGES:
         rec = records.get((sec.id, st))
         if rec is not None:
             stages[st.value] = {"state": rec.state.value, "updated_at": rec.updated_at, "detail": rec.detail or {}}
-    return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, "label": sec.label,
+    return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, "shown_number": numbering.shown(sec.number), "label": sec.label,
             "title": sec.title, "title_translated": sec.title_translated, "source_url": sec.source_ref,
             "status": status, "skipped": skipped, "stages": stages, "render": render_out(sec.id, render)}
 
@@ -94,15 +94,17 @@ def get_work(work_id: str, http: Request):
         q = s.queue.entry(work_id)
         counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}, fetching=True).get(work_id, {})
         entry = s.library.entry(uid, work_id)
+        numbering = s.works.numbering([work_id])[work_id]
         out = work_summary(work, counts, q is not None, uid)
         catalog_tags = s.works.tags(work_id).get(work_id, [])
-        out.update(catalog_tags=catalog_tags, entry=entry_out(entry, work, s.library.progress(uid, work_id), counts, bookmark(s, deps(http), work_id), catalog_tags,
+        out.update(catalog_tags=catalog_tags, entry=entry_out(entry, work, s.library.progress(uid, work_id), counts, numbering, bookmark(s, deps(http), work_id), catalog_tags,
                                                                s.acquire.problem(work_id))
                    if entry is not None and entry.removed_at is None else None,
                    sources=[source_out(x) for x in s.works.sources(work_id)],
                    reading=reading_out(deps(http), work_id), problem=s.acquire.problem(work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    skipped=skipped_state(s, uid, work_id), start=s.works.before_the_start(work_id) + 1,
+                   number_offset=numbering.offset, last_number=numbering.last,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out
 
@@ -134,8 +136,9 @@ def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), lim
         records = s.works.stage_records(ids)
         renders = s.works.latest_renders(ids, narration)
         left_out = s.works.skipped_among(ids) if skipped else set()
+        numbering = s.works.numbering([work_id])[work_id]
         return {"work_id": work_id, "total": total, "offset": offset, "limit": limit,
-                "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id), x.id in left_out) for x in page]}
+                "sections": [section_out(x, statuses.get(x.id, "pending"), records, renders.get(x.id), x.id in left_out, numbering) for x in page]}
 
 
 def section_or_404(s, section_id: str, uid: str):
@@ -153,7 +156,8 @@ def get_section(section_id: str, http: Request):
         narration = s.library.narration(user(http), sec.work_id)
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
         out = section_out(sec, s.works.statuses(section_id=section_id, preset=narration).get(section_id, "pending"), records,
-                          s.works.latest_render(section_id, narration), section_id in s.works.skipped_among([section_id]))
+                          s.works.latest_render(section_id, narration), section_id in s.works.skipped_among([section_id]),
+                          s.works.numbering([sec.work_id])[sec.work_id])
         out["active_jobs"] = [JobOut(stage=j.stage.value, state=j.state.value, attempts=j.attempts,
                                      last_error=j.last_error) for j in s.queue.active_jobs(section_id)]
         return out

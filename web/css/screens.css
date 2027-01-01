@@ -15,7 +15,7 @@
   font-size: 14.5px; line-height: 1.25; padding-bottom: 2px; overflow-wrap: anywhere; hyphens: auto;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
 }
-.shelf .book .muted { font-size: 13px; margin-top: -7px; }
+.shelf .book .muted { font-size: 13px; margin-top: -7px; text-wrap: balance; }
 .shelf .cover { width: 100%; height: auto; aspect-ratio: 100 / 142; }
 .shelf .current .cover { width: var(--w); }
 .shelf .add {

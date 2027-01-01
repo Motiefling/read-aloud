@@ -11,6 +11,7 @@ from collections import Counter
 
 from ..legacy.listing import ChapterListing
 from ..legacy.status import SectionFacts, WorkFacts
+from ..numbering import Numbering
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +51,7 @@ class WorkRepository(Protocol):
     def skipped(self, work_id: str) -> list[Section]: ...   # listed from the site, but never fetched and not asked for (D49)
     def skipped_among(self, section_ids: list[str]) -> set[str]: ...
     def before_the_start(self, work_id: str) -> int: ...   # the ordinal before the first fetched one; 0 without skipped ones
+    def numbering(self, work_ids: list[str]) -> dict[str, Numbering]: ...   # the chapter numbers people see (D54)
     def section(self, section_id: str) -> Section | None: ...
     def section_by_number(self, work_id: str, number: int) -> Section | None: ...
     def last_section(self, work_id: str) -> Section | None: ...

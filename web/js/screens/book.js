@@ -132,12 +132,12 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first } = work;
+      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first, number_offset, last_number } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first });
+      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first, number_offset, last_number });
       above.replaceChildren(...[skippedLine(b, check, reload)].filter(Boolean));
       if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {
@@ -186,11 +186,12 @@ async function place(b, chapters, mine) {
 
 /** "Jump to" and the number box. Both only scroll: the list always holds every chapter (Alan). */
 async function jumpBar(chapters, list) {
-  const last = await chapters.load(chapters.total - 1);
+  const [first, last] = await Promise.all([chapters.load(0), chapters.load(chapters.total - 1)]);
   const highest = Math.max(chapters.total, last ? numberOf(last) : 0);
   const step = highest > 300 ? 100 : 20;
   const go = async (n) => list.show(await chapters.find(n));
-  const starts = Array.from({ length: Math.ceil(highest / step) }, (_, i) => i * step + 1);
+  const starts = Array.from({ length: Math.ceil(highest / step) }, (_, i) => i * step + 1)
+    .filter((n) => !first || n + step > numberOf(first)); // a book can begin at a later chapter
   const jump = h("select", {
     "aria-label": "Jump to chapters",
     onchange: () => { const n = Number(jump.value); jump.value = ""; box.value = ""; if (n) go(n); },

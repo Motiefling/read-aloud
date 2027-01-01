@@ -35,7 +35,34 @@ def test_opens_at_the_current_chapter_with_the_one_before_above_it(page, site):
     expect(now).to_contain_text("1,127")            # its number: the site skipped one before it
     expect(now).to_contain_text("Lantern 1126")
     expect(now).to_contain_text("Now")
-    expect(page.locator(".head")).to_contain_text("Chapter 1,127 of 2,384. 1,308 ready to play.")
+    expect(page.locator(".head")).to_contain_text("You’re on chapter 1,127 of 2,387. 1,308 chapters ready to play.")
+
+
+def test_a_book_added_from_a_later_chapter_counts_as_its_titles_do(page, site):
+    server = _open(page, site, offset=400)
+    expect(page.locator(".head")).to_contain_text("You’re on chapter 1,527 of 2,787.")
+    expect(page.locator(".chapter.now .number")).to_have_text("1,527")
+    jump = page.get_by_role("combobox", name="Jump to chapters")
+    assert jump.locator("option").all_text_contents()[1] == "401 to 500"
+    page.get_by_role("textbox", name="Jump to chapter number").fill("430")
+    page.wait_for_function(f"({ON_SCREEN})()[0].number === '430'")
+    page.get_by_role("button", name="More for chapter 430").click()
+    page.get_by_role("button", name="Mark as read", exact=True).click()
+    page.wait_for_function("document.querySelector('.chapter.read')")
+    assert any(path.endswith("/listened/say/30") for method, path, _ in server.sent if method == "PUT")     # the server's own number
+
+
+def test_a_note_and_the_player_say_the_same_number(page, site):
+    Server(page, offset=400)
+    page.route("**/api/novels/say/notes", lambda r: r.fulfill(json=[
+        {"id": 1, "chapter_number": 30, "title": "", "body": "Who is this?", "shared": False, "mine": True, "author": "a@b"}]))
+    page.goto(f"{site}/#/notes/say")
+    expect(page.locator(".notes li")).to_contain_text("Chapter 430")
+    expect(page.get_by_role("group", name="What the note is about")).to_contain_text("Chapter 1,527")
+    page.goto(f"{site}/#/shelf")
+    expect(page.locator(".current")).to_contain_text("Chapter 1,527 of 2,787")
+    page.get_by_role("button", name="Resume").click()
+    expect(page.locator(".player")).to_contain_text("Chapter 1,527, Strongest Abandoned Young Master")
 
 
 def test_jumps_land_on_the_first_chapter_of_a_range_and_can_repeat(page, site):
@@ -174,7 +201,7 @@ def test_a_chapter_that_gets_ready_shows_without_leaving_the_page(page, site):
     server.ready = {1131: "audio_ready"}
     page.clock.run_for(15_000)
     expect(waiting.locator(".open")).to_be_enabled()
-    expect(page.locator(".head")).to_contain_text("1,309 ready to play")
+    expect(page.locator(".head")).to_contain_text("1,309 chapters ready to play")
     page.get_by_role("button", name="Back").click()
     server.sent.clear()
     page.clock.run_for(60_000)

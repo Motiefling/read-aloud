@@ -95,8 +95,8 @@ function keepUp(books, list, show, signal) {
         const fresh = new Map((await api.shelf()).map((b) => [b.work_id, b]));
         const named = [];
         for (const b of books) {
-          const { sections, status_counts, acquire_state, problem, title, cover_url } = fresh.get(b.work_id) ?? b;
-          Object.assign(b, { sections, status_counts, acquire_state, problem });
+          const { sections, last_number, status_counts, acquire_state, problem, title, cover_url } = fresh.get(b.work_id) ?? b;
+          Object.assign(b, { sections, last_number, status_counts, acquire_state, problem });
           if (title !== b.title || cover_url !== b.cover_url) named.push([b, { title, cover_url }]);
         }
         if (named.length && !list.contains(document.activeElement)) {

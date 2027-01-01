@@ -12,8 +12,9 @@ from ....base.models import Render, Section, StageRecord, VoicePreset, Work, Wor
 from ....base.vocab import Stage
 from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
+from ....core.numbering import Numbering
 from ....core.ports.works import Bookmark
-from . import bookmarks, catalog_query, legacy_view, rows, skipped
+from . import bookmarks, catalog_query, legacy_view, numbers, rows, skipped
 
 _LIVE = "removed_at IS NULL"
 
@@ -138,6 +139,9 @@ class SqliteWorkRepository:
 
     def before_the_start(self, work_id: str) -> int:
         return skipped.before_the_start(self.con, work_id)
+
+    def numbering(self, work_ids: list[str]) -> dict[str, Numbering]:
+        return numbers.numbering(self.con, work_ids)
 
     def section(self, section_id: str) -> Section | None:
         r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
