@@ -1,4 +1,4 @@
-/** Word fixes: words to swap before a chapter is translated or narrated. Everybody shares them. */
+/** Word fixes: words to swap before a chapter is translated or narrated, and where translating stops. Everybody shares them. */
 import { act, inTurn } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
@@ -10,7 +10,12 @@ import { toast } from "../parts/toast.js";
 const KINDS = {
   pre: { name: "Translation", help: "Gives a name or term the same translation every time. To take words out of the original text, leave “Use instead” empty." },
   post: { name: "Pronunciation", help: "Swaps words in the English text just before it is narrated. Spell them the way they should sound." },
+  stop: { name: "Stop points", one: "stop point", help: "For notes the author adds to the end of a chapter. Translating stops at a paragraph that starts with this text, if it is in the second half. What was left out is at the end of Read along, in the original." },
 };
+
+const oneOf = (kind) => KINDS[kind].one ?? "fix";
+/** How authors often begin such a note. */
+const USUAL = ["-----", "PS:", "(PS"];
 
 const next = inTurn(); // one save at a time, each compared with what the last one left
 
@@ -44,11 +49,11 @@ export function words({ args: [workId], signal }) {
       if (mine.aborted) return;
       const place = { workId, kind, signal: mine, again: () => { if (!mine.aborted) show(kind); } };
       const cards = h("div", { class: "fixes" }, fixes.map((fix) => saved(fix, place)));
-      const add = button("Add a fix", { onclick: () => { cards.append(draft(place, add)); add.hidden = true; } });
+      const add = button(`Add a ${oneOf(kind)}`, { onclick: () => { cards.append(draft(place, add)); add.hidden = true; } });
       list.replaceChildren(...[
-        !fixes.length && h("p", { class: "muted" }, "No fixes yet."), cards, add,
-        h("p", { class: "muted" }, "Changes save by themselves. To delete a fix, clear its Find box."),
-        h("p", { class: "muted" }, `Fixes count for everybody, in chapters made from now on. For an older chapter, choose “${translated ? "Translate and narrate" : "Narrate"} again” in its menu.`),
+        !fixes.length && h("p", { class: "muted" }, `No ${kind === "stop" ? "stop points" : "fixes"} yet.`), cards, add,
+        h("p", { class: "muted" }, `Changes save by themselves. To delete a ${oneOf(kind)}, clear its ${kind === "stop" ? "" : "Find "}box.`),
+        h("p", { class: "muted" }, `${kind === "stop" ? "Stop points" : "Fixes"} count for everybody, in chapters made from now on. For an older chapter, choose “${translated ? "Translate and narrate" : "Narrate"} again” in its menu.`),
       ].filter(Boolean));
       if (workId && kind === "pre") list.append(guessed(place));
     } catch (error) {
@@ -67,7 +72,7 @@ function boxes(fix, { workId, kind }) {
   const [find, use] = [box(fix.find_text), box(fix.replace_text)];
   const every = h("input", { type: "checkbox", checked: fix.is_global });
   const parts = [
-    h("div", { class: "swap" }, h("label", {}, kind === "pre" ? "Find in the original" : "Find", find), h("label", {}, "Use instead", use)),
+    kind === "stop" ? h("label", {}, "Stop at a paragraph that starts with", find) : h("div", { class: "swap" }, h("label", {}, kind === "pre" ? "Find in the original" : "Find", find), h("label", {}, "Use instead", use)),
     workId && h("label", { class: "check" }, every, "Use in every book"),
   ];
   const values = () => ({ find_text: find.value.trim(), replace_text: use.value.trim(), is_global: every.checked });
@@ -110,8 +115,8 @@ function saved(fix, place) {
     const here = card.contains(document.activeElement);
     card.remove();
     if (here) near?.querySelector("input")?.focus();
-    const undo = async () => { if (await act(api.addFix(workId, kind, gone), "The fix is back")) again(); };
-    toast(`Deleted the fix for ${gone.find_text}`, { name: "Undo", go: undo });
+    const undo = async () => { if (await act(api.addFix(workId, kind, gone), `The ${oneOf(kind)} is back`)) again(); };
+    toast(`Deleted the ${oneOf(kind)} ${kind === "stop" ? "" : "for "}${gone.find_text}`, { name: "Undo", go: undo });
   }
 
   signal.addEventListener("abort", save);
@@ -151,6 +156,7 @@ function guessed(place) {
 /** A new fix. It waits for its button: half a fix would cut a word out of the book. */
 function draft(place, add, word = "") {
   const { find, use, parts, values } = boxes({ find_text: word, replace_text: "", is_global: false }, place);
+  const { kind } = place;
   const close = () => { form.remove(); add.hidden = false; };
   const form = h("form", {
     class: "fix",
@@ -161,10 +167,11 @@ function draft(place, add, word = "") {
       if (word && !fix.replace_text) { use.focus(); return; }
       const save = form.querySelector(".main");
       save.disabled = true;
-      if (await act(api.addFix(place.workId, place.kind, { ...fix, is_global: !place.workId || fix.is_global }), "Fix added")) place.again();
+      if (await act(api.addFix(place.workId, place.kind, { ...fix, is_global: !place.workId || fix.is_global }), `${kind === "stop" ? "Stop point" : "Fix"} added`)) place.again();
       else save.disabled = false;
     },
-  }, parts, h("div", { class: "row" }, button("Cancel", { onclick: () => { close(); (add.querySelector("button") ?? add).focus(); } }), h("button", { class: "btn main" }, "Save fix")));
-  setTimeout(() => (word ? use : find).focus());
+  }, parts, kind === "stop" && h("div", { class: "choices start", role: "group", "aria-label": "Often used" },
+    USUAL.map((text) => pill(text, false, () => { find.value = text; find.focus(); }))), h("div", { class: "row" }, button("Cancel", { onclick: () => { close(); (add.querySelector("button") ?? add).focus(); } }), h("button", { class: "btn main" }, kind === "stop" ? "Save" : "Save fix")));
+  queueMicrotask(() => (word ? use : find).focus()); // once it is on the page
   return form;
 }

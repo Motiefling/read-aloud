@@ -79,8 +79,8 @@ export function bookMenu(b, reload) {
   ].filter(Boolean));
 }
 
-/** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list. */
-export function chapterMenu({ book: b, section, index, chapters, read, changed, play }) {
+/** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list; `get()` fetches a skipped one. */
+export function chapterMenu({ book: b, section, index, chapters, read, changed, play, get }) {
   const n = section.number;
   const id = b.work_id;
   const name = `Chapter ${count(numberOf(section))}`;
@@ -98,6 +98,7 @@ export function chapterMenu({ book: b, section, index, chapters, read, changed, 
   };
   menu(name, [
     ready && { name: "Play", go: play },
+    section.skipped && { name: "Get this chapter", go: get },
     n !== null && { name: done ? "Mark as unread" : "Mark as read", go: () => setRead(!done) },
     index > 0 && { name: "Mark everything before this as read", go: readBefore },
     { name: "Add a note", go: goTo(`#/notes/${encodeURIComponent(id)}${n === null ? "" : `/${n}`}`) },

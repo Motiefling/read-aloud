@@ -13,7 +13,7 @@ from ....base.vocab import Stage
 from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
 from ....core.ports.works import Bookmark
-from . import bookmarks, catalog_query, legacy_view, rows
+from . import bookmarks, catalog_query, legacy_view, rows, skipped
 
 _LIVE = "removed_at IS NULL"
 
@@ -123,12 +123,21 @@ class SqliteWorkRepository:
         return [rows.section(r) for r in self.con.execute(
             f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal", (work_id,))]
 
-    def sections_page(self, work_id: str, offset: int, limit: int) -> tuple[int, list[Section]]:
+    def sections_page(self, work_id: str, offset: int, limit: int, *, with_skipped: bool = True) -> tuple[int, list[Section]]:
         """(how many live sections the work has, one page of them in reading order)."""
-        total = self.con.execute(f"SELECT COUNT(*) FROM sections WHERE work_id = ? AND {_LIVE}", (work_id,)).fetchone()[0]
+        of = f"FROM sections s WHERE s.work_id = ? AND {_LIVE}" + ("" if with_skipped else f" AND NOT {skipped.SKIPPED}")
+        total = self.con.execute(f"SELECT COUNT(*) {of}", (work_id,)).fetchone()[0]
         return total, [rows.section(r) for r in self.con.execute(
-            f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal LIMIT ? OFFSET ?",
-            (work_id, limit, offset))]
+            f"SELECT s.* {of} ORDER BY s.ordinal LIMIT ? OFFSET ?", (work_id, limit, offset))]
+
+    def skipped(self, work_id: str) -> list[Section]:
+        return skipped.find(self.con, work_id)
+
+    def skipped_among(self, section_ids: list[str]) -> set[str]:
+        return skipped.among(self.con, json.dumps(section_ids))
+
+    def before_the_start(self, work_id: str) -> int:
+        return skipped.before_the_start(self.con, work_id)
 
     def section(self, section_id: str) -> Section | None:
         r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
@@ -271,8 +280,12 @@ class SqliteWorkRepository:
         return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, section_ids=section_ids,
                                     live_only=section_id is None, preset=preset)
 
-    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None) -> dict[str, Counter]:
-        return legacy_view.status_counts(self.con, work_ids, presets)
+    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None, *, fetching: bool = False) -> dict[str, Counter]:
+        counts = legacy_view.status_counts(self.con, work_ids, presets)
+        for work_id, n in skipped.being_fetched(self.con, work_ids).items() if fetching else ():
+            counts[work_id] += Counter(fetching=n)
+            counts[work_id] -= Counter(pending=n)
+        return counts
 
     def chapter_listing(self, work_id: str, number: int | None = None, preset: str | None = None) -> list[ChapterListing]:
         return legacy_view.chapter_listing(self.con, work_id, number, preset)

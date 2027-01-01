@@ -1,5 +1,7 @@
 """Read-along: the text shown, matched to the times of the narration, whatever happened since."""
 
+import pytest
+
 from readaloud.base.models import Block, Render, ReplacementRule, SectionDoc, StageRecord, TextLayer, VoicePreset
 from readaloud.core.queue.inputs import render_input
 from readaloud.core.read_along import is_of_this_text, read_along
@@ -107,3 +109,29 @@ def test_another_translation_or_no_times_leaves_the_text_alone():
 def test_lines_without_words_are_left_out():
     paragraphs, timed = read_along(_doc((("b1", "One."), ("b2", ""), ("b3", "Two."))), [], None)
     assert [p.block_id for p in paragraphs] == ["b1", "b3"] and not timed
+
+
+def test_the_title_said_first_moves_the_times_and_is_not_shown():
+    doc = _doc()
+    sents = render_input(doc, [ReplacementRule("1", "speech_prep", "Nguyen", "Win", "", "")], VoicePreset.single("x", "e"), "k",
+                         "Chapter 5: Nguyen Waits. Again.").sentences
+    assert [(s.block_id, s.index, s.text) for s in sents][:3] == [
+        ("title", 0, "Chapter 5: Win Waits. Again."), ("b1", 1, "The gate opened."), ("b1", 2, "\"Who is there?")]
+    _, spans, total = R.layout([(s.block_id, s.index, 1.0) for s in sents], sentence_gap_s=0, block_gap_s=0)
+    align = R.alignment_doc(work_id="w", section_id="s", audio_key="a", preset_hash="p", duration_s=total, spans=spans,
+                            texts={s.index: s.text for s in sents})
+    shown, timed = read_along(doc, [], align)
+    assert timed and [p.block_id for p in shown] == ["b1", "b2", "b3"] and shown[0].sentences[0].start_s == 1
+
+
+def test_a_title_a_word_fix_made_unfit_is_not_said():
+    doc = _doc()
+    bad = [ReplacementRule("1", "speech_prep", "Lamp", "燈", "", "")]
+    assert render_input(doc, bad, VoicePreset.single("x", "e"), "k", "Chapter 5: Lamp.").sentences[0].block_id == "b1"
+
+
+@pytest.mark.parametrize("title", ["Zhang Yifeng vs. Mo Hongtu", "Mr. Mo and Dr. Shen", "Room No. 5", "The Lamp, Pt. 2", "St. Shen", "Who? Me!", "Wait... What?"])
+def test_a_title_is_said_in_one_piece(title):
+    """Cut after "vs.", the voice says something else."""
+    sents = render_input(_doc(), [], VoicePreset.single("x", "e"), "k", f"Chapter 2017: {title}.").sentences
+    assert [s.text for s in sents if s.block_id == "title"] == [f"Chapter 2017: {title}."]

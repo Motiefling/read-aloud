@@ -98,3 +98,14 @@ class ReplacementRule:
     @property
     def is_global(self) -> bool:
         return self.work_id is None
+
+
+@dataclass(frozen=True, slots=True)
+class StopPoint:
+    """Translation stops at a paragraph that starts with ``text``. ``work_id`` None = in every work."""
+    id: str
+    text: str
+    created_at: str
+    updated_at: str
+    work_id: str | None = None
+    created_by: str | None = None

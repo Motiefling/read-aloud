@@ -1,12 +1,12 @@
-"""Find/replace rules (shared by all users; ``created_by`` is for the record), and the words the model had to guess, which
-are candidates for rules (``core/glossary.py``)."""
+"""Find/replace rules and stop points (shared by all users; ``created_by`` is for the record), and the words the model had
+to guess, which are candidates for rules (``core/glossary.py``)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Protocol
 
-from ...base.models import ReplacementRule
+from ...base.models import ReplacementRule, StopPoint
 from ...base.vocab import Stage
 
 
@@ -30,3 +30,8 @@ class RuleRepository(Protocol):
     def guesses(self, work_id: str) -> list[Guess]: ...                                     # of all its chapters, without the hidden ones
     def hide_guess(self, work_id: str, source: str, user_id: str, now: str) -> None: ...
     def show_guess(self, work_id: str, source: str) -> None: ...
+    # where translation stops (D50)
+    def stop_points(self, work_id: str | None) -> list[StopPoint]: ...     # the work's, then those for every work
+    def stop_point(self, point_id: str) -> StopPoint | None: ...
+    def save_stop_point(self, point: StopPoint) -> None: ...
+    def delete_stop_point(self, point_id: str) -> None: ...

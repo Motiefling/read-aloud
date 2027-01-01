@@ -14,16 +14,19 @@ from .. import edits
 from ..ports.storage import SectionStore
 from ..ports.works import WorkRepository
 from ..stages.rejoin import JOINED
+from ..stages.stop_points import LEFT_OUT
 
 
 def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc: SectionDoc,
-                       result: TranslateResult, now: str, *, target_lang: str) -> SectionDoc:
+                       result: TranslateResult, now: str, *, target_lang: str, left_out: dict | None = None) -> SectionDoc:
+    """``left_out``: what a stop point kept from the model (``source_text.left_out``)."""
     expected = [b.id for b in doc.source.blocks]
     got = {b.id: b.text for b in result.blocks}
     missing = [b for b in expected if b not in got]
     layer = TextLayer(lang=target_lang, alignment="blocks",
                       blocks=tuple(Block(b, got[b]) for b in expected if b in got))
-    layer, meta = edits.keep(doc, layer)
+    layer, meta = edits.keep(doc, layer, expected[expected.index(left_out["from"]):] if left_out else ())
+    meta = {k: v for k, v in meta.items() if k != LEFT_OUT} | ({LEFT_OUT: left_out} if left_out else {})
     new_doc = replace(doc, translation=layer, speech=None,
                       meta={**meta, "translated_by": result.engine.id, "engine_version": result.engine.version})
     doc_hash = store.write_doc(new_doc)
@@ -32,7 +35,8 @@ def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc
         config_hash=job.config_hash, output_hash=content_hash([[b.id, b.text] for b in layer.blocks]),
         output_key=store.doc_key(doc.work_id, doc.section_id), updated_at=now,
         detail={"blocks": len(expected), "missing_blocks": missing, "warnings": result.warnings,
-                "calls": result.calls.model_dump(), "doc_hash": doc_hash, "joined": len(meta.get(JOINED, {}))}))
+                "calls": result.calls.model_dump(), "doc_hash": doc_hash, "joined": len(meta.get(JOINED, {})),
+                **({LEFT_OUT: left_out} if left_out else {})}))
     return new_doc
 
 

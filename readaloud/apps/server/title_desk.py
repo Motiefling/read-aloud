@@ -32,9 +32,10 @@ class TitleDesk:
         self.out: dict[str, dict[str, tuple[str, str, int | None]]] = {}    # lease id -> block id -> (kind, title, number)
         self.unusable: set[tuple[str, str]] = set()
 
-    def add(self, *items: tuple[str, str]) -> None:
+    def add(self, *items: tuple[str, str], first: bool = False) -> None:
         with self.lock:
-            self.waiting |= {i: None for i in items if i not in self.unusable}
+            new = {i: None for i in items if i not in self.unusable}
+            self.waiting = new | self.waiting if first else self.waiting | new
 
     def lease(self, d, *, knows_glossary: bool = True) -> Lease | None:
         if self.searched is None or self.clock() - self.searched >= SEARCH_EVERY_S:

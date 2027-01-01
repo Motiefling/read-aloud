@@ -98,7 +98,7 @@ def test_chapters_ahead_of_listeners_follow_the_rule(tmp_path, seed):
             assert [c.job_id for c in found] == [c.job_id for c in wanted]
     for (w,) in world.con.execute("SELECT work_id FROM queue_order").fetchall():
         plans, heard = world.store.plans(w), library.narrations_heard(w)
-        tiers = [(c.section_id, tier(plans, heard, c.ordinal, c.stage, keys[c.job_id])) for p in (Pool.TRANSLATE, Pool.RENDER) for c in world.store._pending(w, p)]
+        tiers = [(c.section_id, 0 if c.priority_hint > 0 else tier(plans, heard, c.ordinal, c.stage, keys[c.job_id])) for p in (Pool.TRANSLATE, Pool.RENDER) for c in world.store._pending(w, p)]
         assert world.store.due_counts(w) == ((len({x for x, t in tiers if t == 0}), len({x for x, t in tiers if t is not None})) if plans else None)
 
 

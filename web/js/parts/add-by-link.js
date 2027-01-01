@@ -9,10 +9,11 @@ export function byLink({ check }) {
   let works = ""; // which they are, in a sentence
   const looked = () => {
     const url = bookmarkable();
-    chaptersLine.hidden = Boolean(url);
+    chaptersLine.hidden = startLine.hidden = Boolean(url);
     titleLine.hidden = !url;
     const words = url ? `${bareHost(url)} isn’t supported yet, so this will be placed on your shelf as a bookmark and not queued.` : works;
     if (hint.textContent !== words) hint.textContent = words; // or it would be read out again at every key
+    later.hidden = Boolean(url) || !(startAt() > 1);
     check();
   };
   const link = h("input", {
@@ -20,8 +21,11 @@ export function byLink({ check }) {
     placeholder: "https://", oninput: looked,
   });
   const chapters = h("input", { inputmode: "numeric", placeholder: "All of them", oninput: check });
+  const start = h("input", { inputmode: "numeric", placeholder: "1", oninput: () => looked() });
   const title = h("input", { maxlength: 300, autocomplete: "off", placeholder: "Optional" });
   const chaptersLine = h("label", {}, "How many chapters", chapters);
+  const startLine = h("label", {}, "Start from chapter", start);
+  const later = h("p", { class: "muted hint", hidden: true }, "The chapters before it are listed as skipped. You can get them later.");
   const titleLine = h("label", { hidden: true }, "Title", title);
   const hint = h("p", { class: "muted hint", role: "status" });
 
@@ -30,11 +34,10 @@ export function byLink({ check }) {
     const url = webAddress(link.value);
     return url && sites?.length > 0 && !siteOf(url, sites) ? url : null;
   };
-  const howMany = () => (chapters.value.trim() === "" ? null : Number(chapters.value));
-  const ready = () => {
-    const many = howMany();
-    return Boolean(bookmarkable() || (webAddress(link.value) && (many === null || (Number.isInteger(many) && many > 0))));
-  };
+  const numberIn = (input) => (input.value.trim() === "" ? null : Number(input.value));
+  const startAt = () => numberIn(start);
+  const fine = (n) => n === null || (Number.isInteger(n) && n > 0);
+  const ready = () => Boolean(bookmarkable() || (webAddress(link.value) && fine(numberIn(chapters)) && fine(startAt())));
 
   const loadSites = async () => {
     sites = await api.sites();
@@ -43,14 +46,14 @@ export function byLink({ check }) {
   };
   loadSites().catch(() => {}); // asked again when the link is added
   return {
-    parts: [h("label", {}, "Link to the book", link), hint, chaptersLine, titleLine],
+    parts: [h("label", {}, "Link to the book", link), hint, startLine, later, chaptersLine, titleLine],
     known: "Already in the catalog, so it’s on your shelf now",
     ready, focus: () => link.focus(),
     button: () => (bookmarkable() ? "Add bookmark" : "Add to shelf"),
     add: async () => {
       if (!sites) await loadSites(); // or a bookmark would be queued as a book
       const url = bookmarkable();
-      if (!url) return api.addByLink(webAddress(link.value).href, howMany());
+      if (!url) return api.addByLink(webAddress(link.value).href, numberIn(chapters), startAt() > 1 ? startAt() : undefined);
       return { ...await api.addBookmark(url.href, title.value.trim() || null), words: "It’s with the bookmarks at the bottom of your shelf" };
     },
   };

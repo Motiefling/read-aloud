@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import sqlite3
 
-from ....base.models import ReplacementRule
+from ....base.models import ReplacementRule, StopPoint
 from ....base.vocab import Stage
 from ....core.ports.rules import Guess
 from . import rows
+
+
+def _stop_point(r: sqlite3.Row) -> StopPoint:
+    return StopPoint(id=r["id"], text=r["text"], work_id=r["work_id"], created_by=r["created_by"], created_at=r["created_at"], updated_at=r["updated_at"])
 
 
 class SqliteRuleRepository:
@@ -67,3 +71,21 @@ class SqliteRuleRepository:
 
     def show_guess(self, work_id: str, source: str) -> None:
         self.con.execute("DELETE FROM hidden_guesses WHERE work_id = ? AND source = ?", (work_id, source))
+
+    # ---------------- where translation stops (D50) ----------------
+    def stop_points(self, work_id: str | None) -> list[StopPoint]:
+        """The work's, then those for every work, in the order they were added."""
+        return [_stop_point(r) for r in self.con.execute(
+            "SELECT * FROM stop_points WHERE work_id = ? OR work_id IS NULL ORDER BY work_id IS NULL, rowid", (work_id,))]
+
+    def stop_point(self, point_id: str) -> StopPoint | None:
+        r = self.con.execute("SELECT * FROM stop_points WHERE id = ?", (point_id,)).fetchone()
+        return _stop_point(r) if r else None
+
+    def save_stop_point(self, p: StopPoint) -> None:
+        self.con.execute("INSERT INTO stop_points (id, work_id, text, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
+                         "ON CONFLICT(id) DO UPDATE SET work_id = excluded.work_id, text = excluded.text, updated_at = excluded.updated_at",
+                         (p.id, p.work_id, p.text, p.created_by, p.created_at, p.updated_at))
+
+    def delete_stop_point(self, point_id: str) -> None:
+        self.con.execute("DELETE FROM stop_points WHERE id = ?", (point_id,))

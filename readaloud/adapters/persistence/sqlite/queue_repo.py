@@ -220,12 +220,10 @@ class SqliteQueueRepository:
         due = self._due({work_id}, Pool.RENDER).get(work_id)
         if due is None:
             return None
-        both = [c for c in due.values() if c]
-        return tuple(self._sections_with_jobs(work_id, which) for which in ([c for c in [due[SOON]] if c], both))
+        asked = ("j.priority_hint > 0", [])          # leased before all others, wherever the listeners are
+        return tuple(self._sections_with_jobs(work_id, [asked, *(c for c in which if c)]) for which in ([due[SOON]], due.values()))
 
     def _sections_with_jobs(self, work_id: str, conditions: list[tuple[str, list]]) -> int:
-        if not conditions:
-            return 0
         return self.con.execute(
             "SELECT COUNT(DISTINCT s.id) FROM sections s CROSS JOIN jobs j ON j.section_id = s.id WHERE s.work_id = ? AND s.removed_at IS NULL "
             f"AND j.state IN ('pending', 'leased') AND ({' OR '.join(c for c, _ in conditions)})",
