@@ -68,6 +68,7 @@ class Server:
 
     def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
+        self.catalog_tags = ["chinese"]
         self.timed = True
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
@@ -107,7 +108,7 @@ class Server:
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],
                 "sections": TOTAL, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
         work |= self.work
-        entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "preset_hash": None,
+        entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "catalog_tags": self.catalog_tags, "preset_hash": None,
                  "progress": self.progress, "sections": work["sections"], "status_counts": work["status_counts"]}
         if path.endswith("/sections"):
             q = parse_qs(url.query)
@@ -117,7 +118,10 @@ class Server:
         if m := re.search(r"/sections/s(\d+)$", path):
             return route.fulfill(json=self.section(int(m[1])))
         if path.endswith("/catalog/tags"):
-            return route.fulfill(json=[{"tag": "urban", "works": 1}])
+            return route.fulfill(json=[{"tag": "urban", "works": 1, "shared": False}])
+        if path.endswith("/tags") and req.method == "PATCH":
+            self.catalog_tags = [t for t in self.catalog_tags if t not in body.get("remove", [])] + body.get("add", [])
+            return route.fulfill(json={"catalog_tags": self.catalog_tags})
         if path.endswith("/tags"):
             self.tags = body["tags"]
             return route.fulfill(json={**entry, "tags": self.tags})

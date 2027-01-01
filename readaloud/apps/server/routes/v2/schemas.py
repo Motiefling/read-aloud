@@ -50,6 +50,7 @@ class VisibilityIn(BaseModel):
 
 class WorkDetail(WorkSummary):
     sources: list[SourceOut]
+    catalog_tags: list[str] = Field(description="of the work, the same for everybody")
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     entry: LibraryEntryOut | None = Field(None, description="the caller's library entry, if it is on their shelf")
     queue_position: int | None = None
@@ -218,7 +219,8 @@ class LibraryEntryOut(BaseModel):
     visibility: str
     cover_url: str | None = None
     added_at: str
-    tags: list[str]
+    tags: list[str] = Field(description="the caller's own; nobody else sees them")
+    catalog_tags: list[str] = Field(description="of the work, the same for everybody")
     bookmark: BookmarkOut | None = Field(None, description="only a link so far: nothing was fetched from its site")
     preset_hash: str | None = Field(None, description="the narration the user hears; null: the work has only one")
     progress: ProgressOut | None = None

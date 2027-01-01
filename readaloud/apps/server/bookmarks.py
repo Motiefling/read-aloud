@@ -74,6 +74,7 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
           and any(bookmark_url(x.added_url or x.identity, d.site_aliases) == full for x in s.works.sources(same.id))):
         kept = s.library.add_entry(uid, same.id, now)
         s.library.set_tags(kept.id, sorted({*kept.tags, *entry.tags}))
+        s.works.set_tags(same.id, sorted({t for of_work in (same.id, work_id) for t in s.works.tags(of_work).get(of_work, ())}))
         s.library.remove_entry(uid, work_id, now)
         try_again(s, d, uid, same.id, now)               # it may have failed too
         return True

@@ -62,6 +62,7 @@ class SqliteWorkRepository:
             "DELETE FROM sections WHERE work_id = ?",
             "DELETE FROM queue_order WHERE work_id = ?",
             "DELETE FROM work_sources WHERE work_id = ?",
+            "DELETE FROM work_tags WHERE work_id = ?",
             "DELETE FROM compat_work_state WHERE work_id = ?",
         ):
             self.con.execute(sql, (work_id,))
@@ -81,6 +82,16 @@ class SqliteWorkRepository:
 
     def bookmarks(self, hosts: list[str], work_id: str | None = None) -> dict[str, Bookmark]:
         return bookmarks.find(self.con, hosts, work_id)
+
+    def tags(self, work_id: str | None = None) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for id, tag in self.con.execute("SELECT work_id, tag FROM work_tags WHERE ? IS NULL OR work_id = ? ORDER BY tag", (work_id, work_id)):
+            out.setdefault(id, []).append(tag)
+        return out
+
+    def set_tags(self, work_id: str, tags: list[str]) -> None:
+        self.con.execute("DELETE FROM work_tags WHERE work_id = ?", (work_id,))
+        self.con.executemany("INSERT INTO work_tags (work_id, tag) VALUES (?, ?)", [(work_id, t) for t in tags])
 
     def followers(self, work_id: str) -> list[str]:
         """Users with the work on their shelf (library entry not removed)."""

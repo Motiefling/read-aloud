@@ -270,8 +270,10 @@ def export_rows(con: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
             out["playback_state"].append({
                 "user_id": p["user_id"], "novel_id": p["work_id"], "chapter_number": p["number"],
                 "position_seconds": p["position_s"], "playback_speed": p["speed"], "updated_at": p["updated_at"]})
-    for t in con.execute("""SELECT DISTINCT e.work_id, t.tag FROM entry_tags t
-                            JOIN library_entries e ON e.id = t.entry_id"""):
+    # Shared tags: on one user's entries until migration 0010, on the works since.
+    shared = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_tags'").fetchone()
+    for t in con.execute("SELECT work_id, tag FROM work_tags" if shared else """SELECT DISTINCT e.work_id, t.tag
+                            FROM entry_tags t JOIN library_entries e ON e.id = t.entry_id"""):
         if t["work_id"] in live_works:
             out["novel_tags"].append({"novel_id": t["work_id"], "tag": t["tag"]})
     for l in con.execute("""SELECT e.user_id, e.work_id, s.number, l.listened_at FROM listened_sections l

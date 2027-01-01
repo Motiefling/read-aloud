@@ -134,8 +134,8 @@ def test_the_book_page_and_its_menus_work_on_the_real_api(page, site):
         page.locator(".sheet").get_by_role("button", name=name, exact=True).click()
 
     choose("Tags")
-    page.get_by_role("textbox", name="New tag").fill("Slow  Burn")
-    page.get_by_role("button", name="Add", exact=True).click()
+    page.get_by_role("textbox", name="New tag of your own").fill("Slow  Burn")
+    page.get_by_role("region", name="Only yours").get_by_role("button", name="Add", exact=True).click()
     expect(page.get_by_role("button", name="slow burn", pressed=True)).to_be_visible()
     page.keyboard.press("Escape")
 
@@ -195,7 +195,7 @@ def test_two_tags_tapped_quickly_are_both_kept(page, site):
     page.get_by_role("button", name="More for this book").click()
     page.locator(".sheet").get_by_role("button", name="Tags", exact=True).click()
     server.hold = "/tags"
-    box = page.get_by_role("textbox", name="New tag")
+    box = page.get_by_role("textbox", name="New tag of your own")
     for tag in ("one", "two"):
         box.fill(tag)
         page.keyboard.press("Enter")
@@ -203,6 +203,21 @@ def test_two_tags_tapped_quickly_are_both_kept(page, site):
     server.release()
     expect(page.get_by_role("button", name="two", pressed=True)).to_be_visible()
     assert server.tags == ["urban", "one", "two"]
+
+
+def test_catalog_tags_and_own_tags_are_kept_apart(page, site):
+    server = _open(page, site)
+    page.locator(".quick").get_by_role("button", name="Tags").click()
+    shared, own = page.get_by_role("region", name="In the catalog"), page.get_by_role("region", name="Only yours")
+    expect(shared.get_by_role("button", pressed=True)).to_have_text(["chinese"])
+    expect(own.get_by_role("button", pressed=True)).to_have_text(["urban"])
+    shared.get_by_role("textbox").fill("cultivation")
+    page.keyboard.press("Enter")
+    expect(shared.get_by_role("button", name="cultivation", pressed=True)).to_be_visible()
+    shared.get_by_role("button", name="chinese").click()
+    expect(shared.get_by_role("button", name="chinese", pressed=False)).to_be_focused()
+    assert server.writes("/tags") == [{"add": ["cultivation"]}, {"remove": ["chinese"]}]
+    assert (server.catalog_tags, server.tags) == (["cultivation"], ["urban"])
 
 
 def test_the_title_opens_the_page_the_book_came_from(page, site):

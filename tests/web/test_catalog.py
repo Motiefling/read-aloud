@@ -32,22 +32,23 @@ def test_the_catalog_agrees_with_the_api_and_search_is_the_servers(page, site):
 
 def test_tags_keep_or_hide_books_and_the_books_can_be_sorted(page, site):
     works = page.request.get(f"{site}/api/v2/catalog?sort=longest").json()["works"]
-    for work, tags in ((works[0], ["chinese", "cultivation"]), (works[1], ["chinese"])):
+    for work, tags in ((works[0], ["lantern lit", "bedtime"]), (works[1], ["lantern lit"])):
         page.request.put(f"{site}/api/v2/library/{work['id']}")
-        page.request.put(f"{site}/api/v2/library/{work['id']}/tags", data={"tags": tags})
+        page.request.put(f"{site}/api/v2/library/{work['id']}/tags", data={"tags": tags[1:]})
+        page.request.patch(f"{site}/api/v2/works/{work['id']}/tags", data={"add": ["lantern lit"]})
     _open(page, site)
-    tags, titles = page.get_by_role("group", name="Your tags"), page.locator(".catalog h2")
+    tags, titles = page.get_by_role("group", name="Tags"), page.locator(".catalog h2")
     expect(tags).to_be_visible()
     assert tags.bounding_box()["height"] >= 44      # a long list below must not squash it
     page.get_by_label("Sort").select_option("Longest first")
     expect(titles).to_have_text([w["title"] for w in works])
-    tags.get_by_role("button", name="chinese").click()
+    tags.get_by_role("button", name="lantern lit").click()
     expect(titles).to_have_text([works[0]["title"], works[1]["title"]])
-    expect(page.locator(".catalog .tags").first).to_have_text("chinese, cultivation")
-    tags.get_by_role("button", name="cultivation").click()
+    expect(page.locator(".catalog .tags").first).to_have_text(re.compile("lantern lit · Yours: bedtime$"))
+    tags.get_by_role("button", name="bedtime").click()
     expect(titles).to_have_text([works[0]["title"]])
-    tags.get_by_role("button", name="cultivation").click()
-    expect(tags.get_by_role("button", name="Not cultivation")).to_be_focused()
+    tags.get_by_role("button", name="bedtime").click()
+    expect(tags.get_by_role("button", name="Not bedtime")).to_be_focused()
     expect(titles).to_have_text([works[1]["title"]])
     page.get_by_role("link", name="Shelf", exact=True).click()
     page.get_by_role("link", name="Catalog", exact=True).click()
@@ -59,7 +60,7 @@ def test_tags_keep_or_hide_books_and_the_books_can_be_sorted(page, site):
 def test_the_catalog_works_without_its_tags(page, site):
     page.route("**/api/v2/catalog/tags", lambda r: r.abort())
     _open(page, site)
-    expect(page.get_by_role("group", name="Your tags")).to_be_hidden()
+    expect(page.get_by_role("group", name="Tags")).to_be_hidden()
 
 
 def test_add_to_shelf_changes_the_row_and_the_real_shelf(page, site):
@@ -84,7 +85,7 @@ def _made_up(page, total, slow=None):
         words, offset, limit = q.get("q", [""])[0], int(q["offset"][0]), int(q["limit"][0])
         n = total if not words else 1
         works = [{"id": f"w{i}", "title": f"{words or 'Book'} {i}", "original_title": None, "source_lang": "en", "sections": i,
-                  "acquire_state": "failed", "status_counts": {}, "in_library": False} for i in range(offset, min(n, offset + limit))]
+                  "acquire_state": "failed", "status_counts": {}, "in_library": False, "tags": [], "catalog_tags": []} for i in range(offset, min(n, offset + limit))]
         send = lambda: route.fulfill(json={"total": n, "offset": offset, "limit": limit, "works": works})  # noqa: E731
         held.append(send) if words and words == slow else send()
 

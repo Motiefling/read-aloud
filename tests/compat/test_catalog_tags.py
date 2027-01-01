@@ -1,7 +1,29 @@
-"""Tags and order in the catalog (DESIGN_LOG D44)."""
+"""Tags and order in the catalog (DESIGN_LOG D44, D47)."""
+
+import sqlite3
+
+import pytest
+
+from readaloud.adapters.persistence.sqlite.migrator import migrate
+from tests.characterization import fixture_data
+
+from .conftest import IMPORT_OPTIONS, _old_schema_db
 
 
-from .test_catalog import ALAN, NOW, PORT, _private_work, api  # noqa: F401
+from .test_catalog import ALAN, NOW, PORT, _private_work, api as _api  # noqa: F401
+
+
+@pytest.fixture
+def api(_api):  # noqa: F811
+    """Without the fixture's own catalog tags."""
+    with _api.deps.store.session() as s:
+        for w in s.works.list_works():
+            s.works.set_tags(w.id, [])
+    return _api
+
+
+def _share(api, who, work_id, **change):  # noqa: F811
+    return api.patch(f"/api/v2/works/{work_id}/tags", headers=who, json=change)
 
 
 def _catalog(api, who, **asked):  # noqa: F811
@@ -61,3 +83,49 @@ def test_sorting(api):  # noqa: F811
     api.put("/api/v2/library/priv/progress", headers=ALAN, json={"section_id": "priv-s1", "position_s": 1})
     assert _catalog(api, ALAN, sort="played")["works"][0]["id"] == "priv"
     assert api.get("/api/v2/catalog?sort=random", headers=ALAN).status_code == 422
+
+
+def test_catalog_tags_are_everybodys_and_filter_together_with_own_ones(api):  # noqa: F811
+    a, b = [w["id"] for w in _catalog(api, PORT)["works"]][:2]
+    assert _share(api, ALAN, a, add=["  Chinese ", "cultivation"]).json() == {"catalog_tags": ["chinese", "cultivation"]}
+    _share(api, PORT, b, add=["chinese"])
+    _tag(api, PORT, **{a: ["favourite", "chinese"]})
+    assert _tags(api, PORT) == {"chinese": 2, "cultivation": 1, "favourite": 1}          # in both: counted once
+    assert _tags(api, ALAN) == {"chinese": 2, "cultivation": 1}
+    assert [w["id"] for w in _catalog(api, PORT, tag=["chinese", "favourite"])["works"]] == [a]
+    assert [w["id"] for w in _catalog(api, ALAN, tag="chinese", without="cultivation")["works"]] == [b]
+    shown = next(w for w in _catalog(api, PORT)["works"] if w["id"] == a)
+    assert (shown["catalog_tags"], shown["tags"]) == (["chinese", "cultivation"], ["chinese", "favourite"])
+    mine = next(e for e in api.get("/api/v2/library", headers=PORT).json() if e["work_id"] == a)
+    assert mine["catalog_tags"] == shown["catalog_tags"] and api.get(f"/api/v2/works/{a}", headers=ALAN).json()["catalog_tags"] == shown["catalog_tags"]
+    shared = {t["tag"]: t["shared"] for t in api.get("/api/v2/catalog/tags", headers=PORT).json()}
+    assert shared == {"chinese": True, "cultivation": True, "favourite": False}
+    assert _share(api, PORT, a, remove=["Cultivation"]).json() == {"catalog_tags": ["chinese"]}
+    assert _share(api, PORT, a, add=["x" * 41]).status_code == 400
+
+
+def test_nobody_else_sees_or_changes_the_tags_of_a_private_book(api):  # noqa: F811
+    _private_work(api)
+    assert _share(api, ALAN, "priv", add=["secret"]).status_code == 200
+    assert _share(api, PORT, "priv", add=["x"]).status_code == 404
+    assert "secret" in _tags(api, ALAN) and "secret" not in _tags(api, PORT)
+
+
+def test_0010_gives_the_first_apps_tags_back_to_everybody(tmp_path):
+    db, data = tmp_path / "a.db", tmp_path / "data"
+    _old_schema_db(db)
+    data.mkdir()
+    fixture_data.seed(db, data)
+    migrate(db, now=NOW, target=9, options=IMPORT_OPTIONS)
+    con = sqlite3.connect(db)
+    owner = con.execute("SELECT value FROM compat_settings WHERE key = 'tags_owner'").fetchone()[0]
+    before = set(con.execute("SELECT e.work_id, t.tag FROM entry_tags t JOIN library_entries e ON e.id = t.entry_id"))
+    untagged, entry = con.execute("SELECT work_id, id FROM library_entries WHERE user_id = ? AND id NOT IN (SELECT entry_id FROM entry_tags)", (owner,)).fetchone()
+    other = con.execute("SELECT id FROM library_entries WHERE user_id <> ?", (owner,)).fetchone()[0]
+    con.executemany("INSERT INTO entry_tags VALUES (?, ?)", [(entry, "chinese"), (entry, "only mine"), (other, "chinese")])
+    con.commit()
+    report = migrate(db, now=NOW)["work_tags"]
+    assert set(con.execute("SELECT work_id, tag FROM work_tags")) == before | {(untagged, "chinese")}
+    assert set(con.execute("SELECT entry_id, tag FROM entry_tags")) == {(entry, "only mine"), (other, "chinese")}
+    assert report == {"moved_to_the_catalog": len(before) + 1, "still_personal": 2}
+    con.close()

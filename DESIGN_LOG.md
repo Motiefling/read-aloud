@@ -81,6 +81,7 @@ renumbered.
 - **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
 - **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
 - **D46:** built, not live ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
+- **D47:** built, not live ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1461,3 +1462,20 @@ how the first app left its own. In the copy of the library from 2026-12-13 (122 
 identity first.
 
 **Tests:** `tests/compat/test_bookmarks.py`, `tests/web/test_bookmarks.py` (320, 390 and 1440 px).
+
+### D47 (2027-01-01): Catalog tags, and personal tags
+
+**Decided by Port:** the catalog is filtered by tags as in Plex or a podcast catalog ("only X", "not Y", "X and Z together"), and people can also give books on their own shelf tags of their own.
+This changes decision 7, which made every tag personal: after D44 each person could only filter by tags they had typed themselves, so Alan's "chinese" and "cultivation" did nothing for Port.
+
+- **Catalog tags** are on the work (`work_tags`), so everybody who can see it sees them, and anybody can change them, like replacement rules. `PATCH /api/v2/works/{id}/tags` adds and removes instead of replacing, so two
+  people at once don't undo each other. A private book's tags are as private as the book.
+- **Personal tags** stay on the library entry (`entry_tags`) and are shown to nobody else.
+- **Filters** in the catalog and on the shelf take both. A tag that is both counts a book once.
+- **Migration 0010** moves the first app's tag words from the entries of the user the import gave them to (`tags_owner`) to the works, on books tagged since as well. Words made up later, other people's tags and
+  private books stay as they were. The previous version would run on the migrated database, but without these tags, so going back means the backup.
+- **The first app's API** shows and changes catalog tags: it had one set for everybody, and no longer needs to borrow somebody's entries for it (bug 13).
+
+**In the app:** "Tags" on a book has two parts, "In the catalog" and "Only yours". The catalog shows both on each book.
+
+**Tests:** `tests/compat/test_catalog_tags.py`, `tests/web/test_book.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.

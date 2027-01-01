@@ -85,6 +85,8 @@
 .jump select { flex: 1.4; }
 .jump input { flex: 1; }
 .add-tag { display: flex; gap: 10px; }
+.tag-group + .tag-group, .tag-group + .muted { margin-top: 26px; }
+.tag-group h3 { font-size: 17px; }
 
 /* player */
 .player { flex: 1; min-height: 0; display: flex; flex-direction: column; }

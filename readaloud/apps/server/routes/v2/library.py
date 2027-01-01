@@ -26,8 +26,9 @@ def list_library(http: Request):
         entries = [e for e in s.library.entries(uid) if can_see(s.works.get_work(e.work_id), uid)]
         progress = {p.work_id: p for p in s.library.all_progress(uid)}
         counts = s.works.status_counts([e.work_id for e in entries], {e.work_id: e.preset_hash for e in entries})
-        links = bookmarks(s, deps(http))
-        return [entry_out(e, s.works.get_work(e.work_id), progress.get(e.work_id), counts.get(e.work_id, {}), links.get(e.work_id))
+        links, shared = bookmarks(s, deps(http)), s.works.tags()
+        return [entry_out(e, s.works.get_work(e.work_id), progress.get(e.work_id), counts.get(e.work_id, {}), links.get(e.work_id),
+                          shared.get(e.work_id, ()))
                 for e in entries]
 
 
@@ -54,7 +55,7 @@ def _add(s, d, uid: str, work) -> dict:
     s.library.add_entry(uid, work.id, d.now())
     entry = s.library.entry(uid, work.id)
     return entry_out(entry, work, s.library.progress(uid, work.id), s.works.status_counts([work.id], {work.id: entry.preset_hash}).get(work.id, {}),
-                     bookmark(s, d, work.id))
+                     bookmark(s, d, work.id), s.works.tags(work.id).get(work.id, ()))
 
 
 @router.post("/library", response_model=LibraryEntryOut, summary="Add a catalog work to the library, by id or URL",
@@ -85,7 +86,7 @@ def remove_from_library(work_id: str, http: Request):
 
 
 @router.put("/library/{work_id}/tags", response_model=LibraryEntryOut, summary="Replace the user's tags on a work",
-            description="Each user has their own tags. (The old API keeps one shared set, on one user's entry.)")
+            description="Each user has their own tags. Nobody else sees them. For the tags everybody sees: PATCH /works/{work_id}/tags.")
 def set_tags(work_id: str, body: TagsIn, http: Request):
     d, uid = deps(http), user(http)
     try:
@@ -99,7 +100,8 @@ def set_tags(work_id: str, body: TagsIn, http: Request):
             raise HTTPException(404, "work not found")
         s.library.set_tags(entry.id, tags)
         return entry_out(s.library.entry(uid, work_id), work, s.library.progress(uid, work_id),
-                         s.works.status_counts([work_id], {work_id: entry.preset_hash}).get(work_id, {}), bookmark(s, d, work_id))
+                         s.works.status_counts([work_id], {work_id: entry.preset_hash}).get(work_id, {}), bookmark(s, d, work_id),
+                         s.works.tags(work_id).get(work_id, ()))
 
 
 @router.post("/library/{work_id}/listened-through", response_model=ListenedThroughOut,

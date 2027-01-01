@@ -43,7 +43,7 @@ export async function shelf() {
 /** One book in the same shape as shelf() gives, on the shelf or not. */
 export async function book(workId) {
   const { entry, ...found } = await work(workId);
-  return { work_id: workId, tags: [], progress: null, ...found, ...entry, on_shelf: Boolean(entry) };
+  return { work_id: workId, tags: [], catalog_tags: [], progress: null, ...found, ...entry, on_shelf: Boolean(entry) };
 }
 
 export const work = (workId) => call(`${V2}/works/${id(workId)}`);
@@ -62,8 +62,10 @@ export async function catalog(find, offset, limit = 60) {
   return { ...page, works: page.works.map((w) => ({ ...w, work_id: w.id })) };
 }
 
-/** The caller’s own tags, the most used first: [{tag, works}]. */
+/** Catalog tags and the caller’s own, the most used first: [{tag, works, shared (somebody put it in the catalog)}]. */
 export const catalogTags = () => call(`${V2}/catalog/tags`);
+/** `change`: {add: [], remove: []}, for everybody. Resolves to {catalog_tags}. */
+export const changeCatalogTags = (workId, change) => call(`${V2}/works/${id(workId)}/tags`, "PATCH", change);
 
 /** The sites a book can be added from: [{site, aliases}]. */
 export const sites = () => call(`${V2}/sources`);
@@ -103,6 +105,7 @@ export async function addBookmark(url, title) {
 export const tryAgain = (workIds) => call(`${V2}/library/retry`, "POST", { work_ids: workIds });
 export const addToShelf = (workId) => call(`${V2}/library/${id(workId)}`, "PUT");
 export const removeFromShelf = (workId) => call(`${V2}/library/${id(workId)}`, "DELETE");
+/** The person’s own tags on a book. */
 export const setTags = (workId, tags) => call(`${V2}/library/${id(workId)}/tags`, "PUT", { tags });
 export const markReadThrough = (workId, ordinal) => call(`${V2}/library/${id(workId)}/listened-through`, "POST", { ordinal });
 

@@ -29,7 +29,7 @@ export function catalog({ signal }) {
 
   const sort = h("select", { "aria-label": "Sort", onchange: () => { chosen.sort = sort.value; search(); } },
     SORTS.map(([value, name]) => h("option", { value, selected: value === chosen.sort }, name)));
-  const pills = h("div", { class: "pills", role: "group", "aria-label": "Your tags" });
+  const pills = h("div", { class: "pills", role: "group", "aria-label": "Tags" });
   const hint = h("p", { class: "muted" }, "Tap a tag again to hide its books instead.");
   const tags = h("div", { class: "by-tag", hidden: true }, pills, hint);
   const find = () => [["q", input.value.trim()], ["sort", chosen.sort], ...[...chosen.tags].map(([tag, how]) => [how, tag])];
@@ -104,6 +104,12 @@ export function catalog({ signal }) {
     h("div", { class: "find" }, input, sort), tags, list, rest);
 }
 
+function tagLine({ tags = [], catalog_tags: shared = [] }) {
+  const own = tags.filter((t) => !shared.includes(t));
+  const parts = [shared.join(", "), own.length > 0 && `Yours: ${own.join(", ")}`].filter(Boolean);
+  return parts.length > 0 && h("span", { class: "muted tags" }, parts.join(" · "));
+}
+
 function row(b) {
   const place = h("div", {});
   const mine = () => h("a", { class: "mine", href: bookUrl(b), "aria-label": `${b.title} is on your shelf. Open it` }, icon("check", 20), "On your shelf");
@@ -121,5 +127,5 @@ function row(b) {
   place.append(b.in_library ? mine() : addIt);
   return h("li", {}, h("a", { href: bookUrl(b), tabindex: "-1", "aria-hidden": "true" }, cover(b, 64)),
     h("div", { class: "about" }, h("a", { class: "title", href: bookUrl(b) }, h("h2", {}, b.title)),
-      h("span", { class: "muted" }, size(b)), b.tags?.length > 0 && h("span", { class: "muted tags" }, b.tags.join(", ")), place));
+      h("span", { class: "muted" }, size(b)), tagLine(b), place));
 }

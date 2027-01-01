@@ -23,7 +23,6 @@ from ...deps import ServerDeps
 from ...narration import narrations_wanted
 
 log = logging.getLogger(__name__)
-TAGS_OWNER = "tags_owner"
 
 
 def deps(request: Request) -> ServerDeps:
@@ -46,23 +45,13 @@ def fire_background(coro) -> None:
 
 # ---------------- novels ----------------
 
-def tags_owner(s: Session, fallback: str | None = None) -> str | None:
-    """The user whose library entries carry the old API's shared tags (phase 0 bug 13, kept)."""
-    owner = s.compat.setting(TAGS_OWNER)
-    if owner is None and fallback is not None:
-        s.compat.set_setting(TAGS_OWNER, fallback)
-        owner = fallback
-    return owner
-
-
 def novel_rows(s: Session, work_id: str | None = None) -> list[dict]:
     works = [s.works.get_work(work_id)] if work_id else s.works.list_works()
     works = [w for w in works if w is not None]
     facts = s.works.work_facts(work_id)
     states = s.compat.states()
     queue = {e.work_id: e for e in s.queue.entries()}
-    owner = tags_owner(s)
-    tags = s.library.tags_by_work(owner) if owner else {}
+    tags = s.works.tags(work_id)
     out = []
     for w in works:
         f, st, q = facts[w.id], states.get(w.id, CompatWorkState(w.id)), queue.get(w.id)
