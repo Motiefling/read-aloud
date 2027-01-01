@@ -4,12 +4,14 @@ import { count, speed, timeLeft } from "./format.js";
 const STATES = {
   All: () => true,
   "In progress": (b) => Boolean(b.progress),
-  Ready: (b) => b.sections > 0 && ready(b) === b.sections,
+  Ready: (b) => made(b) > 0 && ready(b) === made(b),
 };
 
 /** Catalog tags first, then the person's own. */
 export const allTags = (b) => [...new Set([...(b.catalog_tags ?? []), ...(b.tags ?? [])])];
 const ready = (b) => b.status_counts.audio_ready ?? 0;
+/** The chapters that are made, or going to be: all but those skipped at the start. */
+export const made = (b) => b.sections - (b.status_counts.pending ?? 0);
 /** A bookmark nobody gave a title goes by its address. */
 export const bookmarkTitle = (b) => (b.title && b.title !== "Untitled Novel" ? b.title : b.bookmark.url.replace(/^https?:\/\/(www\.)?|\/$/g, ""));
 
@@ -52,16 +54,16 @@ export function matches(book, words, filter) {
 }
 
 /** The books whose line can still change by itself: chapters are on their way, or being narrated. */
-export const unfinished = (books) => books.filter((b) => (b.sections ? ready(b) < b.sections : b.acquire_state !== "failed"));
+export const unfinished = (books) => books.filter((b) => (made(b) ? ready(b) < made(b) : b.acquire_state !== "failed"));
 
 /** The line in the catalog. */
 export const size = (b) => (b.sections ? `${count(b.sections)} ${b.sections === 1 ? "chapter" : "chapters"}` : fetching(b));
 
 /** The line under a small cover. */
 export function note(b) {
-  if (!b.sections) return fetching(b);
+  if (!made(b)) return fetching(b);
   if (b.progress?.number) return b.progress.number > b.sections ? `Chapter ${count(b.progress.number)}` : `${count(b.progress.number)} of ${count(b.sections)}`;
-  if (ready(b) < b.sections) return `${count(ready(b))} of ${count(b.sections)} ready`;
+  if (ready(b) < made(b)) return `${count(ready(b))} of ${count(made(b))} ready`;
   return b.sections === 1 ? "Not started" : `${count(b.sections)}, not started`;
 }
 
@@ -75,7 +77,7 @@ function chapterOf(number, total) {
 export function summary(b) {
   if (!b.sections) return fetching(b);
   const lines = [chapterOf(b.progress?.number, b.sections)];
-  if (ready(b) < b.sections) lines.push(`${count(ready(b))} ready to play`);
+  if (ready(b) < made(b)) lines.push(`${count(ready(b))} ready to play`);
   if (b.visibility === "private") lines.push("Only you can see this");
   return `${lines.join(". ")}.`;
 }

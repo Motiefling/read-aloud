@@ -10,10 +10,18 @@ from .deps import ServerDeps
 
 
 def _place(s, uid: str, work_id: str) -> int:
-    """The ordinal of the chapter they are in; 0 before the start."""
+    """The ordinal of the chapter they are in; the one before the start if they haven't begun: 0, or the last of the
+    skipped chapters (D49)."""
     view = s.library.progress(uid, work_id)
     section = s.works.section(view.progress.section_id) if view else None
-    return section.ordinal if section else 0
+    return section.ordinal if section else s.works.before_the_start(work_id)
+
+
+def placed_again(s, d: ServerDeps, work_id: str, now: str) -> None:
+    """The start of the work has moved: for those who haven't begun."""
+    for p in s.queue.plans(work_id):
+        if s.library.progress(p.user_id, work_id) is None:
+            s.queue.save_plan(placed(p, _place(s, p.user_id, work_id), d.ready_ahead), now)
 
 
 def _plans(s, uid: str, work_id: str) -> tuple[Plan | None, list[Plan]]:

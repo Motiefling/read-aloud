@@ -8,7 +8,7 @@ sampling, token-block list, chunk size). Nothing outside a profile is tied to a 
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class TranslationSettings(BaseModel):
@@ -95,5 +95,6 @@ class TranslateStageSettings(BaseModel):
     retry_temperatures: list[float] = [0.3, 0.9]   # per-block retries, in order
     rejoin_cut_paragraphs: bool = True       # put paragraphs cut in mid-sentence back together first (core/stages/rejoin.py)
     source_junk: list[str] = SITE_JUNK       # regular expressions for the sites' ads and page navigation, left out
+    stop_points_after: float = Field(0.5, ge=0, le=1)   # a stop point counts after this share of a chapter (core/stages/stop_points.py)
     cut_style_share: float = 0.15            # more unpunctuated endings than this share is the author's style, not cuts
     convert_traditional: bool = True         # OpenCC t2s before translating (funs.me serves Traditional)

@@ -2,6 +2,8 @@
 
 import pytest
 
+from readaloud.core.queue import QueueService
+
 from .test_internal_v1 import V1, lease, server  # noqa: F401  (fixture)
 
 CAN = {"capabilities": {"supports_titles": True}}
@@ -135,3 +137,33 @@ def test_the_worker_answers_titles_and_chapters_together(server):
     assert w.stats["titles"] == 1 and w.stats["translated"] >= 1 and not w.stats["failures"]
     with deps.store.reading() as s:
         assert s.con.execute("SELECT COUNT(*) FROM sections WHERE title_translated = 'Chapter 7: The Lamp'").fetchone()[0]
+
+
+def test_a_chapter_is_narrated_with_its_number_and_title(server):
+    """Its title is handed out before the chapter itself, so the English one is there when the narration starts."""
+    client, deps, *_ = server
+    with deps.store.session() as s:
+        s.con.execute("UPDATE sections SET title = '第三十章 燈', title_translated = 'Done' WHERE id != 'ch-novel-long-0029'")
+        s.con.execute("UPDATE sections SET title = '第二十九章 燈', title_translated = NULL WHERE id = 'ch-novel-long-0029'")
+    deps.titles.searched = deps.titles.clock()                            # the hourly search isn't what finds it
+    deps.titles.waiting = {("section", "ch-novel-long-0001"): None}
+    got, chapter = lease(client, "translate", **CAN)
+    assert (got["input"]["type"], chapter["section_id"]) == ("titles", "ch-novel-long-0029")
+    assert [t["id"] for t in got["input"]["titles"]] == ["ch-novel-long-0029"]
+    assert answer(client, got, {"ch-novel-long-0029": "The Lamp of Ye Mo"})["accepted"]
+    r = client.post(f"{V1}/results", json={"contract": "v1", "type": "translate_result", "lease_id": chapter["lease_id"],
+                                           "blocks": [{"id": "s0029.b0001", "text": "He lit it."}, {"id": "s0029.b0002", "text": "It rained."}],
+                                           "engine": {"id": "test"}})
+    assert r.json()["accepted"]
+
+    def narrated():
+        return next(x for x in lease(client, "render", 20) if x["section_id"] == "ch-novel-long-0029")
+
+    said = narrated()
+    assert [(x["block_id"], x["text"]) for x in said["input"]["sentences"]] == [
+        ("title", "Chapter 29: The Lamp of Yeh Mo."), ("s0029.b0001", "He lit it."), ("s0029.b0002", "It rained.")]
+    with deps.store.session() as s:
+        QueueService(s.queue, deps.clock, lease_seconds=deps.lease_seconds).give_back([said["lease_id"]])
+    deps.say_titles = False
+    plain = narrated()
+    assert plain["input"]["sentences"][0]["text"] == "He lit it." and plain["config_hash"] != said["config_hash"]

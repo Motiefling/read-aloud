@@ -8,18 +8,21 @@ from typing import Sequence
 
 from ...base.models import ReplacementRule, SectionDoc, VoicePreset
 from ...contracts.v1 import Block, RenderInput, SentenceRef, TranslateInput, VoicePresetV1
-from ..stages import speech_prep
+from ..stages import heading, speech_prep
 from ..stages.source_text import to_translate
+from ..stages.stop_points import StopPoints
+from ..validation import validate_speech
 
 
 def _pairs(rules: list[ReplacementRule]) -> list[tuple[str, str]]:
     return [(r.find_text, r.replace_text) for r in rules]
 
 
-def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str, junk: Sequence[str] = ()) -> TranslateInput:
+def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str, junk: Sequence[str] = (),
+                    stops: StopPoints = StopPoints()) -> TranslateInput:
     """Source blocks with the translate-stage rules already applied (``pre_rules_applied``)."""
     return TranslateInput(source_lang=doc.source.lang, target_lang=target_lang, pre_rules_applied=True,
-                          blocks=[Block(id=b.id, text=b.text) for b in to_translate(doc, _pairs(rules), junk)])
+                          blocks=[Block(id=b.id, text=b.text) for b in to_translate(doc, _pairs(rules), junk, stops)])
 
 
 def speech_lines(doc: SectionDoc) -> list[tuple[str, str]]:
@@ -33,13 +36,23 @@ def speech_lines(doc: SectionDoc) -> list[tuple[str, str]]:
     return [(doc.section_id, line) for line in layer.full_text().splitlines() if line.strip()]
 
 
-def render_input(doc: SectionDoc, rules: list[ReplacementRule], preset: VoicePreset, render_key: str) -> RenderInput:
+def _title(text: str, rules: list[ReplacementRule]) -> list[speech_prep.Sentence]:
+    """The title is prepared here, not with the text: it can change, and its translation may come later. A word fix
+    that makes it unfit to be spoken costs the title, not the chapter. It is one sentence, whatever is in it: cut after
+    "vs.", Kokoro reads "viz" instead of "versus"."""
+    speech, sents = speech_prep.prepare([(heading.BLOCK, " ".join(text.split()) + "\n")], _pairs(rules))
+    return sents if validate_speech(speech).ok else []
+
+
+def render_input(doc: SectionDoc, rules: list[ReplacementRule], preset: VoicePreset, render_key: str, title: str = "") -> RenderInput:
     """Sentences for TTS. A section that passed the validate gate has a speech layer (rules
     already applied, tone marks stripped): it is only split into sentences. A migrated section
-    without one (rendered by the old path) gets the speech-prep rules applied here."""
+    without one (rendered by the old path) gets the speech-prep rules applied here. ``title`` is said first."""
     if doc.speech is not None and doc.speech.alignment == "blocks":
         _, sents = speech_prep.prepare([(b.id, b.text) for b in doc.speech.blocks], [])
     else:
         _, sents = speech_prep.prepare(speech_lines(doc), _pairs(rules))
-    sentences = [SentenceRef(block_id=s.block_id, index=s.index, text=s.text) for s in sents]
+    if title and sents:
+        sents = [*_title(title, rules), *sents]
+    sentences = [SentenceRef(block_id=s.block_id, index=i, text=s.text) for i, s in enumerate(sents)]
     return RenderInput(sentences=sentences, preset=VoicePresetV1.from_model(preset), render_key=render_key)

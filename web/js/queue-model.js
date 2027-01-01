@@ -1,16 +1,16 @@
 /** What the queue shows, worked out from the API's answers. No DOM in here. */
 import { ago, count } from "./format.js";
-import { fetching } from "./shelf-model.js";
+import { fetching, made } from "./shelf-model.js";
 
 const ready = (item) => item.status_counts.audio_ready ?? 0;
-const waiting = (item) => (item.status_counts.scraped ?? 0) + (item.status_counts.translated ?? 0);
+const waiting = (item) => (item.status_counts.fetching ?? 0) + (item.status_counts.scraped ?? 0) + (item.status_counts.translated ?? 0);
 
 /** The caller has a few chapters at a time made, not the whole book. */
 const someAhead = (item) => Boolean(item.ahead?.keep) && !item.ahead.paused;
 
 /** Of the chapters wanted now, or of the whole book. */
 export const percent = (item) => {
-  const [done, all] = someAhead(item) ? [item.ahead.ready, item.ahead.ready + item.to_do] : [ready(item), item.sections];
+  const [done, all] = someAhead(item) ? [item.ahead.ready, item.ahead.ready + item.to_do] : [ready(item), made(item)];
   return all ? (100 * done) / all : 0;
 };
 
@@ -28,7 +28,7 @@ export const canPause = (item) => stopped(item) || !item.for_others;
 export const more = (item) => (someAhead(item) && !item.to_do && waiting(item) ? item.ahead.keep : 0);
 
 /** Still has something to be made, or to be fetched before that. */
-const busy = (item) => item.to_do > 0 || (!item.sections && item.acquire_state !== "failed");
+const busy = (item) => item.to_do > 0 || (!made(item) && item.acquire_state !== "failed");
 
 /** The queue in three parts, each in queue order: what there is to do, what has nothing to do, and what is paused. */
 export function groups(items) {
@@ -39,9 +39,9 @@ export function groups(items) {
 
 export function note(item, isCurrent) {
   const isFile = item.kind?.startsWith("upload_");
-  if (!item.sections) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : "Waiting, no chapters yet";
-  const inAll = `${count(ready(item))} of ${count(item.sections)} ready`;
-  if (isFile && ready(item) === item.sections) return `Finished, ${inAll}`;
+  if (!made(item)) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : "Waiting, no chapters yet";
+  const inAll = `${count(ready(item))} of ${count(made(item))} ready`;
+  if (isFile && ready(item) === made(item)) return `Finished, ${inAll}`;
   if (item.paused || (stopped(item) && !item.to_do)) return `Paused, ${inAll}`;
   if (item.to_do) {
     const state = `${isCurrent ? "Working on it" : "Waiting"}${item.for_others ? " for another listener" : ""}`;

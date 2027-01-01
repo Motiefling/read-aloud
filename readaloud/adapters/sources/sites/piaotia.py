@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urljoin
 
-from ....core.ports.source import SourceCapabilities
+from ....core.ports.source import SourceCapabilities, TocEntry
 from ..base import SiteSource
 
 
@@ -42,11 +42,18 @@ class Piaotia(SiteSource):
         a = self.link_with_text(soup, "下一章")
         return urljoin(url, a["href"]) if a is not None and re.match(r"\d+\.html$", a["href"]) else None
 
-    def toc_urls(self, soup, url):
-        return [urljoin(url, a["href"]) for a in soup.find_all("a", href=True) if re.match(r"\d+\.html$", a["href"])]
+    def toc_entries(self, soup, url):
+        return [TocEntry(urljoin(url, a["href"]), a.get_text(strip=True))
+                for a in soup.find_all("a", href=True) if re.match(r"\d+\.html$", a["href"])]
 
     async def first_chapter_url(self, url):
-        m = re.search(r"/bookinfo/(\d+)/(\d+)\.html", url)
-        if m:
-            url = urljoin(url, f"/html/{m.group(1)}/{m.group(2)}/")
-        return await super().first_chapter_url(url)
+        return await super().first_chapter_url(url if self.is_chapter_url(url) else self.list_url(url))
+
+    async def table_of_contents(self, url):
+        return await super().table_of_contents(self.list_url(url))
+
+    @staticmethod
+    def list_url(url):
+        """The chapter list of a book page, or of one of the chapters."""
+        m = re.search(r"/(?:bookinfo|html)/(\d+)/(\d+)", url)
+        return urljoin(url, f"/html/{m.group(1)}/{m.group(2)}/") if m else url

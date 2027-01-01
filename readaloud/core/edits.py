@@ -8,9 +8,11 @@ back. A chapter that is translated again keeps its corrected paragraphs (``keep`
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Collection
 
 from ..base.models import Block, SectionDoc, TextLayer
 
+SET_ASIDE = "edits_left_out"      # the same with the corrected "text": in paragraphs a stop point leaves out now
 EDITS = "edits"            # block id -> {"was": the text before anybody touched it, "by", "at"}
 
 
@@ -92,16 +94,21 @@ def corrected(doc: SectionDoc, changes: list[Change], *, by: str, at: str) -> tu
     return replace(doc, **{part: layer}, meta={**doc.meta, EDITS: edits}), changed
 
 
-def keep(doc: SectionDoc, layer: TextLayer) -> tuple[TextLayer, dict]:
+def keep(doc: SectionDoc, layer: TextLayer, left_out: Collection[str] = ()) -> tuple[TextLayer, dict]:
     """(a new translation with the paragraphs people corrected in the one before, the document's meta). Putting one
-    back now gives the new translation of it. Corrections of a text without blocks can't be placed; they stay noted."""
-    edits = doc.meta.get(EDITS, {})
+    back now gives the new translation of it. Corrections of a text without blocks can't be placed; they stay noted.
+    Those in ``left_out`` blocks are set aside until the block is translated again."""
+    edits, aside = doc.meta.get(EDITS, {}), doc.meta.get(SET_ASIDE, {})
     old, new = dict(_blocks(doc.translation)) if doc.translation else {}, dict(_blocks(layer))
-    kept = [b for b in edits if b in old and b in new]
-    if not kept:
+    texts = {b: e["text"] for b, e in aside.items() if b in new} | {b: old[b] for b in edits if b in old and b in new}
+    if not texts:
         return layer, doc.meta
-    meta = {**doc.meta, EDITS: {**edits, **{b: {**edits[b], "was": new[b]} for b in kept}}}
-    return _with_blocks(layer, list({**new, **{b: old[b] for b in kept}}.items())), meta
+    notes = {b: {k: v for k, v in e.items() if k != "text"} for b, e in aside.items()} | edits
+    away = {b: e for b, e in aside.items() if b not in texts} | {b: {**notes[b], "text": t} for b, t in texts.items() if b in left_out}
+    kept = {b: t for b, t in texts.items() if b not in left_out}
+    meta = {k: v for k, v in doc.meta.items() if k != SET_ASIDE} | ({SET_ASIDE: away} if away else {})
+    meta[EDITS] = {b: e for b, e in edits.items() if b not in away} | {b: {**notes[b], "was": new[b]} for b in kept}
+    return _with_blocks(layer, list({**new, **kept}.items())), meta
 
 
 def edited_blocks(doc: SectionDoc) -> set[str]:

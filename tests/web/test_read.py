@@ -131,3 +131,15 @@ def test_beside_the_player_it_has_no_bar_of_its_own(page, site):
     expect(page.locator(".reading")).to_be_hidden()
     tool.click()
     expect(page).to_have_url(re.compile(r"/(#/shelf)?$"))
+
+
+def test_what_a_stop_point_left_out_can_be_read_at_the_end(page, site):
+    server = Server(page)
+    server.left_out = {"stop": "PS:", "lang": "zh", "paragraphs": ["PS：謝謝大家。", "明天還有一更。"]}
+    page.goto(f"{site}/#/read")
+    note = page.locator(".left-out")
+    expect(note).to_contain_text("going by the stop point “PS:”")
+    expect(page.get_by_text("明天還有一更。")).to_be_hidden()
+    note.locator("summary").click()
+    expect(page.get_by_text("明天還有一更。")).to_be_visible()
+    assert note.locator("p").first.get_attribute("lang") == "zh"

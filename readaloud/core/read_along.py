@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ..base.models import Render, SectionDoc, StageRecord
 from .queue.inputs import speech_lines
-from .stages import as_written, speech_prep
+from .stages import as_written, heading, speech_prep
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,7 @@ def read_along(doc: SectionDoc, rules: list[tuple[str, str]], alignment: dict | 
         same = _same_places(block_id, plain, spoken, rules)
         narrated += [(block_id, s) for s in spoken]
         paragraphs.append((block_id, _to_read(plain_line, plain) if same else _to_read(spoken_line, spoken)))
-    times = (alignment or {}).get("sentences", [])
+    times = heading.without((alignment or {}).get("sentences", []))
     timed = _fits(narrated, times, exact=ready)
     spans = iter(times)
     out = []

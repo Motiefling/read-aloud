@@ -245,3 +245,19 @@ def test_looking_ahead_asks_once_while_the_answer_is_on_its_way(page, site):
     _slider(page).fill("1500")                              # past 80%
     page.wait_for_timeout(1500)
     assert len(server.held) == 1
+
+
+def test_playing_does_not_depend_on_which_chapters_the_list_shows(page, site):
+    """In a list without the skipped chapters, places change when some of them are fetched."""
+    server = Server(page, at=None)
+    server.hidden, server.work = 10, {"skipped": {"count": 10, "hidden": True}, "start": 11}
+    page.goto(f"{site}/#/book/say")
+    row = page.locator(".chapter", has_text="Lantern 15")
+    expect(page.locator(".chapter").first).to_contain_text("Lantern 11")
+    with page.expect_request(lambda r: "/sections?" in r.url and "skipped=false" not in r.url):
+        row.get_by_role("button", name="Lantern 15").first.click()
+    expect(page.get_by_role("heading", name="Lantern 15")).to_be_visible()
+    server.hidden = 5
+    for n in (16, 17):
+        page.get_by_role("button", name="Next chapter").click()
+        expect(page.get_by_role("heading", name=f"Lantern {n}")).to_be_visible()

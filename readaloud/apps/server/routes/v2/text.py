@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from .....base.vocab import Stage
 from .....core.edits import Change, EditConflict, EditRefused, paragraphs
 from .....core.read_along import is_of_this_text, read_along
+from .....core.stages.stop_points import LEFT_OUT
 from ...narration import speech_rules
 from ...section_docs import doc_reader
 from ...text_edits import save_corrections
@@ -41,7 +42,15 @@ def get_text(section_id: str, http: Request):
     shown, timed = read_along(doc, rules, times)
     return {"section_id": section_id, "lang": doc.reading.lang, "timed": timed,
             "narrated_at": render.created_at if render else None, "narrating": waiting,
-            "paragraphs": [asdict(p) for p in shown]}
+            "paragraphs": [asdict(p) for p in shown], "left_out": _left_out(doc)}
+
+
+def _left_out(doc) -> dict | None:
+    there = doc.meta.get(LEFT_OUT) if doc.translation is not None else None
+    ids = [b.id for b in doc.source.blocks] if there and doc.source else []
+    if not there or there["from"] not in ids:
+        return None
+    return {"stop": there["stop"], "lang": doc.source.lang, "paragraphs": [b.text for b in doc.source.blocks[ids.index(there["from"]):] if b.text.strip()]}
 
 
 @router.get("/sections/{section_id}/paragraphs", response_model=ParagraphsOut, summary="The text by paragraph, to correct it")

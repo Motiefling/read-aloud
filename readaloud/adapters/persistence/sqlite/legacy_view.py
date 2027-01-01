@@ -115,6 +115,8 @@ STATUS_SQL = f"""CASE
   WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
                AND j.stage = 'translate') THEN 'scraped'
   WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
+               AND j.stage = 'acquire') THEN 'pending'
+  WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state IN ('pending', 'leased')
                AND {_OF_JOB}) THEN 'translated'
   WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.section_id = s.id AND j.state = 'failed' AND {_OF_JOB}) THEN 'error'
   WHEN EXISTS (SELECT 1 FROM renders r WHERE r.section_id = s.id AND {_OF_RENDER}) THEN 'audio_ready'

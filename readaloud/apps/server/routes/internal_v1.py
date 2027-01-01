@@ -27,10 +27,12 @@ from ....contracts import UnsupportedContract, check_version
 from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, RenderResult, StageFailure,
                               TranslateResult, parse_stage_result)
 from ....core.queue import LeaseProblem, QueueService
-from ....core.queue.inputs import render_input, translate_input
+from ....core.queue.inputs import render_input, speech_lines, translate_input
 from ....core.queue.results import record_render, record_translation
+from ....core.stages import heading
 from ....core.stages.rejoin import rejoined
-from ....core.stages.source_text import to_translate
+from ....core.stages.source_text import left_out, to_translate
+from ....core.stages.stop_points import StopPoints
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from ..narration import queue_render
@@ -40,6 +42,7 @@ from .compat.common import deps
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+LEASES_NOTED = 500
 
 
 async def _payload(request: Request) -> dict | JSONResponse:
@@ -58,13 +61,14 @@ def _queue(d: ServerDeps, s) -> QueueService:
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
-        try:
+        try:                             # a chapter's own title first: its narration, which is next, says it
+            d.titles.add(*(("section", x.section_id) for x in out), first=True)
             titles = d.titles.lease(d)
         except Exception:                # the chapters are leased already: they still have to reach the worker
             log.exception("no titles handed out")
             titles = None
         if titles is not None:
-            out.append(titles)
+            out.insert(0, titles)
     return out
 
 
@@ -115,6 +119,18 @@ def _junk(d: ServerDeps) -> list[str]:
     return d.translate_config.get("translate_stage", {}).get("source_junk", [])
 
 
+def _stops(d: ServerDeps, s, work_id: str) -> StopPoints:
+    return StopPoints(tuple(p.text for p in s.rules.stop_points(work_id)), d.translate_config.get("translate_stage", {}).get("stop_points_after", 0.5))
+
+
+def _note_stops(d: ServerDeps, lease_id: str, stops: StopPoints) -> None:
+    """Somebody can change the stop points while a chapter is being translated: its result is judged by the ones it was
+    leased with. After a restart of the server, by today's."""
+    d.stops_leased[lease_id] = stops
+    for old in list(d.stops_leased)[:-LEASES_NOTED]:
+        d.stops_leased.pop(old, None)
+
+
 def _still_leased(s, g) -> bool:
     """False if the job was cancelled or retried since it was leased; the worker's result would be refused."""
     job = s.queue.job(g.job_id)
@@ -132,18 +148,22 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
     translate = job.stage is Stage.TRANSLATE
     rules = s.rules.rules_for(Stage.TRANSLATE if translate else Stage.SPEECH_PREP, work.id)
     preset = None if translate else s.works.preset(job.render_key)
+    stops = _stops(d, s, work.id)
 
     def build() -> Lease | str:
         doc = read_doc()
         if doc is None:
             return "no source text for this section"
         if translate:
+            _note_stops(d, g.lease_id, stops)
             doc = _to_translate(d, doc)
-            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d)), d.translate_config
+            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d), stops=stops), d.translate_config
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
         else:
-            inp, config = render_input(doc, rules, preset, job.render_key), {"preset": preset.to_dict()}
+            title = heading.to_say(section.title, section.title_translated, section.number, [t for _, t in speech_lines(doc)][:3]) \
+                if d.say_titles and heading.wanted(doc) else ""
+            inp, config = render_input(doc, rules, preset, job.render_key, title), {"preset": preset.to_dict(), "say_titles": d.say_titles}
         return Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id, section_id=section.id,
                      expires_at=g.expires_at.replace(" ", "T") + "Z", input=inp, config=config,
                      config_hash=content_hash(config))
@@ -231,12 +251,14 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _to_translate(d, section_doc(s, d, section, work))
-                doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                stops = d.stops_leased.get(msg.lease_id) or _stops(d, s, work.id)
+                doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang,
+                                         left_out=left_out(doc, _junk(d), stops))
                 d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
-                                        sent=to_translate(doc, source_rules, _junk(d)), cfg=d.validation, max_attempts=d.max_attempts)
+                                        sent=to_translate(doc, source_rules, _junk(d), stops), cfg=d.validation, max_attempts=d.max_attempts)
                 if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
                     return Ack(accepted=True, reason="validate failed: " + ", ".join(
                         f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")

@@ -10,6 +10,7 @@ from .....base.models import Progress
 from .....base.vocab import Stage
 from ...ahead import listened, rest_first
 from ...narration import narrate_source_again
+from ...skipped import ask
 from .common import (chapter_rows, deps, enqueue_render, enqueue_translate, ensure_queued, section_status,
                      user_id)
 from .schemas import ChapterResponse, PlaybackStateResponse, PlaybackStateUpdate, RenameRequest
@@ -98,6 +99,11 @@ def retry_chapter(novel_id: str, chapter_num: int, http: Request):
         if _narrated_as_it_is(s, d, user_id(http), novel_id, sec, now):
             return {"status": "queued"}
         zh = s.works.stage_record(sec.id, Stage.NORMALIZE)
+        if zh is None and sec.source_ref and status == "error":      # a skipped one (D49) that the site didn't give
+            ask(s, sec, now, asked=True)
+            _requeue(s, d, user_id(http), novel_id, now)
+            d.acquire_wake()
+            return {"status": "queued"}
         if zh is None or not zh.output_key or not d.files.exists(zh.output_key):
             raise HTTPException(400, "Chapter has no Chinese text file to process")
         enqueue_translate(s, sec.id, now, asked=True)
