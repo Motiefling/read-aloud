@@ -13,6 +13,7 @@ import time
 import httpx
 
 from ....core.ports.translation import EngineCapabilities, EngineUnavailable, GenerationRequest, GenerationResult
+from .forced import TOP_LOGPROBS, forced_choices
 
 
 class VllmEngine:
@@ -24,6 +25,7 @@ class VllmEngine:
         self.model_name = model_name
         self.timeout_s = timeout_s
         self.capabilities = EngineCapabilities(supports_batching=True, supports_token_block=token_block_loaded,
+                                               reports_forced_choices=token_block_loaded,
                                                max_concurrency=max_concurrency)
 
     def version(self) -> str:
@@ -44,6 +46,8 @@ class VllmEngine:
             if not self.capabilities.supports_token_block:
                 raise ValueError("token block requested but the server has no token-block plugin")
             body["vllm_xargs"] = {"cjk_block": 1}
+            if r.report_forced:
+                body |= {"logprobs": True, "top_logprobs": TOP_LOGPROBS}
         return body
 
     async def _run(self, requests: list[GenerationRequest]) -> list[GenerationResult]:
@@ -62,7 +66,8 @@ class VllmEngine:
                         raise EngineUnavailable(f"vLLM HTTP {resp.status_code}: {resp.text[:300]}")
                     data = resp.json()
                     choice = data["choices"][0]
-                    return GenerationResult(text=(choice["message"]["content"] or "").strip(),
+                    text = (choice["message"]["content"] or "").strip()
+                    return GenerationResult(text=text, forced=forced_choices(choice, text),
                                             finish_reason=choice.get("finish_reason"),
                                             output_tokens=(data.get("usage") or {}).get("completion_tokens", 0),
                                             seconds=time.perf_counter() - t0)

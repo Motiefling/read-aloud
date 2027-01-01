@@ -388,7 +388,59 @@ def fig_render_loops() -> None:
     _save(fig, "render_loops.png")
 
 
+# --------------- glossary (D53) ---------------
+
+GLOSSARY_TERMS = [("梼杌", "Taowu"), ("元婴", "Nascent Soul"), ("张逸风", "Zhang Yifeng"),
+                  ("张大师", "Master Zhang"), ("风大师", "Master Feng")]
+GLOSSARY_RUNS = [("without the glossary", "glossary_off", REF), ("with it", "glossary_on", SERIES[0])]
+
+
+def _term_hits(run: str) -> dict[str, dict[str, tuple[int, int]]] | None:
+    """Per term and seed: paragraphs whose English has the fixed translation, of those with the term in Chinese."""
+    raw = _load(RESULTS / "regress" / run / "raw.json")
+    if raw is None:
+        return None
+    from opencc import OpenCC
+    simplified = OpenCC("t2s").convert
+    hits: dict[str, dict[str, tuple[int, int]]] = {english: {} for _, english in GLOSSARY_TERMS}
+    for chapter, seeds in raw["chapters"].items():
+        source = next((ROOT / "bench" / "chapters").glob(f"{chapter}*.zh.txt")).read_text(encoding="utf-8")
+        source = [simplified(line) for line in source.splitlines() if line.strip()]
+        for seed, sample in seeds.items():
+            for zh, en in zip(source, sample["english"].split("\n"), strict=True):
+                for term, english in GLOSSARY_TERMS:
+                    if term in zh:
+                        hit, of = hits[english].get(seed, (0, 0))
+                        hits[english][seed] = (hit + (english.lower() in en.lower()), of + 1)
+    return hits
+
+
+def fig_glossary() -> None:
+    runs = [(label, _term_hits(name), color) for label, name, color in GLOSSARY_RUNS]
+    if any(hits is None for _, hits, _ in runs):
+        print("skip fig_glossary: no regress/glossary_off or glossary_on")
+        return
+    fig, ax = plt.subplots(figsize=(8.5, 3.9))
+    for i, (_, english) in enumerate(GLOSSARY_TERMS):
+        for k, (label, hits, color) in enumerate(runs):
+            y = i + (k - 0.5) * 0.36
+            counts = list(hits[english].values())
+            ax.scatter([100 * h / n for h, n in counts], [y] * len(counts), s=48, color=color, edgecolor="white",
+                       linewidth=1, zorder=3, clip_on=False, label=label if i == 0 else None)
+            ax.text(104, y, f"{sum(h for h, _ in counts)} of {sum(n for _, n in counts)}", va="center", fontsize=8.5,
+                    color=TEXT if k else TEXT_2)
+    ax.set_yticks(range(len(GLOSSARY_TERMS)), [english for _, english in GLOSSARY_TERMS])
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% of the paragraphs with the term whose English has the fixed translation (one dot per seed)")
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncols=2, frameon=False, fontsize=9, borderaxespad=0,
+              handletextpad=0.2)
+    ax.set_title("Terms in the glossary come out the same way nearly every time", loc="left", color=TEXT, pad=26)
+    _save(fig, "glossary_terms.png")
+
+
 if __name__ == "__main__":
     for fn in (fig_run2_throughput, fig_run2_leakage, fig_regress_ratio, fig_regress_leakage, fig_compat_latency,
-               fig_status_speed, fig_new_path, fig_dress_rehearsal, fig_render_loops):
+               fig_status_speed, fig_new_path, fig_dress_rehearsal, fig_render_loops, fig_glossary):
         fn()

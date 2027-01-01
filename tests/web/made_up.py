@@ -142,6 +142,9 @@ class Server:
             return route.fulfill(json={"contract": "v1", "gaming": "auto", "workers": []})
         if path == "/api/settings/voices":
             return route.fulfill(json=VOICES)
+        if path.endswith("/guesses"):
+            return route.fulfill(json={"work_id": WORK, "total": 60, "guesses": [
+                {"source": "裂天之痕", "times": 13, "chapters": 4, "context": "只見裂天之痕的虛影浮現在劍身之上", "english": "the shadow of the Crack Heaven Trace appeared"}]})
         if path.endswith("/notes") or "/replacements/" in path:
             return route.fulfill(json=[])
         if path == "/api/me":

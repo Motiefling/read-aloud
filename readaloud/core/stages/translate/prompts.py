@@ -3,6 +3,8 @@ that needs a different prompt gets a new template here and a profile that names 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 _LITERARY_ZH_EN = (
     "You are a professional translator specializing in Chinese web novels "
     "and light novels. Translate the provided Chinese text into natural, "
@@ -43,6 +45,14 @@ TEMPLATES: dict[str, str] = {
                  "Output ONLY the translated title, nothing else. Keep it concise. Write names in pinyin without tone marks. "
                  "Never output Chinese characters."),
 }
+
+
+_GLOSSARY = "Use these translations for these names and terms:"
+
+
+def with_glossary(user: str, terms: Sequence[tuple[str, str]]) -> str:
+    """In front of the text, not in the system prompt: there the model kept to them less often (PERF_LOG 2027-01-01)."""
+    return "\n".join([_GLOSSARY, *(f"{chinese} = {english}" for chinese, english in terms), "", user]) if terms else user
 
 
 def system_prompt(template: str) -> str:

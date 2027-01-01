@@ -77,7 +77,7 @@ def load_run(name: str) -> dict:
     return {"name": name, "meta": meta, "chapters": chapters}
 
 
-_PIPELINE_ROLES = {"batch": "batch", "batch_resplit": "batch", "context_retry": "paragraph_retry"}
+_PIPELINE_ROLES = {"batch": "batch", "batch_resplit": "batch", "context_retry": "paragraph_retry", "term_retry": "paragraph_retry"}
 
 
 def _role(call: dict, numbered_chapter: bool) -> str:

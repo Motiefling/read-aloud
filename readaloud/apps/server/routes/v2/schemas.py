@@ -218,6 +218,25 @@ class ProgressIn(BaseModel):
     block_id: str | None = Field(None, description="the paragraph being heard (read-along)")
 
 
+class GuessOut(BaseModel):
+    source: str = Field(description="the word in simplified Chinese, as far as the chapters show where it ends")
+    times: int
+    chapters: int
+    context: str = Field(description="the Chinese around it at one place")
+    english: str = Field(description="what the model wrote there")
+
+
+class GuessesOut(BaseModel):
+    work_id: str
+    total: int
+    guesses: list[GuessOut]
+
+
+class GuessIn(BaseModel):
+    source: str = Field(min_length=1)
+    hidden: bool
+
+
 class TagsIn(BaseModel):
     tags: list[str] = Field(description="replaces the entry's tags; trimmed, lowercased, without repeats")
 

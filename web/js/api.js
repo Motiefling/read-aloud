@@ -193,6 +193,9 @@ export const changeFix = async (kind, fixId, changes) => (kind === "stop"
   : call(`${OLD}/replacements/${kind}/${id(fixId)}`, "PATCH", changes));
 export const deleteFix = (kind, fixId) => (kind === "stop" ? stopPoints(`/${id(fixId)}`, "DELETE")
   : call(`${OLD}/replacements/${kind}/${id(fixId)}`, "DELETE"));
+/** Words the model had to guess. */
+export const guesses = (workId) => call(`${V2}/works/${id(workId)}/guesses`);
+export const hideGuess = (workId, source, hidden) => call(`${V2}/works/${id(workId)}/guesses`, "PATCH", { source, hidden });
 
 /** Asks the site for new chapters and waits for the answer, for up to a minute. */
 export async function hasNewChapters(workId) {

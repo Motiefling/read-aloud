@@ -59,6 +59,8 @@ class SqliteWorkRepository:
             f"DELETE FROM jobs WHERE section_id IN ({sec})",
             f"DELETE FROM renders WHERE section_id IN ({sec})",
             f"DELETE FROM stage_records WHERE section_id IN ({sec})",
+            f"DELETE FROM term_guesses WHERE section_id IN ({sec})",
+            "DELETE FROM hidden_guesses WHERE work_id = ?",
             "DELETE FROM sections WHERE work_id = ?",
             "DELETE FROM queue_order WHERE work_id = ?",
             "DELETE FROM work_sources WHERE work_id = ?",

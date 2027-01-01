@@ -1,0 +1,157 @@
+{
+  "describes": "CURRENT behavior (quirks included), not a spec",
+  "calls": [
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "叶默",
+            "replace_text": "Ye Mo"
+          },
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          },
+          {
+            "find_text": "元婴",
+            "replace_text": "Nascent Soul"
+          },
+          {
+            "find_text": "梼杌",
+            "replace_text": "Taowu"
+          }
+        ],
+        "hash": "509d5a4d23c5fa758d94ef6aae7d269960ea3308"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Ye Mo",
+            "replace_text": "Yeh Mo"
+          },
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "9fe9dff1f32c2495769ed9aa21723af28fccdb4f"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-short/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          },
+          {
+            "find_text": "元婴",
+            "replace_text": "Nascent Soul"
+          },
+          {
+            "find_text": "梼杌",
+            "replace_text": "Taowu"
+          }
+        ],
+        "hash": "e0d4700cdc173d5ec13a5165c73adea4374a4c4e"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-short/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Lin",
+            "replace_text": "Linn"
+          },
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "06c8d9a05478dafd77d642323fe79ea89d4b0190"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/missing-novel/replacements/pre",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "道友",
+            "replace_text": "fellow Daoist"
+          },
+          {
+            "find_text": "元婴",
+            "replace_text": "Nascent Soul"
+          },
+          {
+            "find_text": "梼杌",
+            "replace_text": "Taowu"
+          }
+        ],
+        "hash": "e0d4700cdc173d5ec13a5165c73adea4374a4c4e"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/missing-novel/replacements/post",
+      "as": "anonymous",
+      "status": 200,
+      "body": {
+        "rules": [
+          {
+            "find_text": "Qi",
+            "replace_text": "Chee"
+          },
+          {
+            "find_text": "Dao",
+            "replace_text": "Dow"
+          }
+        ],
+        "hash": "5e38c14de6d2fd56160faf7e78969eabe87f9aee"
+      }
+    },
+    {
+      "route": "GET /internal/novels/{novel_id}/replacements/{kind}",
+      "url": "/internal/novels/novel-long/replacements/mid",
+      "as": "anonymous",
+      "note": "unknown kind",
+      "status": 404,
+      "body": {
+        "detail": "Unknown replacement kind 'mid'"
+      }
+    }
+  ],
+  "db_changes": {},
+  "file_changes": {},
+  "queue_wakeups": 0,
+  "background_tasks": []
+}

@@ -6,6 +6,7 @@ import sqlite3
 
 from ....base.models import ReplacementRule, StopPoint
 from ....base.vocab import Stage
+from ....core.ports.rules import Guess
 from . import rows
 
 
@@ -46,6 +47,30 @@ class SqliteRuleRepository:
     def delete_rule(self, stage: Stage, rule_id: str) -> bool:
         return self.con.execute("DELETE FROM replacement_rules WHERE stage = ? AND id = ?",
                                 (Stage(stage).value, rule_id)).rowcount > 0
+
+    # ---------------- words the model had to guess ----------------
+    def save_guesses(self, section_id: str, guesses: list[Guess], now: str) -> None:
+        self.con.execute("DELETE FROM term_guesses WHERE section_id = ?", (section_id,))
+        self.con.executemany("INSERT OR REPLACE INTO term_guesses (section_id, source, times, context, english, original, seen_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             [(section_id, g.source, g.times, g.context, g.english, g.original, now) for g in guesses])
+
+    def guesses(self, work_id: str) -> list[Guess]:
+        """The most frequent first, but single characters last: most of those are ordinary words. The example is from the
+        chapter that has the word most often (SQLite takes the bare columns from the row of the MAX)."""
+        return [Guess(r["source"], r["total"], r["context"], r["english"], r["chapters"], r["original"]) for r in self.con.execute(
+            "SELECT g.source, SUM(g.times) AS total, COUNT(*) AS chapters, MAX(g.times), g.context, g.english, g.original "
+            "FROM sections s CROSS JOIN term_guesses g ON g.section_id = s.id "
+            "WHERE s.work_id = ? AND s.removed_at IS NULL "
+            "AND g.source NOT IN (SELECT source FROM hidden_guesses WHERE work_id = ?) "
+            "GROUP BY g.source ORDER BY LENGTH(g.source) = 1, total DESC, g.source", (work_id, work_id))]
+
+    def hide_guess(self, work_id: str, source: str, user_id: str, now: str) -> None:
+        self.con.execute("INSERT OR IGNORE INTO hidden_guesses (work_id, source, hidden_by, hidden_at) VALUES (?, ?, ?, ?)",
+                         (work_id, source, user_id, now))
+
+    def show_guess(self, work_id: str, source: str) -> None:
+        self.con.execute("DELETE FROM hidden_guesses WHERE work_id = ? AND source = ?", (work_id, source))
 
     # ---------------- where translation stops (D50) ----------------
     def stop_points(self, work_id: str | None) -> list[StopPoint]:

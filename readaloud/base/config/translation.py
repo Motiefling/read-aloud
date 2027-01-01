@@ -97,4 +97,5 @@ class TranslateStageSettings(BaseModel):
     source_junk: list[str] = SITE_JUNK       # regular expressions for the sites' ads and page navigation, left out
     stop_points_after: float = Field(0.5, ge=0, le=1)   # a stop point counts after this share of a chapter (core/stages/stop_points.py)
     cut_style_share: float = 0.15            # more unpunctuated endings than this share is the author's style, not cuts
+    log_guesses: bool = True                 # keep the words the token block made the model guess, as candidates for the glossary
     convert_traditional: bool = True         # OpenCC t2s before translating (funs.me serves Traditional)

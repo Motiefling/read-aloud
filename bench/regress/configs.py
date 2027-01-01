@@ -33,6 +33,11 @@ CONFIGS: dict[str, dict] = {
                     "Alan's numbered 800-char chunks, misnumbered batches re-sent smaller, failing "
                     "blocks re-sent with neighbours at 0.3 then 0.9; each seed's 10 chapters at once.",
     },
+    "new_path_glossary": {
+        "kind": "pipeline", "glossary": [
+            ("元婴", "Nascent Soul"), ("梼杌", "Taowu"), ("张逸风", "Zhang Yifeng"), ("张大师", "Master Zhang"), ("风大师", "Master Feng")],
+        "describe": "new_path with the glossary's first terms (DESIGN_LOG D53).",
+    },
     "vllm_awq_pen_block": {
         "kind": "chunks", "run2_config": "vllm_awq_pen_block",
         "describe": "vLLM, AWQ int4, repetition penalty 1.15, CJK/pinyin token block; production "
