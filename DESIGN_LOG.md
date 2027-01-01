@@ -85,6 +85,8 @@ renumbered.
 - **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
 - **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
+- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use is Alan's choice; none
+  are set.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1526,3 +1528,29 @@ process them later, and be able to hide them. Until now a later start took the c
 funs.me and piaotia.com were checked live; ttkan.co, ixdzs8.com and dxmwx.org turn the cloud container away. The titles of skipped chapters stay in Chinese until they are made.
 
 **Tests:** `tests/compat/test_skipped.py`, `tests/unit/sources/test_chapter_lists.py`, `tests/web/test_skipped.py`, `tests/unit/persistence/test_status_sql.py`, with SQLite 3.45.1.
+
+### D50 (2027-01-01): Stop points for authors' notes
+
+**Asked by Alan (Trello: "Stop points for translation"):** authors end chapters with notes, usually after "-----" or starting with "(ps:". Stop translating there, with a list like the word fixes but with one box, and do it before the
+translation, "so we can see if anything critical is missing when comparing to the raw text".
+
+**Looked at first:** 8,885 chapters of the development copy (funs.me and piaotia.com, not production).
+
+| Paragraph starts with | In all | More than half of the chapter still to come | The rest |
+|---|---|---|---|
+| a line of dashes | 108 | 95, dividers near the top | 13, all authors' notes |
+| "PS" | 71 | 13 | 58, of which 56 in the last tenth |
+
+So a stop point that counted everywhere would have thrown away most of 95 chapters. It only counts in the second half (`translate_stage.stop_points_after: 0.5`).
+
+**What changed:**
+- "Stop points" is the third kind in Word fixes, for one book or every book, shared like the others, with "-----", "PS:" and "(PS" to pick from. **None are set,** so nothing changes until somebody adds one.
+- A paragraph has to *start* with the text. Full-width and capital letters count as the usual ones: "PS:" also finds "ＰＳ：" and "ps:". Most notes in those chapters begin "PS：" without a bracket.
+- `core/stages/stop_points.py`: what follows is given to the model as empty blocks, as the sites' ads are (D43). The gate compares with the same text, so the missing rest isn't "missed". No worker change.
+- **Nothing is lost:** the stored source is whole. Read along says at the end that the rest was left out and because of which stop point, and opens it in the original. Without the stop point, "Translate and narrate again" brings it back.
+- Own table `stop_points` (migration 0013), not a new kind of replacement rule: a rule has a replacement and a stage, and its hash marks chapters as stale.
+
+**Limits:** finished chapters stay as they are, and aren't marked as out of date. Notes at the top of a chapter, and notes that start like the story, aren't found. The half is a guess from these counts: the earliest real note among the 13 had
+between 25% and 50% of the chapter's text after it.
+
+**Tests:** `tests/unit/core/test_stop_points.py`, `tests/compat/test_stop_points.py`, `tests/web/test_notes_words.py`, `tests/web/test_read.py`, with SQLite 3.45.1.

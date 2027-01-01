@@ -18,6 +18,10 @@ const NEAR_S = 0.05; // a seek can land just before the sentence it was for
 const LOOK_AGAIN_MS = 10_000; // for the new audio of a corrected chapter
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+/** What a stop point kept from being translated, to check that nothing of the story is missing. */
+const leftOut = ({ stop, lang, paragraphs }) => h("details", { class: "left-out" },
+  h("summary", {}, `Left out from here on: an author’s note, going by the stop point “${stop}”`), paragraphs.map((p) => h("p", { lang }, p)));
+
 export const read = withPlayer((signal) => {
   let shown; // the section on screen
   let spots = []; // [{el, start}] in order; empty when the sentences have no times
@@ -61,6 +65,7 @@ export const read = withPlayer((signal) => {
         found.narrating && h("p", { class: "muted" }, "This text was changed or its narration asked for again. Until the new one is ready, you hear the old one."),
         !found.timed && !found.narrating && h("p", { class: "muted" }, "This chapter was narrated without sentence times, so the sentence being read can’t be marked. Narrating it again adds them."),
         ...found.paragraphs.map((p) => h("p", { "data-block": p.block_id }, p.sentences.flatMap((s) => [sentence(s), " "]))),
+        found.left_out && leftOut(found.left_out),
       ].filter(Boolean));
       show();
       if (found.narrating || (found.narrated_at && found.narrated_at !== section.render.created_at)) lookAgain(section, found.narrating ? LOOK_AGAIN_MS : 0);

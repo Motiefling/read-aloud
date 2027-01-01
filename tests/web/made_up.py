@@ -69,7 +69,7 @@ class Server:
     def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
         self.catalog_tags = ["chinese"]
-        self.timed = True
+        self.timed, self.left_out = True, None
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
         self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
@@ -132,7 +132,7 @@ class Server:
         if path == f"/api/v2/works/{WORK}":
             return route.fulfill(json={**work, "entry": entry})
         if path.endswith("/text"):
-            return route.fulfill(json=text(self.timed))
+            return route.fulfill(json={**text(self.timed), "left_out": self.left_out})
         if path == "/api/v2/queue":
             item = {**work, "work_id": WORK, "position": 1, "paused": False, "to_do": 0, "soon": 0, "for_others": False, "ahead": None}
             return route.fulfill(json=[{**item, "status_counts": {"scraped": TOTAL}, "to_do": TOTAL}, item, {**item, "paused": True}])

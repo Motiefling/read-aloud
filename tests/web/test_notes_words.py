@@ -199,3 +199,29 @@ def test_the_book_menu_and_chapter_menu_lead_here(page, site, book):
     page.get_by_role("button", name="Add a note").click()
     expect(page).to_have_url(re.compile(rf"#/notes/{book}/\d+$"))
     assert USER_A not in page.content()
+
+
+def test_a_stop_point_has_one_box_and_usual_ones_to_pick(page, site, book):
+    page.goto(f"{site}/#/words/{book}")
+    page.get_by_role("button", name="Stop points").click()
+    expect(page.get_by_text("No stop points yet.")).to_be_visible()
+    page.get_by_role("button", name="Add a stop point").click()
+    form = page.locator("form.fix")
+    expect(form.get_by_label("Use instead")).to_have_count(0)
+    form.get_by_role("button", name="-----").click()
+    form.get_by_role("button", name="Save").click()
+    box = _card(page, "-----").get_by_label("Stop at a paragraph that starts with")
+    expect(box).to_be_visible()
+    stops = lambda: [(x["text"], x["work_id"]) for x in page.request.get(f"{site}/api/v2/stop-points?work_id={book}").json()]
+    assert stops() == [("-----", book)]
+    for on, whose in ((True, None), (False, book)):
+        with page.expect_response(lambda r: "/stop-points/" in r.url and r.request.method == ("PATCH" if on else "DELETE")):
+            _card(page, "-----").get_by_label("Use in every book").set_checked(on)
+        assert stops() == [("-----", whose)]
+        page.wait_for_timeout(50)
+    box.fill("")
+    box.press("Tab")
+    expect(page.locator(".fix")).to_have_count(0)
+    assert stops() == []
+    page.get_by_role("button", name="Undo").click()
+    expect(_card(page, "-----")).to_be_visible()

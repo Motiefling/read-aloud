@@ -1,10 +1,10 @@
-"""Find/replace rules (shared by all users; ``created_by`` is for the record)."""
+"""Find/replace rules and stop points (shared by all users; ``created_by`` is for the record)."""
 
 from __future__ import annotations
 
 from typing import Protocol
 
-from ...base.models import ReplacementRule
+from ...base.models import ReplacementRule, StopPoint
 from ...base.vocab import Stage
 
 
@@ -14,3 +14,8 @@ class RuleRepository(Protocol):
     def rule(self, stage: Stage, rule_id: str) -> ReplacementRule | None: ...
     def save_rule(self, rule: ReplacementRule) -> None: ...
     def delete_rule(self, stage: Stage, rule_id: str) -> bool: ...
+    # where translation stops (D50)
+    def stop_points(self, work_id: str | None) -> list[StopPoint]: ...     # the work's, then those for every work
+    def stop_point(self, point_id: str) -> StopPoint | None: ...
+    def save_stop_point(self, point: StopPoint) -> None: ...
+    def delete_stop_point(self, point_id: str) -> None: ...

@@ -177,14 +177,22 @@ export const addNote = (workId, note) => call(`${OLD}/novels/${id(workId)}/notes
 export const changeNote = (noteId, note) => call(`${OLD}/notes/${id(noteId)}`, "PUT", note);
 export const deleteNote = (noteId) => call(`${OLD}/notes/${id(noteId)}`, "DELETE");
 
-/** Word fixes: {find_text, replace_text, is_global}. `kind` is "pre" (before translating) or "post"
- *  (before narrating). Without a book there are only the ones for every book; the old API still wants
+/** Word fixes: {find_text, replace_text, is_global}. `kind` is "pre" (before translating), "post"
+ *  (before narrating) or "stop" (where translating stops: only a find_text). Without a book there are only the ones for every book; the old API still wants
  *  something where the book goes. */
 const NO_BOOK = "every-book";
-export const fixes = (workId, kind) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`);
-export const addFix = (workId, kind, fix) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`, "POST", fix);
-export const changeFix = (kind, fixId, changes) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "PATCH", changes);
-export const deleteFix = (kind, fixId) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "DELETE");
+const stopPoint = ({ id: pointId, work_id: workId, text }) => ({ id: pointId, find_text: text, replace_text: "", is_global: workId === null });
+const stopPoints = (rest = "", ...sent) => call(`${V2}/stop-points${rest}`, ...sent);
+export const fixes = async (workId, kind) => (kind === "stop" ? (await stopPoints(workId ? `?work_id=${id(workId)}` : "")).map(stopPoint)
+  : call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`));
+export const addFix = async (workId, kind, fix) => (kind === "stop"
+  ? stopPoint(await stopPoints("", "POST", { text: fix.find_text, work_id: fix.is_global ? null : workId }))
+  : call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`, "POST", fix));
+export const changeFix = async (kind, fixId, changes) => (kind === "stop"
+  ? stopPoint(await stopPoints(`/${id(fixId)}`, "PATCH", { text: changes.find_text, every_work: changes.is_global }))
+  : call(`${OLD}/replacements/${kind}/${id(fixId)}`, "PATCH", changes));
+export const deleteFix = (kind, fixId) => (kind === "stop" ? stopPoints(`/${id(fixId)}`, "DELETE")
+  : call(`${OLD}/replacements/${kind}/${id(fixId)}`, "DELETE"));
 
 /** Asks the site for new chapters and waits for the answer, for up to a minute. */
 export async function hasNewChapters(workId) {

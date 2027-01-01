@@ -30,7 +30,8 @@ from ....core.queue import LeaseProblem, QueueService
 from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
 from ....core.stages.rejoin import rejoined
-from ....core.stages.source_text import to_translate
+from ....core.stages.source_text import left_out, to_translate
+from ....core.stages.stop_points import StopPoints
 from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from ..narration import queue_render
@@ -115,6 +116,10 @@ def _junk(d: ServerDeps) -> list[str]:
     return d.translate_config.get("translate_stage", {}).get("source_junk", [])
 
 
+def _stops(d: ServerDeps, s, work_id: str) -> StopPoints:
+    return StopPoints(tuple(p.text for p in s.rules.stop_points(work_id)), d.translate_config.get("translate_stage", {}).get("stop_points_after", 0.5))
+
+
 def _still_leased(s, g) -> bool:
     """False if the job was cancelled or retried since it was leased; the worker's result would be refused."""
     job = s.queue.job(g.job_id)
@@ -132,6 +137,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
     translate = job.stage is Stage.TRANSLATE
     rules = s.rules.rules_for(Stage.TRANSLATE if translate else Stage.SPEECH_PREP, work.id)
     preset = None if translate else s.works.preset(job.render_key)
+    stops = _stops(d, s, work.id)
 
     def build() -> Lease | str:
         doc = read_doc()
@@ -139,7 +145,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
             return "no source text for this section"
         if translate:
             doc = _to_translate(d, doc)
-            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d)), d.translate_config
+            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d), stops=stops), d.translate_config
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
         else:
@@ -231,12 +237,14 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _to_translate(d, section_doc(s, d, section, work))
-                doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                stops = _stops(d, s, work.id)
+                doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang,
+                                         left_out=left_out(doc, _junk(d), stops))
                 d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
                 gate = gate_translation(s.works, d.files, s.queue, s.queue.job(job.id), doc, rules, now,
-                                        sent=to_translate(doc, source_rules, _junk(d)), cfg=d.validation, max_attempts=d.max_attempts)
+                                        sent=to_translate(doc, source_rules, _junk(d), stops), cfg=d.validation, max_attempts=d.max_attempts)
                 if not gate.passed:      # back to translate (or failed): nothing unvalidated is rendered
                     return Ack(accepted=True, reason="validate failed: " + ", ".join(
                         f"{k} x{v}" for k, v in gate.report.by_check().items())).model_dump(mode="json")

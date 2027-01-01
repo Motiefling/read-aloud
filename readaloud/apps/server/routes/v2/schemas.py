@@ -141,6 +141,29 @@ class ParagraphOut(BaseModel):
     sentences: list[SentenceOut]
 
 
+class LeftOutOut(BaseModel):
+    """What wasn't translated, because a stop point says an author's note begins there (D50)."""
+    stop: str = Field(description="the stop point's text")
+    lang: str
+    paragraphs: list[str] = Field(description="the original text from there to the end")
+
+
+class StopPointIn(BaseModel):
+    text: str = Field(max_length=200, description="what a paragraph has to start with")
+    work_id: str | None = Field(None, description="null: in every work")
+
+
+class StopPointPatch(BaseModel):
+    text: str | None = Field(None, max_length=200)
+    every_work: bool = Field(False, description="true: from now on in every work")
+
+
+class StopPointOut(BaseModel):
+    id: str
+    work_id: str | None
+    text: str
+
+
 class SectionText(BaseModel):
     section_id: str
     lang: str
@@ -148,6 +171,7 @@ class SectionText(BaseModel):
     narrated_at: str | None = Field(None, description="when the caller's version was made (its render's created_at)")
     narrating: bool = Field(description="the section is waiting to be narrated, or narrated again")
     paragraphs: list[ParagraphOut]
+    left_out: LeftOutOut | None = None
 
 
 class EditableOut(BaseModel):

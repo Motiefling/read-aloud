@@ -10,16 +10,18 @@ from ...base.models import ReplacementRule, SectionDoc, VoicePreset
 from ...contracts.v1 import Block, RenderInput, SentenceRef, TranslateInput, VoicePresetV1
 from ..stages import speech_prep
 from ..stages.source_text import to_translate
+from ..stages.stop_points import StopPoints
 
 
 def _pairs(rules: list[ReplacementRule]) -> list[tuple[str, str]]:
     return [(r.find_text, r.replace_text) for r in rules]
 
 
-def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str, junk: Sequence[str] = ()) -> TranslateInput:
+def translate_input(doc: SectionDoc, rules: list[ReplacementRule], *, target_lang: str, junk: Sequence[str] = (),
+                    stops: StopPoints = StopPoints()) -> TranslateInput:
     """Source blocks with the translate-stage rules already applied (``pre_rules_applied``)."""
     return TranslateInput(source_lang=doc.source.lang, target_lang=target_lang, pre_rules_applied=True,
-                          blocks=[Block(id=b.id, text=b.text) for b in to_translate(doc, _pairs(rules), junk)])
+                          blocks=[Block(id=b.id, text=b.text) for b in to_translate(doc, _pairs(rules), junk, stops)])
 
 
 def speech_lines(doc: SectionDoc) -> list[tuple[str, str]]:
