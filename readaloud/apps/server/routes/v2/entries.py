@@ -21,11 +21,11 @@ def progress_out(view) -> dict | None:
             "block_id": p.block_id, "updated_at": p.updated_at}
 
 
-def entry_out(entry, work, progress, counts, bookmark=None, catalog_tags=()) -> dict:
+def entry_out(entry, work, progress, counts, bookmark=None, catalog_tags=(), problem=None) -> dict:
     return {"work_id": entry.work_id, "title": work.title, "original_title": work.original_title,
             "source_lang": work.source_lang, "kind": work.kind.value, "acquire_state": work.acquire_state.value, "visibility": work.visibility.value,
             "cover_url": cover_url(work),
             "bookmark": {"site": bookmark.source, "url": bookmark.url, "supported": bookmark.supported} if bookmark else None,
             "added_at": entry.added_at, "tags": list(entry.tags), "catalog_tags": list(catalog_tags),
             "preset_hash": entry.preset_hash, "progress": progress_out(progress), "sections": sum(counts.values()),
-            "status_counts": dict(counts)}
+            "status_counts": dict(counts), "problem": problem}

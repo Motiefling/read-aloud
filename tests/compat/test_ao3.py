@@ -161,6 +161,8 @@ def test_a_busy_site_is_left_alone_and_then_asked_again(api):
     _fetch(api, pool)
     work = _work(api, id)
     assert len(pages.asked) == 1 and (work["acquire_state"], work["problem"]) == ("pending", WAITING)
+    assert [e["problem"] for e in (work["entry"], _on_shelf(api, id))] == [WAITING] * 2
+    assert next(i for i in api.get("/api/v2/queue").json() if i["work_id"] == id)["problem"] == WAITING
     api.time.now += 59
     _fetch(api, pool)
     assert len(pages.asked) == 1

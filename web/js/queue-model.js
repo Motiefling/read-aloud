@@ -39,7 +39,7 @@ export function groups(items) {
 
 export function note(item, isCurrent) {
   const isFile = item.kind?.startsWith("upload_");
-  if (!made(item)) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : "Waiting, no chapters yet";
+  if (!made(item)) return item.paused ? "Paused, no chapters yet" : isFile || item.acquire_state === "failed" ? fetching(item) : item.problem ? "Waiting, the site is busy" : "Waiting, no chapters yet";
   const inAll = `${count(ready(item))} of ${count(made(item))} ready`;
   if (isFile && ready(item) === made(item)) return `Finished, ${inAll}`;
   if (item.paused || (stopped(item) && !item.to_do)) return `Paused, ${inAll}`;

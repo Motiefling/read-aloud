@@ -291,6 +291,7 @@ class LibraryEntryOut(BaseModel):
     progress: ProgressOut | None = None
     sections: int
     status_counts: dict[str, int]
+    problem: str | None = Field(None, description="as in /works/{id}")
 
 
 class NarrationIn(BaseModel):
@@ -348,6 +349,7 @@ class QueueItemOut(DueOut):
     kind: str
     acquire_state: str
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
+    problem: str | None = Field(None, description="as in /works/{id}")
     position: int
     sections: int
     status_counts: dict[str, int]

@@ -87,7 +87,7 @@ renumbered.
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D50:** built and live (2027-01-01, afternoon) ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
-- **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. AO3 let Alan's server in on the one try. Open: whether it does for a whole story.
+- **D51:** built and live (2027-01-01, 3:19 PM Central) ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. The first real story on the live server waited about three and a half minutes for AO3.
 - **D52:** built and live (2027-01-01, afternoon) ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
@@ -1609,6 +1609,10 @@ three quick tries were used up within seconds. This holds for every site fetched
 place in the list is taken. While a site is busy, skipped chapters of every site wait, and none of their attempts is used up.
 
 **Defaults nobody has confirmed:** stories are tagged "fan fiction"; fandoms and ratings don't become tags; 25 chapters are kept ready.
+
+**The first story on the live server (2027-01-01)** waited from 3:47 to 3:51 PM for AO3: it was busy or didn't answer, so the app rested a minute, then two. Which of the two isn't known, because the server's log only keeps warnings and a
+rest was logged as less; it is a warning now, with the reason. Only the book's page said that the site was busy. The shelf said "Getting chapters" and the queue "Waiting, no chapters yet", which looks like hanging. Both say
+"Waiting, the site is busy" now (`problem` is in `/library` and `/queue` too), and the shelf shows a title and a cover as soon as they come.
 
 **Not built:** signing in, whole series at once, noticing that an author rewrote a chapter.
 

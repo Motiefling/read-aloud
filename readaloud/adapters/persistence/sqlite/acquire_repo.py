@@ -62,11 +62,14 @@ class SqliteAcquireRepository:
         self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
                          (state, error, now, work_id))
 
+    def problems(self, work_id: str | None = None) -> dict[str, str]:
+        """Work id -> why the site doesn't give it (yet), for the people who want it. What went wrong in attempts is for the log."""
+        return {r["work_id"]: r["last_error"] for r in self.con.execute(
+            "SELECT work_id, last_error FROM acquire_requests WHERE state != 'done' AND failures = 0 AND last_error IS NOT NULL "
+            "AND (? IS NULL OR work_id = ?)", (work_id, work_id))}
+
     def problem(self, work_id: str) -> str | None:
-        """Why the site doesn't give this work (yet), for the people who want it. What went wrong in attempts is for the log."""
-        r = self.con.execute("SELECT last_error FROM acquire_requests WHERE work_id = ? AND state != 'done' AND failures = 0",
-                             (work_id,)).fetchone()
-        return r["last_error"] if r else None
+        return self.problems(work_id).get(work_id)
 
     def waits(self, work_id: str, why: str) -> None:
         self.con.execute("UPDATE acquire_requests SET last_error = ?, failures = 0 WHERE work_id = ?", (why, work_id))
