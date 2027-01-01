@@ -75,9 +75,10 @@ renumbered.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
 - **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
-  away books with nothing to do is live (2026-12-31). Built, not deployed: chapters ahead of each listener (migration 0009, which only adds a table and an index).
-- **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
+  away books with nothing to do is live, and so are chapters ahead of each listener (both 2026-12-31; migration 0009, which only adds a table and an index).
+- **D43:** built and live (2026-12-31) ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
+- **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
 - **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar. Open: the Add
   screen refuses links from sites the scraper doesn't know, so such a book can't be kept as a bookmark any more.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -1397,6 +1398,23 @@ A slip that is short enough passes them: see the control chapters in [PERF_LOG](
 
 **Limits:** outside the chapters that are cut a lot, about a third of the joins are still wrong (20 of 61). What that does is merge two neighbouring paragraphs. A site notice between two halves keeps them
 apart (8 chapters). Chapters already translated are not touched: 555 finished ones have a cut.
+
+### D44 (2026-12-31): Tags in the catalog
+
+**Asked by Alan, through Port:** "the catalog should have tags on it so you can sort it", meaning the tags he built into the first app (8581e64, 246cbbb). There the library was the list of all books, and its filter window took
+tags to include or exclude, and an order (date added or last played, newest or oldest first).
+
+**Nothing was lost:** the import put the old shared tags on his library entries. The new catalog didn't show tags and knew one order; the shelf could show one tag at a time and not leave one out. In the backup of
+2026-12-12 all 125 books were tagged "chinese" and 4 also "cultivation", so leaving a tag out matters as much as asking for it.
+
+**Now:** the catalog shows the caller's tags on each book and as a row of buttons. One tap: only books with the tag; a second: only books without it; a third: it doesn't matter. Several combine. The order is by title, last
+played, newest, oldest or longest. The choice stays while the app is open. `GET /api/v2/catalog` has `tag`, `without` and `sort`; `GET /api/v2/catalog/tags` is new. No migration.
+
+**Kept:** tags are personal (decision 7, D12). In the first app everybody saw the same ones.
+
+**Looked at and left out:** genres from the novel sites (funs.me and piaotia.com name one on the book page). Nobody asked for them, and they need a migration.
+
+**Tests:** `tests/compat/test_catalog_tags.py`, `tests/web/test_catalog.py`, with SQLite 3.45.1.
 
 ### D45 (2026-12-31): The book page on phones
 
