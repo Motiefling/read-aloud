@@ -278,3 +278,15 @@ def test_a_book_without_another_title_shows_only_its_own(page, site):
     page.goto(f"{site}/#/book/say")
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     expect(page.locator(".untranslated")).to_have_count(0)
+
+
+def test_a_long_untranslated_title_wraps_within_its_column(page, site):
+    page.set_viewport_size({"width": 320, "height": 640})
+    server = Server(page)
+    server.work = {"original_title": "都覺醒惡魔法則了你契約螞蟻然後整個世界都開始害怕你的螞蟻大軍"}
+    page.goto(f"{site}/#/book/say")
+    title = page.locator(".untranslated")
+    expect(title).to_be_visible()
+    assert title.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    expect(title.locator(".ending")).to_contain_text("大軍")
+    assert len(title.locator(".ending").inner_text().strip()) == 2
