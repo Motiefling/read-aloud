@@ -6,12 +6,13 @@ so a novel can't be ``completed`` while it is still queued.
 Chapter status, first rule that matches:
 
 1. an active (pending/leased) translate job        -> 'scraped'   (waiting to be translated)
-2. an active job of any later stage                 -> 'translated' (waiting for audio)
-3. a failed job                                     -> 'error'
-4. a render exists                                  -> 'audio_ready'
-5. translate done, or skipped (already English)    -> 'translated'
-6. acquire done                                     -> 'scraped'
-7. otherwise                                        -> 'pending'   (known, not fetched yet)
+2. an active acquire job                            -> 'pending'   (waiting to be fetched)
+3. an active job of any later stage                 -> 'translated' (waiting for audio)
+4. a failed job                                     -> 'error'
+5. a render exists                                  -> 'audio_ready'
+6. translate done, or skipped (already English)    -> 'translated'
+7. acquire done                                     -> 'scraped'
+8. otherwise                                        -> 'pending'   (known, not fetched yet)
 
 Novel status: in the queue -> 'processing' if a worker is on it, else 'pending'; out of
 the queue -> 'failed' if acquiring the work failed, 'completed' if any section has audio,
@@ -36,6 +37,8 @@ class SectionFacts(NamedTuple):
 def chapter_status(f: SectionFacts) -> str:
     if f.active_stage == "translate":
         return "scraped"
+    if f.active_stage == "acquire":
+        return "pending"
     if f.active_stage is not None:
         return "translated"
     if f.has_failed_job:

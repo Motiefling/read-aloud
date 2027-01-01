@@ -84,6 +84,8 @@
 .jump { display: flex; gap: 10px; padding: 14px var(--gutter) 10px; }
 .jump select { flex: 1.4; }
 .jump input { flex: 1; }
+.skipped { display: flex; align-items: center; gap: 18px; padding: 0 var(--gutter); }
+.skipped .muted { flex: 1; }
 .add-tag { display: flex; gap: 10px; }
 .tag-group + .tag-group, .tag-group + .muted { margin-top: 26px; }
 .tag-group h3 { font-size: 17px; }

@@ -23,7 +23,7 @@ def number(ordinal):
 
 
 def section(ordinal, audio_s=CHAPTER_S):
-    status = STATUS.get(ordinal, "audio_ready" if ordinal <= READY else "pending")
+    status = STATUS.get(ordinal, "audio_ready" if ordinal <= READY else "scraped")
     render = {"duration_s": CHAPTER_S, "audio_url": f"/silence/{audio_s}.wav?{ordinal}", "alignment": "none"}
     return {"id": f"s{ordinal}", "work_id": WORK, "ordinal": ordinal, "number": number(ordinal), "title": "第一章",
             "title_translated": f"Chapter {number(ordinal)}: Lantern {ordinal}", "status": status,
@@ -102,7 +102,7 @@ class Server:
         req, url = route.request, urlparse(route.request.url)
         path = url.path
         body = json.loads(req.post_data) if req.post_data else None
-        counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "pending": TOTAL - READY + len(STATUS) - len(self.ready)}
+        counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "scraped": TOTAL - READY + len(STATUS) - len(self.ready)}
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
                 "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],

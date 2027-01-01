@@ -184,7 +184,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     edits.py               # corrections people make to a chapter's text
     rules/replacements.py  # find/replace rules and their staleness hash
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
-                           #   chapter URLs from a site's chapter list)
+                           #   chapter URLs from a site's chapter list), start_at.py (where chapter N is in one)
   adapters/                # layer 3: one folder per technology
     persistence/sqlite/    # the only SQL: repositories, migrations/, legacy import + recovery, legacy view,
                            #   url_backfill.py
@@ -200,7 +200,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     identity/tailscale.py  # user id from the Tailscale header
   apps/                    # layer 4: entry points
     server/                # FastAPI: compat routes (today's /api, /internal), /api/v2 (routes/v2/,
-                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool, uploads, book covers, titles, scans, startup
+                           #   docs/api/v2.md), /internal/v1, worker control, acquire pool (with skipped chapters), uploads, book covers, titles, scans, startup
                            #   checks; python -m readaloud.apps.server
     worker/                # long-poll worker: translate pool, render loops (worker.render_loops),
                            #   engine manager, control loop;

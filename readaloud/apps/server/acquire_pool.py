@@ -11,6 +11,9 @@ still missing one are asked about once more after each server start, when nothin
 
 Decision B: a work that already has chapters continues from its last chapter's "next" link
 (only that page is fetched again, for the link); a URL that is already a section ends the run.
+
+A request that starts at a chapter number first lists the chapters before it (``skipped``). Those of them that somebody
+asks for later are jobs, done one at a time between the chapters of the requests.
 """
 
 from __future__ import annotations
@@ -19,16 +22,14 @@ import asyncio
 import logging
 from typing import Callable
 
-from ...base.ids import content_hash, new_id
-from ...base.models import Section, SectionDoc, StageRecord, TextLayer
-from ...base.vocab import AcquireState, Stage, StageState
+from ...base.vocab import AcquireState
 from ...core.ports.source import Source
-from ...core.stages import normalize
 from .book_info import fill_in, incomplete
+from .chapter_store import add_chapter, store_page
 from .deps import ServerDeps
+from .skipped import Filler, list_before
 
 log = logging.getLogger(__name__)
-ACQUIRE_VERSION = "acquire/1"
 MAX_FAILURES = 3
 
 
@@ -38,21 +39,25 @@ class AcquirePool:
         self.d, self.source_for, self.delay_s, self.idle_s, self.sleep = d, source_for, delay_s, idle_s, sleep
         self.wakeup = asyncio.Event()
         self.stopping = False
+        self.filler = Filler(d, source_for)
         self.to_complete: list[tuple[str, str]] | None = None      # not looked up yet
 
     async def run_forever(self) -> None:
-        while not self.stopping:
-            try:
-                did = await self.run_once() or await self.complete_one()
-            except Exception:
-                log.exception("acquire pool error")
-                did = False
-            if not did:
+        try:
+            while not self.stopping:
                 try:
-                    await asyncio.wait_for(self.wakeup.wait(), self.idle_s)
-                except asyncio.TimeoutError:
-                    pass
-                self.wakeup.clear()
+                    did = await self.run_once() or await self.fill_one() or await self.complete_one()
+                except Exception:
+                    log.exception("acquire pool error")
+                    did = False
+                if not did:
+                    try:
+                        await asyncio.wait_for(self.wakeup.wait(), self.idle_s)
+                    except asyncio.TimeoutError:
+                        pass
+                    self.wakeup.clear()
+        finally:
+            await self.filler.close()
 
     async def run_once(self) -> bool:
         with self.d.store.session() as s:
@@ -69,6 +74,13 @@ class AcquirePool:
                     self._finish(s, req, "failed", str(e))
             await self.sleep(self.delay_s * 4)
         return True
+
+    async def fill_one(self) -> bool:
+        """One skipped chapter that somebody asked for."""
+        did = await self.filler.fill_one()
+        if did is not False:
+            await self.sleep(self.delay_s if did else self.delay_s * 4)
+        return did is not False
 
     async def complete_one(self) -> bool:
         """One book's missing title, original title, cover or genre; False when every such book has been tried."""
@@ -115,14 +127,17 @@ class AcquirePool:
             sources = s.works.sources(work.id)
             last = s.works.last_section(work.id)
             known = {x.source_ref for x in s.works.sections(work.id) if x.source_ref}
+            begun = last is not None and s.works.before_the_start(work.id) < last.ordinal
         start = req.start_url or (sources[0].added_url if sources else None)
         source = self.source_for(start or (last.source_ref if last else ""))
         try:
             if await fill_in(self.d, source, work.id):
                 await self.sleep(self.delay_s)
-            if last is None:
+            if req.start_number and not begun:
+                url = await list_before(self.d, source, work, start, req.start_number, lambda: self.sleep(self.delay_s))
+            elif last is None:
                 url = await source.first_chapter_url(start)
-            elif req.start_url and source.is_chapter_url(req.start_url):   # "add chapters from this URL"
+            elif req.start_url and not req.fetched and source.is_chapter_url(req.start_url):   # "add chapters from this URL"
                 url = req.start_url
             elif not last.source_ref:
                 with self.d.store.session() as s:
@@ -148,6 +163,7 @@ class AcquirePool:
                 url = page.next_url
                 if url:
                     await self.sleep(self.delay_s)
+                    await self.fill_one()
             with self.d.store.session() as s:
                 self._finish(s, req, "done")
             self.d.wake()
@@ -156,28 +172,4 @@ class AcquirePool:
 
     def _store(self, s, work, page) -> None:
         now = self.d.now()
-        last = s.works.last_section(work.id)
-        ordinal = s.works.next_ordinal(work.id)
-        sec = Section(id=new_id(), work_id=work.id, ordinal=ordinal, created_at=now,
-                      number=(last.number or 0) + 1 if last else 1, title=page.title, source_ref=page.url)
-        s.works.add_section(sec)
-        blocks = normalize.blocks_from_text(page.text, ordinal)
-        doc = SectionDoc(work_id=work.id, section_id=sec.id, source=TextLayer(lang=work.source_lang, blocks=blocks),
-                         meta={"from": "acquire", "url": page.url})
-        self.d.files.write_doc(doc)
-        key = self.d.files.doc_key(work.id, sec.id)
-        raw_hash = content_hash(page.text)
-        blocks_hash = content_hash([[b.id, b.text] for b in blocks])
-        s.works.record_stage(StageRecord(section_id=sec.id, stage=Stage.ACQUIRE, state=StageState.DONE,
-                                         input_hash=content_hash(page.url), config_hash=content_hash(ACQUIRE_VERSION),
-                                         output_hash=raw_hash, output_key=key, updated_at=now,
-                                         detail={"url": page.url, "next_url": page.next_url, "chars": len(page.text)}))
-        s.works.record_stage(StageRecord(section_id=sec.id, stage=Stage.NORMALIZE, state=StageState.DONE,
-                                         input_hash=raw_hash, config_hash=content_hash(normalize.VERSION),
-                                         output_hash=blocks_hash, output_key=key, updated_at=now,
-                                         detail={"blocks": len(blocks)}))
-        st = s.compat.state(work.id)
-        from .routes.compat.common import CompatWorkState
-        s.compat.save_state(CompatWorkState(work.id, st.total_chapters + 1, st.processed_chapters, st.queue_activity))
-        if s.queue.entry(work.id) is not None:
-            s.queue.enqueue(sec.id, Stage.TRANSLATE, now, input_hash=blocks_hash, config_hash=content_hash(ACQUIRE_VERSION))
+        store_page(s, self.d, work, add_chapter(s, work, page.title, page.url, now), page, now)

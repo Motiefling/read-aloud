@@ -111,10 +111,11 @@ class Player extends EventTarget {
     if (late()) return undefined;
     const chapters = new Chapters(book.work_id, book.sections);
     if (!book.progress) {
-      const first = await chapters.load(0);
+      const index = await chapters.findSection({ ordinal: book.start ?? 1 }); // after the skipped ones
+      const first = await chapters.load(index);
       if (late()) return undefined;
       if (!first || !isReady(first)) return false;
-      this.open(book, chapters, 0, first, { play });
+      this.open(book, chapters, index, first, { play });
       return true;
     }
     const here = section ?? await api.section(book.progress.section_id);

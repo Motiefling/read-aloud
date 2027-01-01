@@ -48,7 +48,27 @@ class VisibilityIn(BaseModel):
     visibility: str = Field(pattern="^(catalog|private)$")
 
 
+class SkippedOut(BaseModel):
+    """Chapters before the one somebody started at: listed from the site, never fetched, and not asked for (D49)."""
+    count: int
+    hidden: bool = Field(description="the caller doesn't want to see them in the chapter list")
+
+
+class SkippedIn(BaseModel):
+    chapters: str | None = Field(None, description="which to get: `1-25, 40`; null: all of them")
+
+
+class SkippedAskedOut(SkippedOut):
+    asked: int = Field(description="how many were put in the queue now")
+
+
+class HideSkippedIn(BaseModel):
+    hidden: bool
+
+
 class WorkDetail(WorkSummary):
+    skipped: SkippedOut
+    start: int = Field(description="the ordinal the book starts at for somebody who hasn't begun: after the skipped chapters")
     sources: list[SourceOut]
     catalog_tags: list[str] = Field(description="of the work, the same for everybody")
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
@@ -86,6 +106,7 @@ class SectionOut(BaseModel):
     title_translated: str | None = None
     source_url: str | None = None
     status: str = Field(description=f"computed from the stages, never stored: {STATUSES}")
+    skipped: bool = Field(description="listed from the site, but never fetched and not asked for")
     stages: dict[str, StageOut] = Field(description="acquire, normalize, translate, speech_prep, validate")
     render: RenderOut | None = Field(None, description="its audio in the narration the caller hears, if there is any")
 

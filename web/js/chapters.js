@@ -19,9 +19,9 @@ export function titleOf(section) {
 export const isReady = (section) => Boolean(section.render?.audio_url);
 
 export class Chapters {
-  constructor(workId, total) {
-    this.workId = workId;
-    this.total = total;
+  /** `skipped`: false for a list without the chapters that were never fetched. */
+  constructor(workId, total, { skipped = true } = {}) {
+    Object.assign(this, { workId, total, skipped });
     this.pages = new Map(); // page number -> sections, or the promise of them
   }
 
@@ -41,7 +41,7 @@ export class Chapters {
 
   async #fetch(n) {
     try {
-      const { sections, total } = await api.sections(this.workId, n * PAGE, PAGE);
+      const { sections, total } = await api.sections(this.workId, n * PAGE, PAGE, this.skipped);
       this.total = total;
       this.pages.set(n, sections);
       return sections;
@@ -56,7 +56,7 @@ export class Chapters {
     const keep = new Set(indexes.filter((i) => i >= 0).map((i) => Math.floor(i / PAGE)));
     for (const n of [...this.pages.keys()]) if (!keep.has(n)) this.pages.delete(n);
     await Promise.all([...keep].map(async (n) => {
-      const { sections, total } = await api.sections(this.workId, n * PAGE, PAGE);
+      const { sections, total } = await api.sections(this.workId, n * PAGE, PAGE, this.skipped);
       this.total = total;
       this.pages.set(n, sections);
     }));

@@ -10,7 +10,7 @@ from readaloud.core.legacy.status import chapter_status
 
 NOW = "2026-12-10 22:00:00"
 
-ACTIVE = [None, "translate", "render", "translate+render"]   # pending/leased jobs
+ACTIVE = [None, "translate", "render", "translate+render", "acquire", "acquire+render"]   # pending/leased jobs
 FAILED = [False, True]                                       # a failed (render) job
 RENDER = [False, True]
 TRANSLATE = [None, "done", "failed", "skipped"]

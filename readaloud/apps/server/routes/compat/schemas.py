@@ -14,6 +14,7 @@ class NovelRequest(BaseModel):
     title: str | None = None
     max_chapters: int | None = None  # None = download all
     start_chapter_url: str | None = None  # Override: start scraping from this chapter URL
+    start_number: int | None = Field(None, ge=1, le=1_000_000)   # begin at this chapter; list the ones before it, unfetched
 
 
 class AddChaptersRequest(BaseModel):

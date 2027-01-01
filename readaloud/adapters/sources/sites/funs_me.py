@@ -1,6 +1,6 @@
 """funs.me: content in the configured selector; no title element (the "第N章 ..." text node);
-"next" is a bare link reading 下一頁; the book page lists the first 30 chapters (as /text/ links,
-served at /mtext/) and links to the complete list."""
+"next" is a bare link reading 下一頁; the book page names the newest chapter, lists the first 30
+(as /text/ links, served at /mtext/) and links to the complete list."""
 
 from __future__ import annotations
 
@@ -50,11 +50,10 @@ class FunsMe(SiteSource):
         return nxt if (re.search(r"/m?text/\d+/\d+\.html", nxt) or re.match(r"\d+\.html$", a["href"])) else None
 
     def toc_entries(self, soup, url):
+        """Without the link to the newest chapter above the list ("最新收錄："), which isn't where the book starts."""
         return [TocEntry(urljoin(url, a["href"].replace("/text/", "/mtext/")), a.get_text(strip=True))
-                for a in soup.find_all("a", href=True) if re.search(r"/text/\d+/\d+\.html$", a["href"])]
-
-    def toc_urls(self, soup, url):
-        return [e.url for e in self.toc_entries(soup, url)]
+                for a in soup.find_all("a", href=True) if re.search(r"/text/\d+/\d+\.html$", a["href"])
+                and "最新" not in str(a.previous_sibling or "")]
 
     def full_toc_url(self, soup, url):
         """The book page shows the first 30 chapters and a button (顯示完整章節列表) whose

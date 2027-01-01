@@ -74,15 +74,17 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
-- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
+- **D42:** built and live (2026-12-31) ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
   away books with nothing to do is live, and so are chapters ahead of each listener (both 2026-12-31; migration 0009, which only adds a table and an index).
 - **D43:** built and live (2026-12-31) ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
 - **D44:** built, live since 2026-12-31 ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
 - **D45:** built, live since 2026-12-31 ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
 - **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
-- **D47:** merged ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
-- **D48:** built, not live ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
+- **D47:** built and live (2026-12-31, late evening) ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
+- **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
+- **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
+  (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1498,3 +1500,29 @@ This changes decision 7, which made every tag personal: after D44 each person co
 **Rejected:** translating genres with the model (a dozen fixed words need no GPU, and would vary), and working the kind out when tags are shown (then it couldn't be taken off or changed like the others).
 
 **Tests:** `tests/unit/core/test_given_tags.py`, `tests/unit/sources/test_work_info.py`, `tests/compat/test_catalog_tags.py`, `tests/compat/test_acquire_pool.py`, `tests/compat/test_uploads.py`, with SQLite 3.45.1.
+
+### D49 (2027-01-01): Starting a novel at a chapter number
+
+**Asked by Alan (Trello: "A way to enter a chapter number to start from instead of the url", "'Skip' rather than 'Start'"):** begin at chapter N of a book, have the chapters before it listed with a way to
+process them later, and be able to hide them. Until now a later start took the chapter's own link, and the chapters before it could never be added: chapters are numbered in the order they arrive.
+
+**What changed:**
+- "Add a book" asks for a chapter number. The chapters before it become ordinary sections without text: place, number, title and link. So numbers, notes and progress need no change when one of them is fetched later.
+- **Which chapter is N:** the one in the site's list whose title says N, or the Nth if no title does. Lists have prologues and gaps, and some books count from 1 again in each volume, so of several it is the one nearest to place N.
+- **Sites without a chapter list** (ixdzs8.com, and dxmwx.org through the first app's scraper) are followed link by link from the beginning, keeping only title and link. That reads one page per chapter, at the usual
+  pause of 1.5 s: about 12 minutes for 500 chapters. A restart goes on where it was.
+- **Skipped is worked out, not stored:** a section with a link, no stage record, no audio and no job. Hiding them is a setting per person.
+- **Getting them** is a job in the acquire pool, one at a time between the chapters of other requests. As many as the listener keeps ready (25) come before everything else. The rest wait until somebody gets near, like
+  every other chapter (D42). A chapter waiting to be fetched is `pending`; `core/legacy/status.py` and its SQL twin have that rule now.
+- For somebody who hasn't begun, a book starts after its skipped chapters: the page opens there, Start plays there, and the 25 chapters ahead are counted from there.
+- The migration (0012) adds one column, `acquire_requests.start_number`, which is empty again once the list has been read.
+
+**Found on the way:**
+- **funs.me books started at their newest chapter.** The book page names the newest one above the list, and the first link was taken for chapter 1 (checked on the live site: book 1978 began at chapter 2162). Fixed.
+- A request that began at a chapter's own link ended early when the site failed in between: on the retry that chapter was known already, which ends a run. Now it goes on after the last one.
+- piaotia.com's list can be read from the book page and from a chapter too.
+
+**Limits:** books that were started at a later chapter before this keep that start, since putting chapters in front would renumber those there are. A start number on a book that has chapters already is ignored. Only
+funs.me and piaotia.com were checked live; ttkan.co, ixdzs8.com and dxmwx.org turn the cloud container away. The titles of skipped chapters stay in Chinese until they are made.
+
+**Tests:** `tests/compat/test_skipped.py`, `tests/unit/sources/test_chapter_lists.py`, `tests/web/test_skipped.py`, `tests/unit/persistence/test_status_sql.py`, with SQLite 3.45.1.

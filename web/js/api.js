@@ -54,7 +54,9 @@ export const sectionText = (sectionId) => call(`${V2}/sections/${id(sectionId)}/
 export const paragraphs = (sectionId) => call(`${V2}/sections/${id(sectionId)}/paragraphs`);
 /** `changes`: [{block_id, was, text}]. The chapter is narrated again. Resolves to {changed}. */
 export const correct = (sectionId, changes) => call(`${V2}/sections/${id(sectionId)}/paragraphs`, "PUT", { changes });
-export const sections = (workId, offset, limit) => call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}`);
+/** `skipped`: false leaves out the chapters that were listed but never fetched. */
+export const sections = (workId, offset, limit, skipped = true) =>
+  call(`${V2}/works/${id(workId)}/sections?offset=${offset}&limit=${limit}${skipped ? "" : "&skipped=false"}`);
 
 /** One page of the books the caller may see: {total, works}. `find`: pairs of q, tag, without (both can repeat) and sort. `book` parts want a work_id, so it gets one. */
 export async function catalog(find, offset, limit = 60) {
@@ -92,6 +94,9 @@ export const ahead = (workId) => call(`${V2}/works/${id(workId)}/ahead`);
 /** `chapters`: one of the choices, "whole", "none" (pause), or null to go on as before. It goes in the queue and on the shelf. */
 export const setAhead = (workId, chapters) => call(`${V2}/works/${id(workId)}/ahead`, "PUT", { chapters });
 export const getMoreReady = (workId) => call(`${V2}/works/${id(workId)}/ahead/more`, "POST");
+/** Fetch skipped chapters after all: "1-25, 40", or null for all. Resolves to {count, hidden, asked}. */
+export const getSkipped = (workId, chapters) => call(`${V2}/works/${id(workId)}/skipped`, "POST", { chapters });
+export const hideSkipped = (workId, hidden) => call(`${V2}/works/${id(workId)}/skipped`, "PUT", { hidden });
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);
@@ -133,15 +138,15 @@ export const saveSetting = (key, value) => call(`${OLD}/me/settings/${key}`, "PU
 
 /** A book the catalog already has only goes on the shelf. A new one is also fetched and queued, and so is
  *  one whose chapters couldn't be fetched before. Asking again for one that is being fetched would start it over.
- *  Resolves to {workId, known}. */
-export async function addByLink(url, chapters) {
+ *  `start`: the chapter number to begin at; the ones before it are only listed. Resolves to {workId, known}. */
+export async function addByLink(url, chapters, start) {
   try {
     const entry = await call(`${V2}/library`, "POST", { url });
     if (entry.sections || (await work(entry.work_id)).acquire_state !== "failed") return { workId: entry.work_id, known: true };
   } catch (error) {
     if (error.status !== 404) throw error;
   }
-  const { novel_id: workId } = await call(`${OLD}/novels`, "POST", { url, max_chapters: chapters });
+  const { novel_id: workId } = await call(`${OLD}/novels`, "POST", { url, max_chapters: chapters, start_number: start });
   return { workId, known: false };
 }
 
