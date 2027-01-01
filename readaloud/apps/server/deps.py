@@ -41,6 +41,7 @@ class ServerDeps:
     max_attempts: int = 3
     long_poll_max_seconds: int = 30
     translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
+    say_titles: bool = True                           # narrations begin with the chapter's number and title
     validation: ValidationConfig = field(default_factory=ValidationConfig)
     acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
     acquire_delay_s: float = 1.5

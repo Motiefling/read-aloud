@@ -27,8 +27,9 @@ from ....contracts import UnsupportedContract, check_version
 from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, RenderResult, StageFailure,
                               TranslateResult, parse_stage_result)
 from ....core.queue import LeaseProblem, QueueService
-from ....core.queue.inputs import render_input, translate_input
+from ....core.queue.inputs import render_input, speech_lines, translate_input
 from ....core.queue.results import record_render, record_translation
+from ....core.stages import heading
 from ....core.stages.rejoin import rejoined
 from ....core.stages.source_text import left_out, to_translate
 from ....core.stages.stop_points import StopPoints
@@ -59,13 +60,14 @@ def _queue(d: ServerDeps, s) -> QueueService:
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
-        try:
+        try:                             # a chapter's own title first: its narration, which is next, says it
+            d.titles.add(*(("section", x.section_id) for x in out), first=True)
             titles = d.titles.lease(d)
         except Exception:                # the chapters are leased already: they still have to reach the worker
             log.exception("no titles handed out")
             titles = None
         if titles is not None:
-            out.append(titles)
+            out.insert(0, titles)
     return out
 
 
@@ -149,7 +151,9 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
         else:
-            inp, config = render_input(doc, rules, preset, job.render_key), {"preset": preset.to_dict()}
+            title = heading.to_say(section.title, section.title_translated, section.number, [t for _, t in speech_lines(doc)][:3]) \
+                if d.say_titles and heading.wanted(doc) else ""
+            inp, config = render_input(doc, rules, preset, job.render_key, title), {"preset": preset.to_dict(), "say_titles": d.say_titles}
         return Lease(lease_id=g.lease_id, job_id=g.job_id, stage=job.stage.value, work_id=work.id, section_id=section.id,
                      expires_at=g.expires_at.replace(" ", "T") + "Z", input=inp, config=config,
                      config_hash=content_hash(config))

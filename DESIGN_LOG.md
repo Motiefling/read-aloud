@@ -87,6 +87,8 @@ renumbered.
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use is Alan's choice; none
   are set.
+- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: nobody has listened to one yet; finished chapters get it only when they
+  are narrated again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1554,3 +1556,24 @@ So a stop point that counted everywhere would have thrown away most of 95 chapte
 between 25% and 50% of the chapter's text after it.
 
 **Tests:** `tests/unit/core/test_stop_points.py`, `tests/compat/test_stop_points.py`, `tests/web/test_notes_words.py`, `tests/web/test_read.py`, with SQLite 3.45.1.
+
+### D52 (2027-01-01): The chapter's number and title read aloud
+
+**Asked by Alan (Trello: "Read chapter number + title"):** say the chapter's number and name at the start of the recording; the number alone would do.
+
+**Looked at first** (development copy): of 2,620 translated chapters of two long books, 86 begin with "Chapter N" in the text already, and in 4 of the 8 looked at the words differ from the stored title ("Chapter 217: Si Shengnv" and "Chapter 217:
+Illegitimate Daughter"). So the number decides whether the text has it, not the words. Many old chapters are called "Untitled".
+
+**What changed:**
+- `core/stages/heading.py` decides what is said: "Chapter 596: The Big Dipper."; the number alone if there is no usable English title; the title alone if it has no number of its own, because the place in the list is pushed on by notices;
+  nothing if the text begins with it.
+- The server puts it in front of the sentences it hands to the narrator, as a block called `title`. **No change to the worker or the contract.** It goes through the same pronunciation fixes and the same check as the text; if it fails, the
+  chapter is narrated without it.
+- It isn't stored with the text, so blocks, read-along and corrections don't know about it. `read_along` and `same_place` (changing voices keeps the place) leave it out when they compare.
+- English titles used to be made *after* their chapter, so the narration could start without one. A leased chapter's title is now first in line, and is handed out before the chapter.
+- `tts.say_titles` (default on) turns it off. It is part of the lease's config hash.
+
+**Limits:** finished chapters aren't redone; "Narrate again" adds it. Changing a title later doesn't redo the audio. If the title comes back later than its chapter, or can't be translated, only the number is said. Files people add are left
+alone: their headings are in the text. Nothing was narrated with the real voice for this.
+
+**Tests:** `tests/unit/core/test_heading.py`, `test_read_along.py`, `test_same_place.py`, `tests/compat/test_titles.py` (from the titles lease to the narration's sentences), with SQLite 3.45.1.

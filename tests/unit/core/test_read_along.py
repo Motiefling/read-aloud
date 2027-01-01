@@ -107,3 +107,22 @@ def test_another_translation_or_no_times_leaves_the_text_alone():
 def test_lines_without_words_are_left_out():
     paragraphs, timed = read_along(_doc((("b1", "One."), ("b2", ""), ("b3", "Two."))), [], None)
     assert [p.block_id for p in paragraphs] == ["b1", "b3"] and not timed
+
+
+def test_the_title_said_first_moves_the_times_and_is_not_shown():
+    doc = _doc()
+    sents = render_input(doc, [ReplacementRule("1", "speech_prep", "Nguyen", "Win", "", "")], VoicePreset.single("x", "e"), "k",
+                         "Chapter 5: Nguyen Waits. Again.").sentences
+    assert [(s.block_id, s.index, s.text) for s in sents][:3] == [
+        ("title", 0, "Chapter 5: Win Waits."), ("title", 1, "Again."), ("b1", 2, "The gate opened.")]
+    _, spans, total = R.layout([(s.block_id, s.index, 1.0) for s in sents], sentence_gap_s=0, block_gap_s=0)
+    align = R.alignment_doc(work_id="w", section_id="s", audio_key="a", preset_hash="p", duration_s=total, spans=spans,
+                            texts={s.index: s.text for s in sents})
+    shown, timed = read_along(doc, [], align)
+    assert timed and [p.block_id for p in shown] == ["b1", "b2", "b3"] and shown[0].sentences[0].start_s == 2
+
+
+def test_a_title_a_word_fix_made_unfit_is_not_said():
+    doc = _doc()
+    bad = [ReplacementRule("1", "speech_prep", "Lamp", "燈", "", "")]
+    assert render_input(doc, bad, VoicePreset.single("x", "e"), "k", "Chapter 5: Lamp.").sentences[0].block_id == "b1"

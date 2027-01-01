@@ -84,6 +84,7 @@ tts:
   output_format: mp3
   pause_between_paragraphs_ms: 700
   sample_rate: 24000
+  say_titles: true    # server: a chapter begins with its number and title, "Chapter 596: The Big Dipper."
   speed: 1.0
   voice: af_bella     # for the books of people who haven't chosen their own voice in Settings
 internal_api:
