@@ -21,3 +21,8 @@ def clean_tags(raw: Iterable[str]) -> list[str]:
     if len(tags) > MAX_TAGS:
         raise ValueError(f"A novel can have at most {MAX_TAGS} tags")
     return tags
+
+
+def joined(kept: Iterable[str], more: Iterable[str]) -> list[str]:
+    """Two books' tags on one of them: its own stay, and the others are added while there is room."""
+    return list(dict.fromkeys([*kept, *more]))[:MAX_TAGS]

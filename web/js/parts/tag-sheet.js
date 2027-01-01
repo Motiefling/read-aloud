@@ -6,14 +6,15 @@ import { pill } from "./buttons.js";
 import { sheet } from "./sheet.js";
 
 export function tagSheet(b) {
-  const shared = tagGroup("In the catalog", "Everybody sees these and can change them.", "New tag for everybody", b.catalog_tags,
+  const hidden = b.visibility === "private";
+  const shared = tagGroup("In the catalog", hidden ? "Only you see these while the book is private. Everybody does once you share it." : "Everybody sees these and can change them.", "New tag for everybody", b.catalog_tags,
     (change) => act(api.changeCatalogTags(b.work_id, change), (answer) => { b.catalog_tags = answer.catalog_tags; }), () => b.catalog_tags);
   // The server replaces all of somebody's own tags at once.
   const own = tagGroup("Only yours", "Nobody else sees these.", "New tag of your own", b.tags,
     ({ add = [], remove = [] }) => act(api.setTags(b.work_id, [...b.tags.filter((t) => !remove.includes(t)), ...add]), (entry) => { b.tags = entry.tags; }), () => b.tags);
   api.catalogTags().then((tags) => shared.offer(tags.filter((t) => t.shared).map((t) => t.tag)), () => {});
   api.shelf().then((books) => own.offer(books.flatMap((x) => x.tags)), () => {});
-  sheet("Tags", b.visibility !== "private" && shared.element,
+  sheet("Tags", (!hidden || b.catalog_tags.length > 0) && shared.element,
     b.on_shelf ? own.element : h("p", { class: "muted" }, "Once the book is on your shelf, you can also give it tags only you see."));
 }
 

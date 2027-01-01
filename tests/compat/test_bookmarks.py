@@ -11,6 +11,7 @@ from readaloud.apps.server.compat_app import create_app
 from readaloud.base.models import Work, WorkSource
 from readaloud.base.vocab import AcquireState, WorkKind
 from readaloud.core.sources.identity import bookmark_url
+from readaloud.core.tags import MAX_TAGS, joined
 
 from .test_acquire_pool import FakeSite
 from .test_worker_end_to_end import _server
@@ -143,6 +144,25 @@ def test_a_book_added_meanwhile_takes_the_bookmarks_place(api, failed):
     assert book != id and _retry(api, id)["queued"] == [id]
     assert _on_shelf(api, id) is None and _on_shelf(api, book)["tags"] == ["later"]
     assert _on_shelf(api, book)["acquire_state"] == "pending"
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_the_bookmarks_tags_go_along_but_private_ones_stay_private(api, private):
+    id = _keep(api)["work_id"]
+    api.patch(f"/api/v2/works/{id}/tags", json={"add": ["road"]})
+    if private:
+        assert api.put(f"/api/v2/works/{id}/visibility", json={"visibility": "private"}).status_code == 200
+    api.deps.sites = ["funs.me", "fake.example"]
+    book = api.post("/api/novels", json={"url": LINK}, headers=ALAN).json()["novel_id"]
+    assert api.patch(f"/api/v2/works/{book}/tags", json={"add": [f"t{i}" for i in range(19)]}).status_code == 200
+    _retry(api, id)
+    entry = _on_shelf(api, book)
+    assert ("road" in entry["catalog_tags"], entry["tags"]) == ((False, ["road"]) if private else (True, []))
+
+
+def test_joined_tags_never_go_over_the_limit():
+    assert joined(["a", "b"], ["b", "c"]) == ["a", "b", "c"]
+    assert joined(["a"], map(str, range(30))) == ["a", *map(str, range(MAX_TAGS - 1))]
 
 
 def test_somebodys_private_link_stays_theirs(api):

@@ -220,6 +220,18 @@ def test_catalog_tags_and_own_tags_are_kept_apart(page, site):
     assert (server.catalog_tags, server.tags) == (["cultivation"], ["urban"])
 
 
+def test_tags_of_a_book_made_private_can_still_be_taken_off(page, site):
+    server = Server(page)
+    server.work = {"visibility": "private"}
+    page.goto(f"{site}/#/book/say")
+    page.locator(".quick").get_by_role("button", name="Tags").click()
+    shared = page.get_by_role("region", name="In the catalog")
+    expect(shared).to_contain_text("Only you see these")
+    shared.get_by_role("button", name="chinese").click()
+    expect(shared.get_by_role("button", name="chinese", pressed=False)).to_be_visible()
+    assert server.catalog_tags == []
+
+
 def test_the_title_opens_the_page_the_book_came_from(page, site):
     _open(page, site)
     link = page.get_by_role("heading", level=1).get_by_role("link")
