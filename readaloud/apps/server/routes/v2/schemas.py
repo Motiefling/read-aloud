@@ -51,7 +51,7 @@ class VisibilityIn(BaseModel):
 class WorkDetail(WorkSummary):
     sources: list[SourceOut]
     catalog_tags: list[str] = Field(description="of the work, the same for everybody")
-    problem: str | None = Field(None, description="why its site won't give it, in words for people; null: nothing of the kind")
+    problem: str | None = Field(None, description="why its site doesn't give it (yet), in words for people; null: nothing of the kind")
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     entry: LibraryEntryOut | None = Field(None, description="the caller's library entry, if it is on their shelf")
     queue_position: int | None = None

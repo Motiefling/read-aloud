@@ -97,7 +97,7 @@ def get_work(work_id: str, http: Request):
         out.update(catalog_tags=catalog_tags, entry=entry_out(entry, work, s.library.progress(uid, work_id), counts, bookmark(s, deps(http), work_id), catalog_tags)
                    if entry is not None and entry.removed_at is None else None,
                    sources=[source_out(x) for x in s.works.sources(work_id)],
-                   reading=reading_out(deps(http), work_id), problem=s.acquire.refusal(work_id),
+                   reading=reading_out(deps(http), work_id), problem=s.acquire.problem(work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out

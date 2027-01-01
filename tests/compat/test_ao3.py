@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from readaloud.adapters.sources.registry import book_link, source_for
 from readaloud.adapters.sources.sites import ao3
-from readaloud.apps.server.acquire_pool import MAX_RESTS, AcquirePool
+from readaloud.apps.server.acquire_pool import GAVE_UP, MAX_RESTS, WAITING, AcquirePool
 from readaloud.apps.server.compat_app import create_app
 from readaloud.base.vocab import WorkKind
 from readaloud.core.ports.source import SiteBusy
@@ -159,7 +159,8 @@ def test_a_busy_site_is_left_alone_and_then_asked_again(api):
         return await real(url, referer)
     pages.get = get
     _fetch(api, pool)
-    assert len(pages.asked) == 1 and _work(api, id)["acquire_state"] == "pending"
+    work = _work(api, id)
+    assert len(pages.asked) == 1 and (work["acquire_state"], work["problem"]) == ("pending", WAITING)
     api.time.now += 59
     _fetch(api, pool)
     assert len(pages.asked) == 1
@@ -169,7 +170,38 @@ def test_a_busy_site_is_left_alone_and_then_asked_again(api):
     busy = False
     api.time.now += 120
     _fetch(api, pool)
-    assert _work(api, id)["sections"] == 2 and not pool.resting
+    work = _work(api, id)
+    assert (work["sections"], work["problem"]) == (2, None) and not pool.resting
+
+
+def test_a_book_whose_site_was_busy_for_another_one_loses_no_patience(api):
+    id, pool = _add(api), _pool(api)
+
+    async def get(url, referer=None):
+        raise SiteBusy("busy", 60, asked=False)
+    api.pages.get = get
+    for _ in range(MAX_RESTS + 3):
+        _fetch(api, pool)
+        assert pool.resting[id][:2] == (api.time.now + 60, 0)
+        api.time.now += 60
+
+
+def test_every_chapter_gets_a_busy_site_its_patience_back(api):
+    id, pool, pages = _add(api), _pool(api), api.pages
+    real, last = pages.get, []
+
+    async def get(url, referer=None):
+        if url not in last:                                # each page only on the second try
+            last.append(url)
+            raise SiteBusy("busy", 60)
+        last.remove(url)
+        return await real(url, referer)
+    pages.get = get
+    for _ in range(20):
+        _fetch(api, pool)
+        if id in pool.resting:
+            api.time.now = pool.resting[id][0]
+    assert _work(api, id)["sections"] == 2 and pages.asked.count(f"{STORY}?view_adult=true") == 1
 
 
 def test_a_site_that_stays_busy_is_given_up_on(api):
@@ -183,7 +215,7 @@ def test_a_site_that_stays_busy_is_given_up_on(api):
         _fetch(api, pool)
         api.time.now += 100_000
     work = _work(api, id)
-    assert len(api.pages.asked) == MAX_RESTS + 1 and (work["acquire_state"], work["problem"]) == ("failed", None)
+    assert len(api.pages.asked) == MAX_RESTS + 1 and (work["acquire_state"], work["problem"]) == ("failed", GAVE_UP)
 
 
 def test_a_very_long_chapter_is_several(api):

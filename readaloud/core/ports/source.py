@@ -67,11 +67,12 @@ class SourceRefused(SourceError):
 
 
 class SiteBusy(SourceError):
-    """The site asked for fewer requests, or is down for the moment."""
+    """The site asked for fewer requests, or is down for the moment. ``asked``: just now; else it said so to an earlier
+    request, and was left alone this time."""
 
-    def __init__(self, words: str, retry_after_s: float) -> None:
+    def __init__(self, words: str, retry_after_s: float, *, asked: bool = True) -> None:
         super().__init__(words)
-        self.retry_after_s = retry_after_s
+        self.retry_after_s, self.asked = retry_after_s, asked
 
 
 class Source(Protocol):

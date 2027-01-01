@@ -20,24 +20,24 @@ class Pace:
     def __init__(self, interval_s: float = 0.0, *, clock=time.monotonic, sleep=asyncio.sleep) -> None:
         self.interval_s, self.clock, self.sleep = interval_s, clock, sleep
         self.next_at = self.rests_until = 0.0
+        self.why = ""
 
     async def turn(self) -> None:
         """Waits for the next request's turn. Raises ``SiteBusy`` while the site wants to be left alone."""
         now = self.clock()
         if now < self.rests_until:
-            raise self._busy(self.rests_until - now)
+            raise self._busy(self.rests_until - now, asked=False)
         at = max(now, self.next_at)
         self.next_at = at + self.interval_s              # taken before waiting, so two who wait don't go at once
         if at > now:
             await self.sleep(at - now)
 
-    def rest(self, seconds: float) -> SiteBusy:
-        self.rests_until = self.clock() + seconds
-        return self._busy(seconds)
+    def rest(self, seconds: float, why: str) -> SiteBusy:
+        self.rests_until, self.why = self.clock() + seconds, why
+        return self._busy(seconds, asked=True)
 
-    @staticmethod
-    def _busy(seconds: float) -> SiteBusy:
-        return SiteBusy("The site is busy and asked to wait. Try again later.", seconds)
+    def _busy(self, seconds: float, asked: bool) -> SiteBusy:
+        return SiteBusy(f"The site is busy or down ({self.why}). Try again later.", seconds, asked=asked)
 
 
 _PACES: dict[str, Pace] = {}

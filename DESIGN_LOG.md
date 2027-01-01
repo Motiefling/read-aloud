@@ -1514,8 +1514,17 @@ This changes decision 7, which made every tag personal: after D44 each person co
 
 **Being a good guest.** AO3's robots.txt keeps programs out of `/downloads/` and the searches, so the ready-made EPUB isn't used, although one request would do. Chapter pages are allowed: they are read one
 at a time, at least 5 seconds apart (`request_delay_seconds` of the site), under this project's own user agent, and each only once. The organization behind AO3 says it limits requests to hinder large-scale
-scraping and has no policy against responsible collection ([2023 statement](https://www.transformativeworks.org/ai-and-data-scraping-on-the-archive/)). When a site answers 429 or 503 it is now left alone for as long
-as it asks (at least a minute, twice as long each time, given up after six), and other books go on meanwhile. Before, three quick tries were used up within seconds. This holds for every site fetched without a browser.
+scraping and has no policy against responsible collection ([2023 statement](https://www.transformativeworks.org/ai-and-data-scraping-on-the-archive/)). When a site answers 429 or 503, or not at all, it is now left alone for as long
+as it asks (at least a minute, twice as long each time without a page, an hour at most), other books go on meanwhile, and the book's page says so. It is given up after twelve rests in a row, about seven hours. Before,
+three quick tries were used up within seconds. This holds for every site fetched without a browser.
+
+**Tried on real stories (2027-01-01), slowly. AO3 doesn't always let programs in:**
+
+- From the cloud container, AO3 sorted the app among the robots, whose servers were "currently overloaded": the first few requests got 429, later ones got through after the rests. What came through was read
+  correctly: title, author, language, chapter list, chapters, and a Spanish story refused by name.
+- From Port's home connection (Windows, Python 3.11), four of four requests got 403 from Cloudflare. **So it may not work from the server either, which is at the same home; that has to be tried there first.** A 403 isn't tried again:
+  the book's page says to download the story as an EPUB on AO3 and add the file, which needs none of this.
+- Not done: another user agent, or the headless browser that other sites use (`use_browser`). Getting past a door that AO3 closes to programs is for Port to decide, not a default.
 
 **Also changed:** "Check for new chapters" asks the site's adapter instead of the first app's scraper, which doesn't know AO3.
 

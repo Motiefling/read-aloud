@@ -47,7 +47,7 @@ class SqliteAcquireRepository:
         return self._row(r) if r else None
 
     def fetched_one(self, work_id: str, now: str) -> None:
-        self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, "
+        self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, last_error = NULL, "
                          "remaining = CASE WHEN remaining IS NULL THEN NULL ELSE remaining - 1 END, updated_at = ? "
                          "WHERE work_id = ?", (now, work_id))
 
@@ -55,12 +55,14 @@ class SqliteAcquireRepository:
         self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
                          (state, error, now, work_id))
 
-    def refusal(self, work_id: str) -> str | None:
-        """Why the site won't give this work, for the people who want it. A refusal ends a request without a failed attempt;
-        what went wrong in attempts is for the log."""
-        r = self.con.execute("SELECT last_error FROM acquire_requests WHERE work_id = ? AND state = 'failed' AND failures = 0",
+    def problem(self, work_id: str) -> str | None:
+        """Why the site doesn't give this work (yet), for the people who want it. What went wrong in attempts is for the log."""
+        r = self.con.execute("SELECT last_error FROM acquire_requests WHERE work_id = ? AND state != 'done' AND failures = 0",
                              (work_id,)).fetchone()
         return r["last_error"] if r else None
+
+    def waits(self, work_id: str, why: str) -> None:
+        self.con.execute("UPDATE acquire_requests SET last_error = ?, failures = 0 WHERE work_id = ?", (why, work_id))
 
     def forget_failures(self, work_id: str) -> None:
         self.con.execute("UPDATE acquire_requests SET failures = 0 WHERE work_id = ?", (work_id,))

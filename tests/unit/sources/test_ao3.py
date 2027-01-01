@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from readaloud.adapters.sources.fetch import PageGone
+from readaloud.adapters.sources.fetch import PageGone, TurnedAway
 from readaloud.adapters.sources.registry import book_link, source_for
 from readaloud.adapters.sources.sites import ao3
 from readaloud.base.config import ScraperSettings
@@ -106,6 +106,16 @@ def test_stories_that_cant_be_had(page, words):
     with pytest.raises(SourceRefused) as e:
         asyncio.run(site({STORY: page} if page else {}).work_info(STORY))
     assert str(e.value) == words
+
+
+def test_a_site_that_turns_the_app_away_isnt_asked_again():
+    s = site()
+
+    async def get(url, referer=None):
+        raise TurnedAway(url)
+    s.fetcher.get = get
+    with pytest.raises(SourceRefused, match="EPUB"):
+        asyncio.run(s.work_info(STORY))
 
 
 def test_a_story_may_contain_those_words():

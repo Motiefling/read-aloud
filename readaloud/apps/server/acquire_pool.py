@@ -36,7 +36,10 @@ from .narration import queue_render, speech_rules
 log = logging.getLogger(__name__)
 ACQUIRE_VERSION = "acquire/1"
 MAX_FAILURES = 3
-MAX_RESTS = 6            # a busy site is left alone longer each time, more than half an hour in all
+MAX_RESTS = 12           # in a row, of a minute or more, each twice as long as the one before
+LONGEST_REST_S = 3600    # so a busy site has about seven hours to come back
+WAITING = "The site is busy. This goes on by itself."
+GAVE_UP = "The site has been busy for hours. Try again later."
 
 
 class AcquirePool:
@@ -44,7 +47,7 @@ class AcquirePool:
                  idle_s: float = 10.0, sleep=asyncio.sleep, clock=time.monotonic) -> None:
         self.d, self.source_for, self.delay_s, self.idle_s, self.sleep = d, source_for, delay_s, idle_s, sleep
         self.clock = clock
-        self.resting: dict[str, tuple[float, int]] = {}            # work id -> (until when its site is left alone, how often so far)
+        self.resting: dict[str, tuple[float, int, int]] = {}       # work id -> (until when its site is left alone, rests in a row, chapters so far)
         self.wakeup = asyncio.Event()
         self.stopping = False
         self.to_complete: list[tuple[str, str]] | None = None      # not looked up yet
@@ -65,7 +68,7 @@ class AcquirePool:
 
     async def run_once(self) -> bool:
         with self.d.store.session() as s:
-            req = s.acquire.next_pending([w for w, (until, _) in self.resting.items() if until > self.clock()])
+            req = s.acquire.next_pending([w for w, (until, *_) in self.resting.items() if until > self.clock()])
         if req is None:
             return False
         try:
@@ -89,15 +92,17 @@ class AcquirePool:
 
     def _rest(self, req, e: SiteBusy) -> None:
         """Not a failed attempt: the other books go on meanwhile."""
-        times = self.resting.get(req.work_id, (0.0, 0))[1] + 1
-        if times > MAX_RESTS:
-            del self.resting[req.work_id]
-            with self.d.store.session() as s:
-                s.acquire.failed_attempt(req.work_id, str(e), self.d.now())
-                self._finish(s, req, "failed", str(e))
-            return
-        wait = e.retry_after_s * 2 ** (times - 1)
-        self.resting[req.work_id] = (self.clock() + wait, times)
+        _, times, before = self.resting.get(req.work_id, (0.0, 0, 0))
+        with self.d.store.session() as s:
+            fetched = s.acquire.get(req.work_id).fetched
+            times = (times if fetched == before else 0) + e.asked
+            if times > MAX_RESTS:
+                self.resting.pop(req.work_id, None)
+                self._finish(s, req, "failed", GAVE_UP, refused=True)
+                return
+            s.acquire.waits(req.work_id, WAITING)
+        wait = max(e.retry_after_s, min(e.retry_after_s * 2 ** (times - 1), LONGEST_REST_S)) if e.asked else e.retry_after_s
+        self.resting[req.work_id] = (self.clock() + wait, times, fetched)
         log.info("%s waits %.0f s: %s", req.work_id, wait, e)
 
     async def complete_one(self) -> bool:

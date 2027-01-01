@@ -121,7 +121,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 
   /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is
    *  small, so that is what is asked for; the chapters follow only when it changed. */
-  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.reading]);
+  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.problem, work.reading]);
   let checking = false;
   const check = async () => {
     if (checking || document.hidden) return;

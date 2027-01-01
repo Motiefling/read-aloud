@@ -46,7 +46,7 @@ async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
         plain = not has_genre(s.works.given_tags(work_id).get(work_id, ()))
         unread = s.works.last_section(work_id) is None
     can = source.capabilities
-    ask_language = can.tells_language and unread
+    ask_language = can.tells_language and unread and work is not None and not work.author     # the same page names the author
     if work is None or not known or not (ask_language or _title_missing(work) or _original_missing(work)
                                          or (work.cover_key is None and can.has_cover) or (plain and can.has_genres)):
         return False

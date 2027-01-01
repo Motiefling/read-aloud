@@ -17,18 +17,27 @@ class PageGone(SourceError):
     """404 or 410."""
 
 
+class TurnedAway(SourceError):
+    """403: the site doesn't want this program (or this page isn't for everybody)."""
+
+
 class HttpFetcher:
     def __init__(self, user_agent: str, encoding: str | None = None, timeout_s: float = 30.0,
                  pace: Pace | None = None) -> None:
         import httpx
-        self.encoding, self.pace = encoding, pace or Pace()
+        self.encoding, self.pace, self.no_answer = encoding, pace or Pace(), httpx.TimeoutException
         self.client = httpx.AsyncClient(headers={"User-Agent": user_agent}, follow_redirects=True, timeout=timeout_s)
 
     async def get(self, url: str, referer: str | None = None) -> str:
         await self.pace.turn()
-        r = await self.client.get(url, headers={"Referer": referer} if referer else None)
+        try:
+            r = await self.client.get(url, headers={"Referer": referer} if referer else None)
+        except self.no_answer:
+            raise self.pace.rest(asked_to_wait(None), "no answer") from None
         if r.status_code in (429, 503):
-            raise self.pace.rest(asked_to_wait(r.headers.get("retry-after")))
+            raise self.pace.rest(asked_to_wait(r.headers.get("retry-after")), f"HTTP {r.status_code}")
+        if r.status_code == 403:
+            raise TurnedAway(f"HTTP 403 for {url}")
         if r.status_code in (404, 410):
             raise PageGone(f"HTTP {r.status_code} for {url}")
         r.raise_for_status()

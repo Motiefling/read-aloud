@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 
-from readaloud.adapters.sources.fetch import HttpFetcher, PageGone
+from readaloud.adapters.sources.fetch import HttpFetcher, PageGone, TurnedAway
 from readaloud.adapters.sources.pace import Pace, asked_to_wait, pace_of
 from readaloud.core.ports.source import SiteBusy
 
@@ -55,14 +55,27 @@ def test_a_busy_site_isnt_asked_again_until_then():
     async def go():
         f = HttpFetcher("test", pace=Pace(clock=t, sleep=t.sleep))
         f.client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
-        for _ in range(2):
+        for first in (True, False):
             with pytest.raises(SiteBusy) as e:
                 await f.get("https://a.example/1")
-            assert e.value.retry_after_s == 120
+            assert e.value.retry_after_s == 120 and e.value.asked is first
         assert len(asked) == 1
         t.now += 120
         assert await f.get("https://a.example/1") == "fine"
-        f.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
-        with pytest.raises(PageGone):
-            await f.get("https://a.example/2")
+        for status, error in ((404, PageGone), (403, TurnedAway)):
+            f.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(status)))
+            with pytest.raises(error):
+                await f.get("https://a.example/2")
+    asyncio.run(go())
+
+
+def test_a_site_that_doesnt_answer_is_busy():
+    def answer(request):
+        raise httpx.ReadTimeout("")
+
+    async def go():
+        f = HttpFetcher("test", pace=Pace())
+        f.client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        with pytest.raises(SiteBusy, match="no answer"):
+            await f.get("https://a.example/1")
     asyncio.run(go())

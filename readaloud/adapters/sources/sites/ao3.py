@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlsplit
 from ....base.vocab import WorkKind
 from ....core.ports.source import BookLink, SourceCapabilities, SourceError, SourceRefused, TocEntry
 from ..base import SiteSource
-from ..fetch import PageGone
+from ..fetch import PageGone, TurnedAway
 from ..prose import paragraphs
 
 HOME = "https://archiveofourown.org"
@@ -25,6 +25,7 @@ NOT_A_STORY = "This AO3 link isn’t a story. Open the story itself and copy tha
 A_SERIES = "This AO3 link is a series. Add its stories one by one."
 LOCKED = "Only people signed in to AO3 can read this story, so it can’t be added."
 HIDDEN = "This story hasn’t been revealed on AO3 yet. Try again once it is."
+TURNED_AWAY = "AO3 doesn’t let this app in right now. Download the story there as an EPUB and add the file instead."
 GONE = "AO3 has no story at this link. It may have been deleted."
 
 
@@ -61,6 +62,8 @@ class Ao3(SiteSource):
             return await super().page(f"{url}?view_adult=true", referer)      # else some stories ask first
         except PageGone:
             raise SourceRefused(GONE) from None
+        except TurnedAway:
+            raise SourceRefused(TURNED_AWAY) from None
 
     def soup(self, html):
         soup = super().soup(html)
