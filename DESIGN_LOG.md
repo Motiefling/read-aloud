@@ -1521,7 +1521,8 @@ three quick tries were used up within seconds. This holds for every site fetched
 **Tried on real stories (2027-01-01), slowly. AO3 doesn't always let programs in:**
 
 - From the cloud container, AO3 sorted the app among the robots, whose servers were "currently overloaded": the first few requests got 429, later ones got through after the rests. What came through was read
-  correctly: title, author, language, chapter list, chapters, and a Spanish story refused by name.
+  correctly: title, author, language, chapter list, chapters, and refusals
+  for a Spanish story and a link without a story. A story for people with an account wasn't seen on the real site.
 - From Port's home connection (Windows, Python 3.11), four of four requests got 403 from Cloudflare. **So it may not work from the server either, which is at the same home; that has to be tried there first.** A 403 isn't tried again:
   the book's page says to download the story as an EPUB on AO3 and add the file, which needs none of this.
 - Not done: another user agent, or the headless browser that other sites use (`use_browser`). Getting past a door that AO3 closes to programs is for Port to decide, not a default.
