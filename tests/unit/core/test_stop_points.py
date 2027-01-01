@@ -42,7 +42,7 @@ def test_what_follows_keeps_its_place_but_is_empty():
 
 
 def test_a_term_is_left_in_the_text_up_to_the_stop_point():
-    doc = SectionDoc("w", "s", TextLayer("zh", blocks=(Block("a", "张逸风来了。"), Block("b", "PS: 张逸风谢谢"))))
-    for in_text, first in ((False, "张逸风来了。"), (True, "Zhang Yifeng来了。")):
+    doc = SectionDoc("w", "s", TextLayer("zh", blocks=(Block("a", "张逸风来了，他看见了那盏灯。"), Block("b", "PS: 张逸风谢谢"))))
+    for in_text, first in ((False, "张逸风来了，他看见了那盏灯。"), (True, "Zhang Yifeng来了，他看见了那盏灯。")):
         sent = to_translate(doc, [("张", ""), ("张逸风", "Zhang Yifeng")], (), StopPoints(("PS:",)), terms_in_text=in_text)
         assert [b.text for b in sent] == [first, ""]
