@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from readaloud.adapters.sources.sites.dxmwx import Dxmwx
 from readaloud.adapters.sources.sites.funs_me import FunsMe
 from readaloud.adapters.sources.sites.piaotia import Piaotia
 from readaloud.adapters.sources.sites.ttkan import Ttkan
@@ -44,6 +45,15 @@ def test_piaotia_reads_the_list_from_any_page_of_the_book(url):
 def test_ttkan_gives_titles():
     site = _site(Ttkan, {"https://www.ttkan.co/novel/chapters/lamp": _links("/novel/pagea/lamp_{}.html", (1, 2))})
     assert _list(site, "https://www.ttkan.co/novel/pagea/lamp_2.html")[1] == TocEntry("https://www.ttkan.co/novel/pagea/lamp_2.html", "第2章 燈")
+
+
+def test_dxmwx_reads_every_range_of_the_list():
+    book = "https://www.dxmwx.org/book/7.html"
+    ranges = [f"https://www.dxmwx.org/chapternum/0/7_{n}.html" for n in (1, 2)]
+    pages = {book: "".join(f'<a href="{r}">range</a>' for r in ranges), ranges[0]: _links("/read/7_{}.html", (1, 2)), ranges[1]: _links("/read/7_{}.html", (3,))}
+    site = _site(Dxmwx, pages)
+    assert [(e.url, e.title) for e in _list(site, book)] == [(f"https://www.dxmwx.org/read/7_{n}.html", f"第{n}章 燈") for n in (1, 2, 3)]
+    assert asyncio.run(site.first_chapter_url(book)) == "https://www.dxmwx.org/read/7_1.html"
 
 
 def _titles(numbers):

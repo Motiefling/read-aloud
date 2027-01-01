@@ -70,6 +70,7 @@ class Server:
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
         self.catalog_tags = ["chinese"]
         self.timed, self.left_out = True, None
+        self.hidden = 0    # how many chapters at the start a list without the skipped ones leaves out
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
         self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
@@ -113,8 +114,9 @@ class Server:
         if path.endswith("/sections"):
             q = parse_qs(url.query)
             offset, limit = int(q["offset"][0]), int(q["limit"][0])
-            found = [self.section(o) for o in range(offset + 1, min(TOTAL, offset + limit) + 1)]
-            return route.fulfill(json={"work_id": WORK, "total": TOTAL, "offset": offset, "limit": limit, "sections": found})
+            out = self.hidden if q.get("skipped") == ["false"] else 0
+            found = [self.section(o) for o in range(out + offset + 1, min(TOTAL, out + offset + limit) + 1)]
+            return route.fulfill(json={"work_id": WORK, "total": TOTAL - out, "offset": offset, "limit": limit, "sections": found})
         if m := re.search(r"/sections/s(\d+)$", path):
             return route.fulfill(json=self.section(int(m[1])))
         if path.endswith("/catalog/tags"):

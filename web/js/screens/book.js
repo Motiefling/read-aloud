@@ -51,8 +51,9 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   const rate = () => (mine() ? player.speed : b.progress?.speed ?? usual ?? SPEED.usual);
 
   const start = (index, section, position = 0) => {
-    if (!(mine() && player.section.id === section.id)) player.open(b, chapters, index, section, { position });
-    else player.play();
+    if (mine() && player.section.id === section.id) player.play();
+    else if (chapters.skipped) player.open(b, chapters, index, section, { position });
+    else player.openIn(b, new Chapters(b.work_id, b.sections), section, { position }); // in the list without the skipped ones, places change when some are fetched
     showPlayer();
   };
 

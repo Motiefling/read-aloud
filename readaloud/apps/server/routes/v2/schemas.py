@@ -31,7 +31,7 @@ class WorkSummary(BaseModel):
     target_lang: str
     acquire_state: str = Field(description="pending | running | done | failed: fetching chapters from the source")
     sections: int = Field(description="live sections (chapters)")
-    status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}")
+    status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}. Pending ones that somebody asked for are counted as fetching")
     in_queue: bool
     visibility: str = Field(description="catalog: everyone can browse it; private: only whoever added it")
     added_by_me: bool = Field(description="the caller added this work (and so may change its visibility)")

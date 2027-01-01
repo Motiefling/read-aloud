@@ -3,6 +3,7 @@ stored, like every other status."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from ....base.models import Section
@@ -29,3 +30,10 @@ def before_the_start(con: sqlite3.Connection, work_id: str) -> int:
     """The ordinal before the first chapter that was fetched: 0, unless the work starts with listed ones."""
     first = con.execute(f"SELECT s.ordinal {_LIVE} AND (s.source_ref IS NULL OR {_FETCHED}) ORDER BY s.ordinal LIMIT 1", (work_id,)).fetchone()
     return first[0] - 1 if first else con.execute(f"SELECT COALESCE(MAX(s.ordinal), 0) {_LIVE}", (work_id,)).fetchone()[0]
+
+
+def being_fetched(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, int]:
+    """Per work, the chapters somebody asked for that aren't there yet."""
+    return dict(con.execute("SELECT s.work_id, COUNT(DISTINCT s.id) FROM jobs j JOIN sections s ON s.id = j.section_id "
+                            "WHERE j.pool = 'acquire' AND j.state IN ('pending', 'leased') AND s.removed_at IS NULL "
+                            "AND s.work_id IN (SELECT value FROM json_each(?)) GROUP BY 1", (json.dumps(work_ids),)))

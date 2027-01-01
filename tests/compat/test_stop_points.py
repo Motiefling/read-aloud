@@ -83,3 +83,37 @@ def test_what_is_refused(api):
               api.patch(f"/api/v2/stop-points/{point}", json={"text": "xx"}, headers=ALAN),
               api.delete(f"/api/v2/stop-points/{point}", headers=ALAN)):
         assert r.status_code == 404
+
+
+ENGLISH = ["Dust lay on every shelf here.", "He found an old brass lamp.", "Someone had been cooking soup.", "The window stood wide open.",
+           "A cat slept on the chair.", "Nobody answered his knock.", "Thank you all for reading.", "Another chapter comes tomorrow."]
+
+
+def _translated(api, lease):
+    return api.post("/internal/v1/results", json={
+        "contract": "v1", "type": "translate_result", "lease_id": lease["lease_id"], "engine": {"id": "test"},
+        "blocks": [{"id": b["id"], "text": words if b["text"] else ""} for words, b in zip(ENGLISH, lease["input"]["blocks"])]}).json()
+
+
+def _lease(api):
+    leases = api.post("/internal/v1/leases", json={"contract": "v1", "worker_id": "w", "pool": "translate", "limit": 1}).json()["leases"]
+    return next(x for x in leases if x["input"]["type"] == "translate")
+
+
+def _doc(api, id):
+    with api.deps.store.reading() as s:
+        return api.deps.files.read_doc(id, s.works.sections(id)[0].id)
+
+
+def test_a_change_during_a_translation_is_for_the_next_one(api):
+    id = _book(api)
+    lease = _lease(api)
+    point = _post(api, "ps:", id)["id"]                                # the model has all of it already
+    assert _translated(api, lease)["reason"] is None
+    assert "left_out" not in _doc(api, id).meta
+    api.post(f"/api/novels/{id}/chapters/1/retry", headers=PORT)
+    lease = _lease(api)
+    assert [b["text"] for b in lease["input"]["blocks"]][-2:] == ["", ""]
+    api.delete(f"/api/v2/stop-points/{point}", headers=PORT)           # nothing is missing from what it got
+    assert _translated(api, lease)["reason"] is None
+    assert _doc(api, id).meta["left_out"]["stop"] == "ps:"

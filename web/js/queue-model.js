@@ -3,7 +3,7 @@ import { ago, count } from "./format.js";
 import { fetching, made } from "./shelf-model.js";
 
 const ready = (item) => item.status_counts.audio_ready ?? 0;
-const waiting = (item) => (item.status_counts.scraped ?? 0) + (item.status_counts.translated ?? 0);
+const waiting = (item) => (item.status_counts.fetching ?? 0) + (item.status_counts.scraped ?? 0) + (item.status_counts.translated ?? 0);
 
 /** The caller has a few chapters at a time made, not the whole book. */
 const someAhead = (item) => Boolean(item.ahead?.keep) && !item.ahead.paused;

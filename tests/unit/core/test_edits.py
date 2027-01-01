@@ -1,5 +1,7 @@
 """Correcting a chapter's text: what was there before is never lost."""
 
+from dataclasses import replace
+
 import pytest
 
 from readaloud.base.models import Block, SectionDoc, TextLayer
@@ -68,3 +70,15 @@ def test_a_new_translation_keeps_the_corrected_paragraphs():
     assert [b.text for b in layer.blocks] == ["The lamp was lit.", "A lamp went out."]
     assert meta["edits"]["s1.b1"]["was"] == "A lamp shone."
     assert keep(CHINESE, layer) == (layer, CHINESE.meta)
+
+
+def test_a_corrected_paragraph_that_is_left_out_is_set_aside_until_it_is_back():
+    doc, _ = _edit(CHINESE, ("s1.b1", "The lamp was lid.", "The lamp was lit."), ("s1.b2", CHINESE.translation.blocks[1].text, "Thanks, everybody."))
+    layer, meta = keep(doc, _layer("en", "A lamp shone.", ""), {"s1.b2"})
+    assert [b.text for b in layer.blocks] == ["The lamp was lit.", ""] and list(meta["edits"]) == ["s1.b1"]
+    without = replace(doc, translation=layer, meta=meta)
+    assert [p.block_id for p in paragraphs(without)] == ["s1.b1"]
+    again, meta = keep(without, _layer("en", "A lamp shone.", ""), {"s1.b2"})          # and once more
+    layer, meta = keep(replace(without, translation=again, meta=meta), _layer("en", "A lamp shone.", "Thank you all."))
+    assert [b.text for b in layer.blocks] == ["The lamp was lit.", "Thanks, everybody."] and "edits_left_out" not in meta
+    assert meta["edits"]["s1.b2"]["was"] == "Thank you all."

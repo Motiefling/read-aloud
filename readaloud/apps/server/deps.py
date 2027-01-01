@@ -58,6 +58,7 @@ class ServerDeps:
 
     seekable: SeekableFiles = field(default_factory=lambda: SeekableFiles(Mp3InMp4()))
     titles: TitleDesk = field(default_factory=TitleDesk)
+    stops_leased: dict[str, Any] = field(default_factory=dict)       # lease id -> the stop points its text was cut with
     scans: Any = field(default_factory=_scan_desk)
     looked_into: tuple[str, Document] | None = None   # (hash, contents) of the file somebody is choosing a part of
 

@@ -80,7 +80,7 @@ def list_works(http: Request):
     uid = user(http)
     with deps(http).store.reading() as s:
         works = [w for w in s.works.list_works() if can_see(w, uid)]
-        counts = s.works.status_counts([w.id for w in works])
+        counts = s.works.status_counts([w.id for w in works], fetching=True)
         queued = {e.work_id for e in s.queue.entries()}
         return [work_summary(w, counts.get(w.id, {}), w.id in queued, uid) for w in works]
 
@@ -91,7 +91,7 @@ def get_work(work_id: str, http: Request):
     with deps(http).store.reading() as s:
         work = visible_work(s, work_id, uid)
         q = s.queue.entry(work_id)
-        counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}).get(work_id, {})
+        counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}, fetching=True).get(work_id, {})
         entry = s.library.entry(uid, work_id)
         out = work_summary(work, counts, q is not None, uid)
         catalog_tags = s.works.tags(work_id).get(work_id, [])

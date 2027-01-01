@@ -38,8 +38,9 @@ def speech_lines(doc: SectionDoc) -> list[tuple[str, str]]:
 
 def _title(text: str, rules: list[ReplacementRule]) -> list[speech_prep.Sentence]:
     """The title is prepared here, not with the text: it can change, and its translation may come later. A word fix
-    that makes it unfit to be spoken costs the title, not the chapter."""
-    speech, sents = speech_prep.prepare([(heading.BLOCK, text)], _pairs(rules))
+    that makes it unfit to be spoken costs the title, not the chapter. It is one sentence, whatever is in it: cut after
+    "vs.", Kokoro reads "viz" instead of "versus"."""
+    speech, sents = speech_prep.prepare([(heading.BLOCK, " ".join(text.split()) + "\n")], _pairs(rules))
     return sents if validate_speech(speech).ok else []
 
 

@@ -42,7 +42,7 @@ def browse(http: Request, q: str | None = Query(None, description="text in the t
         total, works = s.works.catalog(uid, text=q, kind=kind, source=source, source_lang=source_lang,
                                        in_library=in_library, tags=tag, without=without,
                                        sort=sort, offset=offset, limit=limit, hosts=deps(http).known_hosts)
-        counts = s.works.status_counts([w.id for w in works])
+        counts = s.works.status_counts([w.id for w in works], fetching=True)
         queued = {e.work_id for e in s.queue.entries()}
         shared = s.works.tags()
         shelf = {e.work_id: e for e in s.library.entries(uid)}
@@ -96,4 +96,4 @@ def set_visibility(work_id: str, body: VisibilityIn, http: Request):
             s.works.set_visibility(work_id, new.value, d.now())
         work = s.works.get_work(work_id)
         q = s.queue.entry(work_id)
-        return work_summary(work, s.works.status_counts([work_id]).get(work_id, {}), q is not None, uid)
+        return work_summary(work, s.works.status_counts([work_id], fetching=True).get(work_id, {}), q is not None, uid)

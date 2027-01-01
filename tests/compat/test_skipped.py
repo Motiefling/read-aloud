@@ -116,10 +116,11 @@ def test_a_failure_while_listing_or_fetching_goes_on_where_it_was(tmp_path, worl
     assert world.site.fetched[-3:] == [44, 45, 46]                # from a link, and the rest after the failure
 
 
+@pytest.mark.parametrize("world", [ListedSite, UnlistedSite], indirect=True)
 def test_a_number_past_the_end_starts_at_the_last_chapter(world):
     id = _add(world, 500)
     _drain(world)
-    assert world.site.fetched == [60] and _work(world, id)["skipped"]["count"] == 59
+    assert world.site.fetched[-1] == 60 and _jobs(world, id, Stage.TRANSLATE) == [60] and _work(world, id)["skipped"]["count"] == 59
     _add(world, 0, code=422)
 
 
@@ -197,3 +198,24 @@ def test_private_books_stay_private(world):
         s.works.set_visibility(id, "private", world.d.now())
     assert world.post(f"/api/v2/works/{id}/skipped", json={}, headers=PORT).status_code == 404
     assert world.put(f"/api/v2/works/{id}/skipped", json={"hidden": True}, headers=PORT).status_code == 404
+
+
+def test_chapters_on_their_way_count_as_work_to_do(world):
+    """They are far before the stretch that is kept ready, so nothing else would say that something is being made."""
+    id = _add(world, 41)
+    _drain(world)
+    with world.d.store.session() as s:                            # the chapters it has are finished
+        s.con.execute("UPDATE jobs SET state = 'done'")
+        voice = s.works.ensure_preset(world.d.render_preset(), world.d.now())
+        s.con.execute("INSERT INTO renders (section_id, preset_hash, input_hash, audio_key, alignment, created_at) SELECT id, ?, 'h', 'a.mp3', 'none', '2026-01-01' "
+                      "FROM sections WHERE number > 40", (voice,))
+
+    def queue():
+        return next(x for x in world.get("/api/v2/queue", headers=ALAN).json() if x["work_id"] == id)
+
+    assert (_work(world, id)["status_counts"], queue()["to_do"]) == ({"pending": 40, "audio_ready": 3}, 0)
+    _get(world, id, "1-2")
+    assert _work(world, id)["status_counts"] == {"pending": 38, "fetching": 2, "audio_ready": 3}
+    assert (queue()["to_do"], queue()["soon"]) == (2, 2)
+    _drain(world)
+    assert _work(world, id)["status_counts"] == {"pending": 38, "scraped": 2, "audio_ready": 3} and queue()["to_do"] == 2

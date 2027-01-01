@@ -87,7 +87,7 @@ renumbered.
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
-- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: nobody has listened to one yet; finished chapters get it only when they
+- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
@@ -1529,6 +1529,9 @@ process them later, and be able to hide them. Until now a later start took the c
 **Limits:** books that were started at a later chapter before this keep that start, since putting chapters in front would renumber those there are. A start number on a book that has chapters already is ignored. Only
 funs.me and piaotia.com were checked live; ttkan.co, ixdzs8.com and dxmwx.org turn the cloud container away. The titles of skipped chapters stay in Chinese until they are made.
 
+**Found in review, fixed the same night:** chapters asked for later didn't count as work to do, so the queue called the book resting and the shelf called it ready (`status_counts` has `fetching` now). A start past the end of a book on
+a site without a list left nothing to translate. Playing from a list with the skipped ones hidden used places that change when some are fetched. dxmwx.org had lost its chapter list, and now gives all of it with titles.
+
 **Tests:** `tests/compat/test_skipped.py`, `tests/unit/sources/test_chapter_lists.py`, `tests/web/test_skipped.py`, `tests/unit/persistence/test_status_sql.py`, with SQLite 3.45.1.
 
 ### D50 (2027-01-01): Stop points for authors' notes
@@ -1552,6 +1555,9 @@ So a stop point that counted everywhere would have thrown away most of 95 chapte
 - **Nothing is lost:** the stored source is whole. Read along says at the end that the rest was left out and because of which stop point, and opens it in the original. Without the stop point, "Translate and narrate again" brings it back.
 - Own table `stop_points` (migration 0013), not a new kind of replacement rule: a rule has a replacement and a stage, and its hash marks chapters as stale.
 
+- A chapter that is being translated while somebody changes the stop points is judged by the ones it was handed out with (kept in the server's memory; after a restart, today's).
+- Corrected paragraphs in a part that is now left out are set aside in the document (`edits_left_out`), and come back with it.
+
 **Limits:** finished chapters stay as they are, and aren't marked as out of date. Notes at the top of a chapter, and notes that start like the story, aren't found. The half is a guess from these counts: the earliest real note among the 13 had
 between 25% and 50% of the chapter's text after it.
 
@@ -1573,7 +1579,10 @@ Illegitimate Daughter"). So the number decides whether the text has it, not the 
 - English titles used to be made *after* their chapter, so the narration could start without one. A leased chapter's title is now first in line, and is handed out before the chapter.
 - `tts.say_titles` (default on) turns it off. It is part of the lease's config hash.
 
+**Heard with the real voice** (Bella, on the worker's PC): names, numbers and "(Part 2)" read well. The splitter for sentences cut a title after "vs.", and the voice then said "viz"; given whole it says "versus", so a title is one
+sentence whatever is in it. Four-digit numbers are read like years (1205 is "twelve oh five"): open, asked. The pause after the title is about 1.7 s.
+
 **Limits:** finished chapters aren't redone; "Narrate again" adds it. Changing a title later doesn't redo the audio. If the title comes back later than its chapter, or can't be translated, only the number is said. Files people add are left
-alone: their headings are in the text. Nothing was narrated with the real voice for this.
+alone: their headings are in the text.
 
 **Tests:** `tests/unit/core/test_heading.py`, `test_read_along.py`, `test_same_place.py`, `tests/compat/test_titles.py` (from the titles lease to the narration's sentences), with SQLite 3.45.1.

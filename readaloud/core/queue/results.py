@@ -25,7 +25,7 @@ def record_translation(works: WorkRepository, store: SectionStore, job: Job, doc
     missing = [b for b in expected if b not in got]
     layer = TextLayer(lang=target_lang, alignment="blocks",
                       blocks=tuple(Block(b, got[b]) for b in expected if b in got))
-    layer, meta = edits.keep(doc, layer)
+    layer, meta = edits.keep(doc, layer, expected[expected.index(left_out["from"]):] if left_out else ())
     meta = {k: v for k, v in meta.items() if k != LEFT_OUT} | ({LEFT_OUT: left_out} if left_out else {})
     new_doc = replace(doc, translation=layer, speech=None,
                       meta={**meta, "translated_by": result.engine.id, "engine_version": result.engine.version})

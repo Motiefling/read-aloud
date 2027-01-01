@@ -44,7 +44,7 @@ async def list_before(d: ServerDeps, source: Source, work: Work, start: str, num
     while url and place < number:
         await pause()
         page = await source.fetch_chapter(url)
-        if titles.split(page.title)[0] == number:
+        if titles.split(page.title)[0] == number or page.next_url is None:       # past the end: the last one, as in a list
             break
         with d.store.session() as s:
             add_chapter(s, work, page.title, page.url, d.now())

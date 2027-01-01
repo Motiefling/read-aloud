@@ -278,8 +278,12 @@ class SqliteWorkRepository:
         return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, section_ids=section_ids,
                                     live_only=section_id is None, preset=preset)
 
-    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None) -> dict[str, Counter]:
-        return legacy_view.status_counts(self.con, work_ids, presets)
+    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None, *, fetching: bool = False) -> dict[str, Counter]:
+        counts = legacy_view.status_counts(self.con, work_ids, presets)
+        for work_id, n in skipped.being_fetched(self.con, work_ids).items() if fetching else ():
+            counts[work_id] += Counter(fetching=n)
+            counts[work_id] -= Counter(pending=n)
+        return counts
 
     def chapter_listing(self, work_id: str, number: int | None = None, preset: str | None = None) -> list[ChapterListing]:
         return legacy_view.chapter_listing(self.con, work_id, number, preset)

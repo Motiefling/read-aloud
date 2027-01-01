@@ -42,6 +42,7 @@ from .compat.common import deps
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+LEASES_NOTED = 500
 
 
 async def _payload(request: Request) -> dict | JSONResponse:
@@ -122,6 +123,14 @@ def _stops(d: ServerDeps, s, work_id: str) -> StopPoints:
     return StopPoints(tuple(p.text for p in s.rules.stop_points(work_id)), d.translate_config.get("translate_stage", {}).get("stop_points_after", 0.5))
 
 
+def _note_stops(d: ServerDeps, lease_id: str, stops: StopPoints) -> None:
+    """Somebody can change the stop points while a chapter is being translated: its result is judged by the ones it was
+    leased with. After a restart of the server, by today's."""
+    d.stops_leased[lease_id] = stops
+    for old in list(d.stops_leased)[:-LEASES_NOTED]:
+        d.stops_leased.pop(old, None)
+
+
 def _still_leased(s, g) -> bool:
     """False if the job was cancelled or retried since it was leased; the worker's result would be refused."""
     job = s.queue.job(g.job_id)
@@ -146,6 +155,7 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
         if doc is None:
             return "no source text for this section"
         if translate:
+            _note_stops(d, g.lease_id, stops)
             doc = _to_translate(d, doc)
             inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d), stops=stops), d.translate_config
         elif preset is None:
@@ -241,7 +251,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             work = s.works.get_work(section.work_id)
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _to_translate(d, section_doc(s, d, section, work))
-                stops = _stops(d, s, work.id)
+                stops = d.stops_leased.get(msg.lease_id) or _stops(d, s, work.id)
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang,
                                          left_out=left_out(doc, _junk(d), stops))
                 d.titles.add(("work", work.id), ("section", section.id))
