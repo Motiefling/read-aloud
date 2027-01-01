@@ -13,7 +13,7 @@ from ..base import SiteSource
 
 class Piaotia(SiteSource):
     id = "piaotia.com"
-    declared = SourceCapabilities(needs_browser=True, has_toc=True, has_cover=True)
+    declared = SourceCapabilities(needs_browser=True, has_toc=True, has_cover=True, has_genres=True)
     chapter_pattern = re.compile(r"/html/\d+/\d+/\d+\.html")
 
     def book_url(self, url):
@@ -24,6 +24,11 @@ class Piaotia(SiteSource):
         m = re.search(r"/bookinfo/(\d+/\d+)\.html", url)
         img = soup.find("img", src=re.compile(rf"/files/article/image/{m.group(1)}/")) if m else None
         return urljoin(url, img["src"]) if img else None
+
+    def genres(self, soup):
+        """A table cell of its own: "类    别：玄幻魔法"."""
+        cells = (re.fullmatch(r"类别：(.{1,12})", re.sub(r"\s", "", td.get_text())) for td in soup.select("td:not(:has(td))"))
+        return [m.group(1) for m in cells if m]
 
     def clean_content(self, element):
         for tag in element.find_all(["h1", "table", "div", "a", "script"]):

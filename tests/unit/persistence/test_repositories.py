@@ -61,7 +61,8 @@ def test_remove_work_keeps_rules_and_releases_the_url(store):
 
 def test_library_entries_tags_and_listened(store):
     with store.session() as s:
-        assert s.library.tags_by_work(A) == {} and s.works.tags() == {LONG: ["chinese", "cultivation"], SHORT: ["chinese"]}
+        assert s.library.tags_by_work(A) == {} and s.works.tags() == {LONG: ["chinese", "cultivation", "light novel"], SHORT: ["chinese", "light novel"],
+                                                                            PAUSED: ["light novel"]}
         e = s.library.ensure_entry(B, PAUSED, NOW)
         assert s.library.ensure_entry(B, PAUSED, NOW).id == e.id
         s.library.set_tags(e.id, ["x", "a"])

@@ -13,12 +13,14 @@ from ...base.models import Work, WorkSource
 from ...base.vocab import AcquireState, Visibility
 from ...core.catalog import can_see, default_visibility
 from ...core.covers import MAX_BYTES, picture_type
+from ...core.given_tags import kind_tags
 from ...core.part import Part, part_of
 from ...core.ports.document import Document, DocumentError, DocumentReader, DocumentSection, OnlyPictures
 from ...core.uploads import SOURCE, chapters_of, identities, language_of, title_of
 from .book_chapters import StoredChapter, record_chapters, store_chapter
 from .ahead import usual_plan
 from .deps import ServerDeps
+from .give_tags import give_tags
 from .narration import speech_rules, start_narration
 
 
@@ -170,6 +172,7 @@ def _record(s, d: ServerDeps, work: Work, uid: str, name: str, chapters: list[St
     s.library.ensure_user(uid, now)
     s.works.save_work(work)
     s.works.add_source(WorkSource(work.id, SOURCE, name, None))
+    give_tags(s, work.id, kind_tags(work.kind))
     s.library.add_entry(uid, work.id, now)
     start_narration(s, d, uid, work.id, now)
     usual_plan(s, d, uid, work, now)

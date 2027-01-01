@@ -1,10 +1,14 @@
-"""Tags and order in the catalog (DESIGN_LOG D44, D47)."""
+"""Tags and order in the catalog (DESIGN_LOG D44, D47, D48)."""
 
+import importlib
 import sqlite3
 
 import pytest
 
 from readaloud.adapters.persistence.sqlite.migrator import migrate
+from readaloud.apps.server.give_tags import give_tags
+from readaloud.base.vocab import WorkKind
+from readaloud.core.given_tags import kind_tags
 from tests.characterization import fixture_data
 
 from .conftest import IMPORT_OPTIONS, _old_schema_db
@@ -124,8 +128,42 @@ def test_0010_gives_the_first_apps_tags_back_to_everybody(tmp_path):
     other = con.execute("SELECT id FROM library_entries WHERE user_id <> ?", (owner,)).fetchone()[0]
     con.executemany("INSERT INTO entry_tags VALUES (?, ?)", [(entry, "chinese"), (entry, "only mine"), (other, "chinese")])
     con.commit()
-    report = migrate(db, now=NOW)["work_tags"]
+    report = migrate(db, now=NOW, target=10)["work_tags"]
     assert set(con.execute("SELECT work_id, tag FROM work_tags")) == before | {(untagged, "chinese")}
     assert set(con.execute("SELECT entry_id, tag FROM entry_tags")) == {(entry, "only mine"), (other, "chinese")}
     assert report == {"moved_to_the_catalog": len(before) + 1, "still_personal": 2}
     con.close()
+
+
+def test_0011_gives_the_books_that_are_there_the_tag_for_their_kind(tmp_path):
+    db, data = tmp_path / "a.db", tmp_path / "data"
+    _old_schema_db(db)
+    data.mkdir()
+    fixture_data.seed(db, data)
+    migrate(db, now=NOW, target=10, options=IMPORT_OPTIONS)
+    con = sqlite3.connect(db)
+    a, b, c, *_ = [r[0] for r in con.execute("SELECT id FROM works ORDER BY id")]
+    con.execute("UPDATE works SET kind = 'upload_pdf' WHERE id = ?", (a,))
+    con.execute("UPDATE works SET removed_at = ? WHERE id = ?", (NOW, b))
+    con.execute("INSERT INTO work_tags VALUES (?, 'light novel')", (c,))        # somebody typed it already
+    con.commit()
+    before = set(con.execute("SELECT work_id, tag FROM work_tags"))
+    report = migrate(db, now=NOW)["given_tags"]
+    assert set(con.execute("SELECT work_id, tag FROM work_tags")) - before == {(a, "pdf")}
+    assert set(con.execute("SELECT work_id, tag FROM given_tags")) == {(a, "pdf"), (c, "light novel")}
+    assert report == {"light novel": 1, "epub": 0, "mobi": 0, "pdf": 1}
+    con.close()
+
+
+def test_a_kind_has_the_same_tag_in_0011_as_for_a_new_book():
+    of_0011 = importlib.import_module("readaloud.adapters.persistence.sqlite.migrations.0011_given_tags").KINDS
+    assert {k.value: kind_tags(k)[0] for k in WorkKind if kind_tags(k)} == of_0011
+
+
+def test_a_given_tag_that_was_taken_off_stays_off(api):
+    a = _catalog(api, PORT)["works"][0]["id"]
+    for given, shown in ((["fantasy"], ["fantasy"]), (["fantasy", "pdf"], ["pdf"])):
+        with api.deps.store.session() as s:
+            give_tags(s, a, given)
+        assert api.get(f"/api/v2/works/{a}", headers=ALAN).json()["catalog_tags"] == shown
+        _share(api, ALAN, a, remove=["fantasy"])

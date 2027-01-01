@@ -63,6 +63,7 @@ class SqliteWorkRepository:
             "DELETE FROM queue_order WHERE work_id = ?",
             "DELETE FROM work_sources WHERE work_id = ?",
             "DELETE FROM work_tags WHERE work_id = ?",
+            "DELETE FROM given_tags WHERE work_id = ?",
             "DELETE FROM compat_work_state WHERE work_id = ?",
         ):
             self.con.execute(sql, (work_id,))
@@ -84,8 +85,17 @@ class SqliteWorkRepository:
         return bookmarks.find(self.con, hosts, work_id)
 
     def tags(self, work_id: str | None = None) -> dict[str, list[str]]:
+        return self._tags("work_tags", work_id)
+
+    def given_tags(self, work_id: str | None = None) -> dict[str, list[str]]:
+        return self._tags("given_tags", work_id)
+
+    def note_given(self, work_id: str, tags: list[str]) -> None:
+        self.con.executemany("INSERT OR IGNORE INTO given_tags (work_id, tag) VALUES (?, ?)", [(work_id, t) for t in tags])
+
+    def _tags(self, table: str, work_id: str | None) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {}
-        for id, tag in self.con.execute("SELECT work_id, tag FROM work_tags WHERE ? IS NULL OR work_id = ? ORDER BY tag", (work_id, work_id)):
+        for id, tag in self.con.execute(f"SELECT work_id, tag FROM {table} WHERE ? IS NULL OR work_id = ? ORDER BY tag", (work_id, work_id)):
             out.setdefault(id, []).append(tag)
         return out
 

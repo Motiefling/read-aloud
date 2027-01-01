@@ -53,7 +53,7 @@ def test_an_english_book_goes_from_file_to_audio_without_translation(api, tmp_pa
     assert {k: work[k] for k in ("title", "author", "kind", "source_lang", "visibility", "acquire_state", "sections", "in_queue")} == {
         "title": "The Lantern", "author": "A. Writer", "kind": "upload_epub", "source_lang": "en", "visibility": "private",
         "acquire_state": "done", "sections": 3, "in_queue": True}
-    assert work["status_counts"] == {"translated": 3} and work["entry"]
+    assert work["catalog_tags"] == ["epub"] and work["status_counts"] == {"translated": 3} and work["entry"]
     assert work["sources"][0]["page_url"] is None           # a file has no page to open
     assert api.get(work["cover_url"], headers=PORT).headers["content-type"] == "image/png"
     _narrate(api, tmp_path, id, 3)
@@ -85,14 +85,14 @@ def test_a_chinese_book_is_translated(api):
 
 def test_a_mobi_works_the_same_way(api):
     id = _add(api, mobi(b"<p>One lamp was lit.</p><mbp:pagebreak/><p>The other was not.</p>"), name="x.mobi")["work_id"]
-    assert _work(api, id)["kind"] == "upload_mobi" and _work(api, id)["sections"] == 2
+    assert _work(api, id)["kind"] == "upload_mobi" and _work(api, id)["sections"] == 2 and _work(api, id)["catalog_tags"] == ["mobi"]
 
 
 def test_a_paper_as_a_pdf(api, tmp_path):
     pytest.importorskip("pymupdf")
     from tests.unit.documents.made_up_pdfs import paper
     id = _add(api, paper(title=""), name="Week 4 - Writer2010.pdf")["work_id"]
-    assert (_work(api, id)["kind"], _work(api, id)["title"], _work(api, id)["sections"]) == ("upload_pdf", "Week 4 - Writer2010", 1)
+    assert (_work(api, id)["kind"], _work(api, id)["title"], _work(api, id)["sections"]) == ("upload_pdf", "Week 4 - Writer2010", 1) and _work(api, id)["catalog_tags"] == ["pdf"]
     _narrate(api, tmp_path, id, 1)
     text = api.get(f"/api/v2/sections/{_sections(api, id)[0]['id']}/text", headers=PORT).json()
     assert text["timed"] and "The keeper of the lantern" in str(text["paragraphs"]) and "footnote nobody" not in str(text)

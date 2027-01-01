@@ -3,7 +3,7 @@
 Features depend on declared capabilities: ``needs_browser`` (fetch through a headless
 browser), ``has_toc`` (can list all chapters from a book page; without it the acquire stage
 follows "next chapter" links), ``paginated_chapters`` (one chapter spans several pages),
-``has_cover`` (the book page has a cover picture).
+``has_cover`` (the book page has a cover picture), ``has_genres`` (and the site's genre).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ class SourceCapabilities:
     has_toc: bool = False
     paginated_chapters: bool = False
     has_cover: bool = False
+    has_genres: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class WorkInfo:
     """What a book page says about the book. Anything it doesn't say is None."""
     title: str | None = None     # as the site writes it, without the site's own name
     cover_url: str | None = None
+    genres: tuple[str, ...] = ()  # in the site's own words
 
 
 class SourceError(Exception):
