@@ -20,12 +20,13 @@ def get_queue(http: Request):
         found = [(e, s.works.get_work(e.work_id)) for e in s.queue.entries()]
         entries = [(e, w) for e, w in found if w is not None and can_see(w, uid)]
         counts = s.works.status_counts([w.id for _, w in entries], fetching=True)
-        out = []
+        out, problems = [], s.acquire.problems()
         for e, work in entries:
             c = counts[e.work_id]
             out.append({"work_id": e.work_id, "title": work.title, "original_title": work.original_title,
                         "source_lang": work.source_lang, "cover_url": cover_url(work), "kind": work.kind.value,
-                        "acquire_state": work.acquire_state.value, "reading": reading_out(deps(http), work.id), "position": e.position,
+                        "acquire_state": work.acquire_state.value, "reading": reading_out(deps(http), work.id),
+                        "problem": problems.get(work.id), "position": e.position,
                         "sections": sum(c.values()), "status_counts": dict(c),
                         **state(s, deps(http), uid, work.id, c["fetching"] + c["scraped"] + c["translated"], e.paused)})
         return out

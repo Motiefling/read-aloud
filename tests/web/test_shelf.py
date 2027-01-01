@@ -231,3 +231,23 @@ def test_a_story_from_ao3_is_private_unless_the_box_is_ticked(page, site):
             expect(page.get_by_role("button", name="Make it private" if tick else "Share to the catalog")).to_be_visible()
     finally:
         d.sites, d.site_kinds, d.read_link = before
+
+
+def test_a_busy_site_shows_on_the_shelf_and_in_the_queue_until_the_title_comes(page, site):
+    page.clock.install()
+    work_id = page.request.post(f"{site}/api/novels", data={"url": "https://funs.me/book/988.html"}).json()["novel_id"]
+    page.goto(f"{site}/#/shelf")
+    line = page.locator(f'[data-note="{work_id}"]')
+    expect(line).to_have_text("Getting chapters")
+    with site.deps.store.session() as s:
+        s.acquire.waits(work_id, "The site is busy. This goes on by itself.")
+    page.clock.run_for(6000)
+    expect(line).to_have_text("Waiting, the site is busy")
+    with site.deps.store.session() as s:
+        s.works.save_work(replace(s.works.get_work(work_id), title="A Night on the Lake"))
+    page.clock.run_for(6000)
+    expect(page.locator(".books li", has_text="A Night on the Lake")).to_contain_text("Waiting, the site is busy")
+    page.goto(f"{site}/#/queue")
+    expect(page.locator("li", has_text="A Night on the Lake")).to_contain_text("Waiting, the site is busy")
+    with site.deps.store.session() as s:
+        s.acquire.finish(work_id, "done", "2026-01-02 00:00:00")

@@ -76,13 +76,13 @@ function full(all, reload, signal, links) {
 
   show();
   wide.addEventListener("change", show, { signal });
-  keepUp(books, list, signal);
+  keepUp(books, list, show, signal);
   return [top(toggle), search, list];
 }
 
 /** Chapters arrive and get narrated while the shelf is open. Only the lines under the covers change: the books keep
- *  their places, and so does the keyboard. */
-function keepUp(books, list, signal) {
+ *  their places, and so does the keyboard. A book whose title or cover has come is drawn again. */
+function keepUp(books, list, show, signal) {
   let timer;
   const later = () => {
     const open = unfinished(books);
@@ -93,9 +93,15 @@ function keepUp(books, list, signal) {
     try {
       if (!document.hidden) {
         const fresh = new Map((await api.shelf()).map((b) => [b.work_id, b]));
+        const named = [];
         for (const b of books) {
-          const { sections, status_counts, acquire_state } = fresh.get(b.work_id) ?? b;
-          Object.assign(b, { sections, status_counts, acquire_state });
+          const { sections, status_counts, acquire_state, problem, title, cover_url } = fresh.get(b.work_id) ?? b;
+          Object.assign(b, { sections, status_counts, acquire_state, problem });
+          if (title !== b.title || cover_url !== b.cover_url) named.push([b, { title, cover_url }]);
+        }
+        if (named.length && !list.contains(document.activeElement)) {
+          for (const [b, now] of named) Object.assign(b, now);
+          show();
         }
         for (const line of list.querySelectorAll("[data-note]")) {
           const text = note(books.find((b) => b.work_id === line.dataset.note));

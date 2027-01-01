@@ -77,7 +77,7 @@ class AcquirePool:
             await self._run(req)
             self.resting.pop(req.work_id, None)
         except SourceRefused as e:
-            log.info("%s can't be had: %s", req.work_id, e)
+            log.warning("%s can't be had: %s", req.work_id, e)
             self.resting.pop(req.work_id, None)
             with self.d.store.session() as s:
                 self._finish(s, req, "failed", str(e), refused=True)
@@ -104,7 +104,7 @@ class AcquirePool:
                 return
             s.acquire.waits(req.work_id, WAITING)
         self.resting[req.work_id] = (self.clock() + e.retry_after_s, times, fetched)
-        log.info("%s waits %.0f s: %s", req.work_id, e.retry_after_s, e)
+        log.warning("%s waits %.0f s: %s", req.work_id, e.retry_after_s, e)
 
     async def fill_one(self) -> bool:
         """One skipped chapter that somebody asked for."""

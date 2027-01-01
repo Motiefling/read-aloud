@@ -28,7 +28,7 @@ export function tried({ queued, unsupported }) {
 export function fetching(b) {
   if (b.bookmark) return b.bookmark.supported ? `Bookmark. ${b.bookmark.site} is supported now` : `Bookmark. ${b.bookmark.site} isn’t supported yet`;
   const failed = b.acquire_state === "failed";
-  if (!b.kind?.startsWith("upload_")) return failed ? "Couldn’t get the chapters" : "Getting chapters";
+  if (!b.kind?.startsWith("upload_")) return failed ? "Couldn’t get the chapters" : b.problem ? "Waiting, the site is busy" : "Getting chapters";
   if (failed) return "Couldn’t read this scan";
   return b.reading?.of ? `Reading the scan: page ${count(b.reading.done + 1)} of ${count(b.reading.of)}` : "Reading the scan";
 }
