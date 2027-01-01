@@ -21,12 +21,12 @@ def _work(id, title, original, sections, ready, lang="zh"):
 
 
 def _entry(work, tags=(), number=None, at="2026-12-01", position=0, added="2026-11-01"):
-    progress = number and {"section_id": f"{work['id']}-{number}", "number": number, "position_s": position,
+    progress = number and {"section_id": f"{work['id']}-{number}", "number": number, "numbered": True, "position_s": position,
                            "speed": 2.0, "block_id": None, "updated_at": at}
     shown = {k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}
     return {"work_id": work["id"], **shown, "added_at": added, "tags": list(tags), "preset_hash": None,
             "cover_url": work.get("cover_url"), "progress": progress, "sections": work["sections"],
-            "number_offset": 0, "last_number": work["sections"], "status_counts": work["status_counts"]}
+            "last_number": work["sections"], "status_counts": work["status_counts"]}
 
 
 SAY = _work("say", "Strongest Abandoned Young Master", "最強棄少", 2384, 1310)
@@ -106,7 +106,7 @@ def test_the_count_is_the_chapter_somebody_is_on(page, site):
         work = _work(id, id, None, sections, 35)
         entry = _entry(work, number=number)
         entry["progress"]["shown_number"] = number and number + offset
-        return work, entry | {"number_offset": offset, "last_number": last or sections + offset}
+        return work, entry | {"last_number": last or sections + offset}
     unnumbered = one("unnumbered", 8, 3)
     unnumbered[1]["progress"] |= {"number": None, "shown_number": None}
     _shelf(page, site, [(SAY, _entry(SAY, number=1126, at="2026-12-30")), one("later", 101, 31, offset=399),

@@ -2,7 +2,7 @@
  *
  *  Events: "change" (chapter, playing, speed, sleep timer, problem) and "time" (position). */
 import * as api from "../api.js";
-import { Chapters, isReady, numberOf, titleOf } from "../chapters.js";
+import { Chapters, isNumbered, isReady, nameOf, numberOf, titleOf } from "../chapters.js";
 import { audioAddress, tryPlainAudio } from "./audio-address.js";
 import { SleepTimer } from "./sleep.js";
 
@@ -82,6 +82,8 @@ class Player extends EventTarget {
   get position() { return this.#target ?? this.#audio.currentTime; }
   get title() { return titleOf(this.section); }
   get number() { return numberOf(this.section); }
+  /** "Chapter 12, The Book", or only the book for a chapter without a number: its title is shown anyway. */
+  get place() { return isNumbered(this.section) ? `${nameOf(this.section)}, ${this.book.title}` : this.book.title; }
 
   /** Put a chapter in the player. Called straight from a tap when possible: phones only allow sound then. */
   open(book, chapters, index, section, { position = 0, play = true } = {}) {
@@ -238,7 +240,7 @@ class Player extends EventTarget {
     this.#heard = false;
     this.#saved = Date.now();
     const progress = { section_id: this.section.id, position_s: this.position, speed: this.speed };
-    this.book.progress = { ...progress, number: this.section.number, shown_number: this.number, updated_at: new Date().toISOString() };
+    this.book.progress = { ...progress, number: this.section.number, shown_number: this.number, numbered: isNumbered(this.section), updated_at: new Date().toISOString() };
     this.#send(this.book.work_id, { progress, since: Date.now() });
   }
 

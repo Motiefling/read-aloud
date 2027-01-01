@@ -91,8 +91,8 @@ renumbered.
 - **D52:** built and live (2027-01-01, afternoon) ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
-- **D54:** built, not live ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter. Open: numbers that drift from the titles
-  inside a book.
+- **D54:** built and live (2027-01-01, 5:02 PM Central) ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter.
+- **D55:** built, not live ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1695,3 +1695,41 @@ by more than 20; that includes the two books above, which this fixes to within a
 would no longer count up in books that begin at 1 again in each volume, and "Jump to" relies on it.
 
 **Tests:** `tests/unit/core/test_numbering.py`, `tests/compat/test_numbering.py`, `tests/web/test_shelf.py`, `tests/web/test_book.py`.
+
+### D55 (2027-01-01): Chapter numbers as the titles say them
+
+**Asked by Port:** inside long books the app's number drifted from the one in the title (D54, "Limit"). It should be the title's.
+
+**What is shown now** (`core/numbering.py`), on the shelf, the book page, the chapter list, "Jump to", notes and the player:
+
+| In the book | Shown |
+|---|---|
+| a title that says a number, in Chinese or as "Chapter 12" | that number |
+| a notice, a prologue, an afterword | no number, only its title; the shelf keeps the number of the chapter before |
+| one chapter in two parts | the same number twice |
+| a chapter without a title, where a number is missing | the missing number |
+| a slip: 113, 1140, 115, or 10 to 20 between 1109 and 1121 | what it must have been: 114, 1110 to 1120; the title stays as it is |
+| an author who steps back (2940, 2921, 2922) or jumps ahead and goes on from there | as the author has it |
+| a new volume, or side stories at the end, that begin at 1 again | counted on: chapter 1 after 3,065 is 3,066, and its title still says "Chapter 1" |
+| no more than half of the titles say a number | the place in the list, as before |
+
+**Stored numbers stay** what notes, read marks and the routes go by, and listening positions are kept by chapter, so nothing moves to another chapter. Nothing new is stored: the numbers are worked out from the titles, and kept in
+memory until a chapter of the book is added, removed or retitled. No migration.
+
+**Counting on in a new volume** is the one real choice. Showing the title's own number there would give "Chapter 5 of 364" in the middle of a book of 1,315, and "Jump to" two chapters 5.
+
+**Jump to** asks the server now (`/works/{id}/place`), since numbers don't always go up. `/works/{id}/names` tells the notes what to call their chapters. `numbered` beside `shown_number` is false for a chapter without one. D54's
+`number_offset` is gone. Skipped chapters are asked for by section, or by a range of shown numbers.
+
+**Measured** with `scripts/check_numbers.py` on the development copy of 2026-12-12 (121 books, 130,870 chapters; 120,221 of them with a number in the title). Shown and title are the same for 118,945 (98.9%), up from 53,225 (44.3%).
+Most of the rest are slips in the titles and volumes that count on; 40 titles say a number and get none. 109 of the 116 saved places are in chapters with a number in the title, and all 109 show it; 22 places show another number than
+the stored one. Working the whole library out takes 0.6 s the first time and 0.06 s after that.
+
+**Dead ends:** mending every run of numbers that "comes back" later changed 484 right ones in four books, because a gap further on can make up for a step back by chance. Now only large steps back (15 or more) that come back within 40
+chapters are mended. And remembering the answer by the length of the titles missed 第123章 becoming 第124章; now all titles are compared.
+
+**Found on the way:** 一千零二一 (1021, without its 十) was read as 1001 and 一千一零零 as 1000, also in the English titles. Such numbers are read right from now on; titles that were made before stay.
+
+**Limits:** the title read aloud (D52) keeps the title's own number, also where that is a slip. In a file, chapters are counted by their headings too, so "chapters 3-5" when adding a part still means the third to fifth in the list shown there.
+
+**Tests:** `tests/unit/core/test_numbering.py`, `tests/compat/test_numbering.py`, `tests/web/test_book.py`, `tests/web/test_uploads.py`.

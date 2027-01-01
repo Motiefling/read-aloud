@@ -1,5 +1,5 @@
 import { h } from "../dom.js";
-import { clock, count, speed } from "../format.js";
+import { clock, speed } from "../format.js";
 import { back } from "../navigate.js";
 import { button, iconButton } from "../parts/buttons.js";
 import { cover } from "../parts/cover.js";
@@ -38,7 +38,7 @@ export function playerView(signal, tag) {
   let shown;
   follow(signal, () => {
     title.textContent = player.title;
-    place.textContent = `Chapter ${count(player.number)}, ${player.book.title}`;
+    place.textContent = player.place;
     speedText.textContent = speed(player.speed);
     sleepText.textContent = player.sleep.label || "Sleep timer";
     const now = `${player.book.work_id} ${player.problem}`;

@@ -74,7 +74,7 @@ class Server:
         self.hidden = 0    # how many chapters at the start a list without the skipped ones leaves out
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
-        self.progress = at and {"section_id": f"s{at}", "number": number(at), "shown_number": number(at) + self.offset, "position_s": position, "speed": speed,
+        self.progress = at and {"section_id": f"s{at}", "number": number(at), "shown_number": number(at) + self.offset, "numbered": True, "position_s": position, "speed": speed,
                                 "block_id": None, "updated_at": "2026-12-30"}
         page.route(re.compile(r"/api/"), self.answer)
 
@@ -97,9 +97,9 @@ class Server:
 
     def section(self, ordinal):
         s = section(ordinal, self.audio_s)
-        s |= {"shown_number": s["number"] + self.offset}
+        s |= {"shown_number": s["number"] + self.offset, "numbered": True, "title_translated": s["title_translated"].replace(str(s["number"]), str(s["number"] + self.offset), 1)}
         return s if ordinal not in self.ready else {**section(1, self.audio_s), **{
-            k: s[k] for k in ("id", "ordinal", "number", "shown_number", "title_translated")}, "status": "audio_ready"}
+            k: s[k] for k in ("id", "ordinal", "number", "shown_number", "numbered", "title_translated")}, "status": "audio_ready"}
 
     def reply(self, route):
         req, url = route.request, urlparse(route.request.url)
@@ -109,10 +109,16 @@ class Server:
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
                 "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],
-                "sections": TOTAL, "number_offset": self.offset, "last_number": number(TOTAL) + self.offset, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
+                "sections": TOTAL, "last_number": number(TOTAL) + self.offset, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
         work |= self.work
         entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "catalog_tags": self.catalog_tags, "preset_hash": None,
-                 "progress": self.progress, "sections": work["sections"], "number_offset": self.offset, "last_number": work["last_number"], "status_counts": work["status_counts"]}
+                 "progress": self.progress, "sections": work["sections"], "last_number": work["last_number"], "status_counts": work["status_counts"]}
+        if path.endswith("/place"):
+            n = int(parse_qs(url.query)["number"][0]) - self.offset
+            return route.fulfill(json={"offset": next((o - 1 for o in range(1, TOTAL + 1) if number(o) >= n), TOTAL - 1)})
+        if path.endswith("/names"):
+            asked = map(int, parse_qs(url.query).get("number", []))
+            return route.fulfill(json=[{"number": n, "shown_number": n + self.offset, "numbered": True, "ordinal": n, "title": None, "title_translated": None} for n in asked])
         if path.endswith("/sections"):
             q = parse_qs(url.query)
             offset, limit = int(q["offset"][0]), int(q["limit"][0])

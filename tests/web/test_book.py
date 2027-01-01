@@ -65,6 +65,29 @@ def test_a_note_and_the_player_say_the_same_number(page, site):
     expect(page.locator(".player")).to_contain_text("Chapter 1,527, Strongest Abandoned Young Master")
 
 
+def test_a_chapter_without_a_number_goes_by_its_title(page, site):
+    """Against the real API: a notice between two chapters."""
+    with site.deps.store.session() as s:
+        work = next(w for w in s.works.list_works() if len(s.works.sections(w.id)) >= 3)
+        first, notice, second = s.works.sections(work.id)[:3]
+        before = {x.id: (x.title, x.title_translated) for x in s.works.sections(work.id)}
+        for i, x in enumerate(s.works.sections(work.id)):
+            title, english = ("通知", "A day off") if x.id == notice.id else (f"第{100 + i - (i > 1)}章 灯", f"Chapter {100 + i - (i > 1)}: The Lamp")
+            s.works.con.execute("UPDATE sections SET title = ?, title_translated = ? WHERE id = ?", (title, english, x.id))
+    try:
+        page.goto(f"{site}/#/book/{work.id}")
+        row = page.locator(".chapter", has_text="A day off")
+        expect(row.locator(".number")).to_have_text("")
+        expect(page.locator(".chapter .number").filter(has_text="101")).to_have_count(1)
+        row.get_by_role("button", name="More for “A day off”").click()
+        page.get_by_role("button", name="Add a note").click()
+        expect(page.get_by_role("group", name="What the note is about")).to_contain_text("“A day off”")
+    finally:
+        with site.deps.store.session() as s:
+            for id, titles in before.items():
+                s.works.con.execute("UPDATE sections SET title = ?, title_translated = ? WHERE id = ?", (*titles, id))
+
+
 def test_jumps_land_on_the_first_chapter_of_a_range_and_can_repeat(page, site):
     _open(page, site)
     jump = page.get_by_role("combobox", name="Jump to chapters")

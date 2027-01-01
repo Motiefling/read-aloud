@@ -9,7 +9,7 @@ import { toast } from "./toast.js";
 
 const chapters = (n) => `${count(n)} ${n === 1 ? "chapter" : "chapters"}`;
 
-/** `which`: "1-25, 40", or null for all of them. */
+/** `which`: {chapters: "1-25, 40"}, {section_id}, or {} for all of them. */
 export async function getSkipped(b, which, done) {
   const asked = ({ asked: n }) => toast(n ? `Getting ${chapters(n)}. The first ones come right away, later ones when you get near them.` : "None of those are skipped");
   if (await act(api.getSkipped(b.work_id, which), asked)) done();
@@ -17,7 +17,7 @@ export async function getSkipped(b, which, done) {
 
 /** `done` is called once they are in the queue. */
 const askWhich = (b, done) => ask("Get skipped chapters", { label: "Which ones", placeholder: "All of them, or like 1-25, 40", button: "Get chapters", optional: true },
-  (text) => getSkipped(b, text || null, done));
+  (text) => getSkipped(b, text ? { chapters: text } : {}, done));
 
 /** `got`: some were asked for. `hid`: the list is another one now. */
 export function skippedLine(b, got, hid) {

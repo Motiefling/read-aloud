@@ -17,7 +17,7 @@ def progress_out(view, numbering) -> dict | None:
     if view is None:
         return None
     p = view.progress
-    return {"section_id": p.section_id, "number": view.number, "shown_number": numbering.shown(view.number), "position_s": p.position_s, "speed": p.speed,
+    return {"section_id": p.section_id, "number": view.number, **numbering.out(view.number), "position_s": p.position_s, "speed": p.speed,
             "block_id": p.block_id, "updated_at": p.updated_at}
 
 
@@ -28,5 +28,5 @@ def entry_out(entry, work, progress, counts, numbering, bookmark=None, catalog_t
             "bookmark": {"site": bookmark.source, "url": bookmark.url, "supported": bookmark.supported} if bookmark else None,
             "added_at": entry.added_at, "tags": list(entry.tags), "catalog_tags": list(catalog_tags),
             "preset_hash": entry.preset_hash, "progress": progress_out(progress, numbering), "sections": sum(counts.values()),
-            "number_offset": numbering.offset, "last_number": numbering.last,
+            "last_number": numbering.last,
             "status_counts": dict(counts), "problem": problem}

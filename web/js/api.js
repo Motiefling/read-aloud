@@ -94,8 +94,12 @@ export const ahead = (workId) => call(`${V2}/works/${id(workId)}/ahead`);
 /** `chapters`: one of the choices, "whole", "none" (pause), or null to go on as before. It goes in the queue and on the shelf. */
 export const setAhead = (workId, chapters) => call(`${V2}/works/${id(workId)}/ahead`, "PUT", { chapters });
 export const getMoreReady = (workId) => call(`${V2}/works/${id(workId)}/ahead/more`, "POST");
-/** Fetch skipped chapters after all: "1-25, 40", or null for all. Resolves to {count, hidden, asked}. */
-export const getSkipped = (workId, chapters) => call(`${V2}/works/${id(workId)}/skipped`, "POST", { chapters });
+/** Fetch skipped chapters after all: {chapters: "1-25, 40"}, {section_id}, or {} for all. Resolves to {count, hidden, asked}. */
+export const getSkipped = (workId, which) => call(`${V2}/works/${id(workId)}/skipped`, "POST", which);
+/** The 0-based place in sections() of the chapter people know by this number, or the first one after it. */
+export const placeOf = async (workId, number, skipped) => (await call(`${V2}/works/${id(workId)}/place?number=${number}&skipped=${skipped}`)).offset;
+/** What nameOf() needs, for chapters known by their stored number. */
+export const chapterNames = (workId, numbers) => call(`${V2}/works/${id(workId)}/names?${numbers.map((n) => `number=${n}`).join("&")}`);
 export const hideSkipped = (workId, hidden) => call(`${V2}/works/${id(workId)}/skipped`, "PUT", { hidden });
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */

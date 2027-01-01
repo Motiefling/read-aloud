@@ -2,7 +2,6 @@
 import { explain } from "../actions.js";
 import * as api from "../api.js";
 import { h } from "../dom.js";
-import { count } from "../format.js";
 import { back } from "../navigate.js";
 import { button, iconButton } from "../parts/buttons.js";
 import { keepAwake } from "../parts/keep-awake.js";
@@ -183,7 +182,7 @@ export const read = withPlayer((signal) => {
   page.addEventListener("pointerdown", (e) => { if (e.target === page && e.offsetX >= page.clientWidth) stay(false); }, { signal }); // the scrollbar
   follow(signal, () => {
     if (!player.section) return;
-    place.textContent = `Chapter ${count(player.number)}, ${player.book.title}`;
+    place.textContent = player.place;
     if (shown !== player.section && !editing) load();
   }, "change");
   follow(signal, () => { rest.textContent = player.problem ? "The audio didn’t load" : left(); if (shown === player.section) show(); }, "change", "time");

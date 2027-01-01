@@ -1,19 +1,25 @@
 /** One book's chapters, fetched a page at a time as they are needed: a 2,400-chapter list is
  *  megabytes, and most of it is never looked at. Positions are 0-based places in reading order. */
 import * as api from "./api.js";
+import { count } from "./format.js";
 
 const PAGE = 100;
 
-/** The number people know a chapter by. Sites skip numbers, so it isn't always the position. `section.number` is what
- *  the server calls it: another one in a book that was added from a later chapter (D54). */
+/** The number people know a chapter by: the one its title says, where titles say one. `section.number` is what the server
+ *  calls it (D55). Without a number of its own (`numbered` is false) it is that of the chapter before. */
 export const numberOf = (section) => section.shown_number ?? section.number ?? section.ordinal;
+export const isNumbered = (section) => section.numbered !== false;
 
-/** "Chapter 12: A Plain Box" is shown beside its number already, so only "A Plain Box" is kept. Not in the
- *  original title: a book from a file counts its preface too, so its "Chapter 1" can be number 3. */
+/** "Chapter 1,430", or the title of one without a number. */
+export const nameOf = (section) => (isNumbered(section) ? `Chapter ${count(numberOf(section))}` : `“${titleOf(section)}”`);
+
+/** "Chapter 12: A Plain Box" is shown beside its number already, so only "A Plain Box" is kept. Not when the title says
+ *  another number than the one that is shown: then it is the only place that tells. */
 export function titleOf(section) {
-  const translated = section.title_translated ?? "";
-  return translated.replace(/^chapter\s+\d+\s*[:：.,–—-]?\s*/i, "") || translated
-    || (section.title !== "Untitled" && section.title) || `Chapter ${numberOf(section)}`;
+  const title = section.title_translated || (section.title !== "Untitled" && section.title) || "";
+  const [said, number] = title.match(/^chapter\s+(\d+)\b\s*[:：.,–—-]?\s*/i) ?? ["", ""];
+  const same = isNumbered(section) && Number(number) === numberOf(section);
+  return (same && title.slice(said.length)) || title || (isNumbered(section) ? `Chapter ${numberOf(section)}` : "Untitled");
 }
 
 /** Can be played. A chapter that is being narrated again keeps its old audio until then. */
@@ -69,16 +75,19 @@ export class Chapters {
     else this.pages.delete(Math.floor(index / PAGE));
   }
 
-  /** The first position whose number (or ordinal) is at least `n`. Both only go up along the book and
-   *  by at least 1 each time, so the distance in value says how far away it can be at most. */
-  async find(n, value = numberOf) {
+  /** The position of the chapter people know by this number. The server knows: numbers don't always go up. */
+  find(n) { return api.placeOf(this.workId, n, this.skipped); }
+
+  /** The first position whose ordinal is at least that of `section`. They go up by at least 1 each time, so the
+   *  distance says how far away it can be at most. */
+  async findSection({ ordinal: n }) {
     let low = 0;
     let high = this.total - 1;
     let guess = Math.max(0, Math.min(high, n - 1));
     while (low < high) {
       const section = await this.load(guess);
       if (!section) break;
-      const off = value(section) - n;
+      const off = section.ordinal - n;
       if (off === 0) return guess;
       if (off > 0) { high = guess; low = Math.max(low, guess - off); }
       else { low = guess + 1; high = Math.max(low, Math.min(high, guess - off)); }
@@ -86,6 +95,4 @@ export class Chapters {
     }
     return low;
   }
-
-  findSection = (section) => this.find(section.ordinal, (s) => s.ordinal);
 }
