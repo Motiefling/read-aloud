@@ -1515,7 +1515,8 @@ This changes decision 7, which made every tag personal: after D44 each person co
 **Being a good guest.** AO3's robots.txt keeps programs out of `/downloads/` and the searches, so the ready-made EPUB isn't used, although one request would do. Chapter pages are allowed: they are read one
 at a time, at least 5 seconds apart (`request_delay_seconds` of the site), under this project's own user agent, and each only once. The organization behind AO3 says it limits requests to hinder large-scale
 scraping and has no policy against responsible collection ([2023 statement](https://www.transformativeworks.org/ai-and-data-scraping-on-the-archive/)). When a site answers 429 or 503, or not at all, it is now left alone for as long
-as it asks (at least a minute, twice as long each time without a page, an hour at most), other books go on meanwhile, and the book's page says so. It is given up after twelve rests in a row, about seven hours. Before,
+as it asks (at least a minute, twice as long each time without a page, an hour at most), other books go on meanwhile, and the book's page says so. It is given up after twelve rests in a row, about seven hours.
+The rest holds for every book of that site, and a cover the site is too busy for doesn't hold up the chapters. Before,
 three quick tries were used up within seconds. This holds for every site fetched without a browser.
 
 **Tried on real stories (2027-01-01), slowly. AO3 doesn't always let programs in:**

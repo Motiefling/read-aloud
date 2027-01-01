@@ -91,11 +91,11 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
         s.library.remove_entry(uid, work_id, now)
         try_again(s, d, uid, same.id, now)               # it may have failed too
         return True
-    _fetch(s, d, uid, _as(s, work, link), url, now)
+    _fetch(s, d, uid, as_its_site_has_it(s, work, link), url, now)
     return True
 
 
-def _as(s, work: Work, link: BookLink) -> Work:
+def as_its_site_has_it(s, work: Work, link: BookLink) -> Work:
     """A bookmark is taken for a web novel, whatever its site has."""
     if work.kind is link.kind:
         return work

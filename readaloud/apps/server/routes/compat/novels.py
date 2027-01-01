@@ -18,6 +18,7 @@ from .....core.ports.source import SourceRefused
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
+from ...bookmarks import as_its_site_has_it
 from ...give_tags import give_tags
 from ...narration import start_narration
 from ...ahead import rest_first
@@ -69,7 +70,7 @@ async def request_novel(request: NovelRequest, http: Request):
             give_tags(s, novel_id, kind_tags(link.kind))
             s.compat.save_state(CompatWorkState(novel_id))
         elif d.acquire_source is not None and s.works.last_section(novel_id) is None:      # a failed one is on its way again
-            s.works.save_work(replace(existing, acquire_state=AcquireState.PENDING))
+            s.works.save_work(replace(as_its_site_has_it(s, existing, link), acquire_state=AcquireState.PENDING))
         rest_first(s, d, uid, novel_id, now)
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)

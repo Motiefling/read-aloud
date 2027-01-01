@@ -166,9 +166,9 @@ def test_a_busy_site_is_left_alone_and_then_asked_again(api):
     assert len(pages.asked) == 1
     api.time.now += 1
     _fetch(api, pool)
-    assert len(pages.asked) == 2 and pool.resting[id][0] == api.time.now + 120
+    assert len(pages.asked) == 2 and pool.resting[id][0] == api.time.now + 60
     busy = False
-    api.time.now += 120
+    api.time.now += 60
     _fetch(api, pool)
     work = _work(api, id)
     assert (work["sections"], work["problem"]) == (2, None) and not pool.resting
@@ -241,3 +241,13 @@ def test_a_bookmark_from_before_becomes_the_story(api):
     work = _work(api, id)
     assert (work["kind"], work["source_lang"], work["sections"], work["catalog_tags"]) == (WorkKind.AO3.value, "en", 2, ["fan fiction"])
     assert _add(api) == id
+
+
+def test_adding_a_bookmarked_link_makes_it_the_story_too(api):
+    known, api.deps.sites = api.deps.sites, ["funs.me"]
+    id = _keep(api, STORY)["work_id"]
+    api.deps.sites = known
+    assert _add(api) == id
+    _fetch(api)
+    work = _work(api, id)
+    assert (work["kind"], work["source_lang"], work["catalog_tags"], work["sections"]) == ("ao3", "en", ["fan fiction"], 2)

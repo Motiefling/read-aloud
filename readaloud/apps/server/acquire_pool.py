@@ -36,8 +36,7 @@ from .narration import queue_render, speech_rules
 log = logging.getLogger(__name__)
 ACQUIRE_VERSION = "acquire/1"
 MAX_FAILURES = 3
-MAX_RESTS = 12           # in a row, of a minute or more, each twice as long as the one before
-LONGEST_REST_S = 3600    # so a busy site has about seven hours to come back
+MAX_RESTS = 12           # in a row: each is twice as long as the one before (``sources/pace.py``), so a busy site has hours
 WAITING = "The site is busy. This goes on by itself."
 GAVE_UP = "The site has been busy for hours. Try again later."
 
@@ -101,9 +100,8 @@ class AcquirePool:
                 self._finish(s, req, "failed", GAVE_UP, refused=True)
                 return
             s.acquire.waits(req.work_id, WAITING)
-        wait = max(e.retry_after_s, min(e.retry_after_s * 2 ** (times - 1), LONGEST_REST_S)) if e.asked else e.retry_after_s
-        self.resting[req.work_id] = (self.clock() + wait, times, fetched)
-        log.info("%s waits %.0f s: %s", req.work_id, wait, e)
+        self.resting[req.work_id] = (self.clock() + e.retry_after_s, times, fetched)
+        log.info("%s waits %.0f s: %s", req.work_id, e.retry_after_s, e)
 
     async def complete_one(self) -> bool:
         """One book's missing title, original title, cover or genre; False when every such book has been tried."""
@@ -156,7 +154,7 @@ class AcquirePool:
         start = req.start_url or (sources[0].added_url if sources else None)
         source = self.source_for(start or (last.source_ref if last else ""))
         try:
-            if await fill_in(self.d, source, work.id):
+            if await fill_in(self.d, source, work.id, needed_only=req.work_id in self.resting):
                 await self.sleep(self.delay_s)
             with self.d.store.reading() as s:
                 work = s.works.get_work(work.id) or work          # its page may have said which language it is in
@@ -166,6 +164,7 @@ class AcquirePool:
                 url = req.start_url
             elif not last.source_ref:
                 with self.d.store.session() as s:
+                    s.acquire.failed_attempt(req.work_id, "", self.d.now())       # no site's refusal
                     self._finish(s, req, "failed", "the last chapter has no source URL to continue from")
                 return
             else:

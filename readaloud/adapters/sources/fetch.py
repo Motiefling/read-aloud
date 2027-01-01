@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ...core.ports.source import SourceError
 from .download import download
@@ -26,16 +27,19 @@ class HttpFetcher:
                  pace: Pace | None = None) -> None:
         import httpx
         self.encoding, self.pace, self.no_answer = encoding, pace or Pace(), httpx.TimeoutException
+        self.bad_status, self.host = httpx.HTTPStatusError, None      # of the last page
         self.client = httpx.AsyncClient(headers={"User-Agent": user_agent}, follow_redirects=True, timeout=timeout_s)
 
     async def get(self, url: str, referer: str | None = None) -> str:
         await self.pace.turn()
+        self.host = urlsplit(url).hostname
         try:
             r = await self.client.get(url, headers={"Referer": referer} if referer else None)
         except self.no_answer:
             raise self.pace.rest(asked_to_wait(None), "no answer") from None
         if r.status_code in (429, 503):
             raise self.pace.rest(asked_to_wait(r.headers.get("retry-after")), f"HTTP {r.status_code}")
+        self.pace.answered()
         if r.status_code == 403:
             raise TurnedAway(f"HTTP 403 for {url}")
         if r.status_code in (404, 410):
@@ -46,8 +50,17 @@ class HttpFetcher:
         return r.text
 
     async def get_bytes(self, url: str, max_bytes: int) -> bytes:
+        if urlsplit(url).hostname != self.host:          # a picture kept elsewhere says nothing about the site
+            return await download(self.client, url, max_bytes)
         await self.pace.turn()
-        return await download(self.client, url, max_bytes)
+        try:
+            return await download(self.client, url, max_bytes)
+        except (self.no_answer, TimeoutError):
+            raise self.pace.rest(asked_to_wait(None), "no answer") from None
+        except self.bad_status as e:
+            if e.response.status_code not in (429, 503):
+                raise
+            raise self.pace.rest(asked_to_wait(e.response.headers.get("retry-after")), f"HTTP {e.response.status_code}") from None
 
     async def close(self) -> None:
         await self.client.aclose()

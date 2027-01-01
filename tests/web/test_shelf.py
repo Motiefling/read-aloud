@@ -190,3 +190,14 @@ def test_a_book_its_site_wont_give_says_why(page, site):
         s.works.save_work(replace(s.works.get_work(work_id), acquire_state=AcquireState.FAILED))
     page.reload()
     page.get_by_text(why).wait_for()
+
+
+def test_a_book_with_some_chapters_says_why_there_are_no_more(page, site):
+    with site.deps.store.session() as s:
+        work = next(w for w in s.works.list_works() if s.works.last_section(w.id))
+        s.acquire.request(work.id, remaining=None, start_url=None, requested_by=None, now="2026-01-02 00:00:00")
+        s.acquire.waits(work.id, "The site is busy. This goes on by itself.")
+    page.goto(f"{site}/#/book/{work.id}")
+    page.get_by_text(re.compile(r"Chapter.* of .*The site is busy\. This goes on by itself\.")).wait_for()
+    with site.deps.store.session() as s:
+        s.acquire.finish(work.id, "done", "2026-01-02 00:00:00")
