@@ -121,7 +121,8 @@ def run(config_id: str, seeds: list[int], name: str | None = None) -> Path:
     elif cfg["kind"] == "pipeline":
         from bench.regress.pipeline_run import run as run_pipeline
         try:
-            res = run_pipeline(CHAPTERS, out_dir / "raw.json", seeds, name, out_dir / "vllm.log")
+            res = run_pipeline(CHAPTERS, out_dir / "raw.json", seeds, name, out_dir / "vllm.log",
+                               glossary=cfg.get("glossary", ()))
             meta["outcome"] = {"attempts": 1, "status": "ok", "load_s": res.get("load_s"),
                                "seed_wall_s": res["seed_wall_s"], "engine_version": res.get("engine_version")}
         except Exception as e:

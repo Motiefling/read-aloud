@@ -173,6 +173,9 @@ main.words > * { max-width: 680px; flex-shrink: 0; }
 .fix .swap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .fix .swap input { margin-top: 6px; }
 .fix .swap label { font-size: 14px; }
+.guessed[hidden] { display: none; }
+.guess strong { font-size: 20px; }
+.guess p { overflow-wrap: anywhere; }
 
 /* read along */
 .read-along { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--panel); }

@@ -179,6 +179,9 @@ const NO_BOOK = "every-book";
 export const fixes = (workId, kind) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`);
 export const addFix = (workId, kind, fix) => call(`${OLD}/novels/${id(workId ?? NO_BOOK)}/replacements/${kind}`, "POST", fix);
 export const changeFix = (kind, fixId, changes) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "PATCH", changes);
+/** Words the model had to guess. */
+export const guesses = (workId) => call(`${V2}/works/${id(workId)}/guesses`);
+export const hideGuess = (workId, source, hidden) => call(`${V2}/works/${id(workId)}/guesses`, "PATCH", { source, hidden });
 export const deleteFix = (kind, fixId) => call(`${OLD}/replacements/${kind}/${id(fixId)}`, "DELETE");
 
 /** Asks the site for new chapters and waits for the answer, for up to a minute. */

@@ -8,6 +8,7 @@ from functools import lru_cache
 from typing import Iterable, Sequence
 
 from ...base.models import Block, SectionDoc
+from ..glossary import split_rules
 from ..rules.replacements import Rule, apply_pre_replacements
 
 
@@ -24,6 +25,7 @@ def without_junk(text: str, patterns: Sequence[str]) -> str:
 
 
 def to_translate(doc: SectionDoc, rules: Iterable[Rule], junk: Sequence[str] = ()) -> list[Block]:
-    """Every block keeps its place; one that was nothing but junk is empty."""
-    rules = list(rules)
+    """Every block keeps its place; one that was nothing but junk is empty. Pinned terms aren't put into the text: the model gets
+    them beside it (``core/glossary.py``)."""
+    _, rules = split_rules(rules)
     return [Block(b.id, apply_pre_replacements(without_junk(b.text, junk), rules)) for b in doc.source.blocks]

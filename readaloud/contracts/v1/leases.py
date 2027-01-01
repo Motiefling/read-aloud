@@ -15,6 +15,7 @@ class WorkerCapabilities(Part):
     engine_id: str | None = None          # translation engine adapter, e.g. 'vllm'
     supports_batching: bool = False
     supports_token_block: bool = False
+    supports_glossary: bool = False       # understands ``glossary``; for others the server puts the terms into the text
     supports_titles: bool = False         # understands TitlesInput; the server sends none otherwise
     tts_engine: str | None = None
     voices: list[str] = []
@@ -33,13 +34,19 @@ class Block(Part):
     text: str
 
 
+class PinnedTerm(Part):
+    """A name or term with one fixed translation. ``source`` may be in traditional or simplified characters."""
+    source: str
+    target: str
+
+
 class TranslateInput(Part):
     type: Literal["translate"] = "translate"
     source_lang: str
     target_lang: str
     blocks: list[Block]
     pre_rules_applied: bool = True
-    glossary: list[dict[str, str]] | None = None   # later
+    glossary: list[PinnedTerm] = []       # the book's own before those for every book
 
 
 class SentenceRef(Part):
@@ -61,6 +68,7 @@ class TitlesInput(Part):
     source_lang: str
     target_lang: str
     titles: list[Block]
+    glossary: dict[str, list[PinnedTerm]] = {}     # by title id
 
 
 LeaseInput = Annotated[Union[TranslateInput, RenderInput, TitlesInput], Field(discriminator="type")]

@@ -199,3 +199,47 @@ def test_the_book_menu_and_chapter_menu_lead_here(page, site, book):
     page.get_by_role("button", name="Add a note").click()
     expect(page).to_have_url(re.compile(rf"#/notes/{book}/\d+$"))
     assert USER_A not in page.content()
+
+
+@pytest.fixture
+def guessed(site, book):
+    from readaloud.core.ports.rules import Guess
+    with site.deps.store.session() as s:
+        section = s.works.sections_page(book, 0, 1)[1][0].id
+        s.rules.save_guesses(section, [Guess("沈燈影", 7, "只見沈燈影提起燈", "only saw Shadow Lantern pick up"), Guess("守夜人", 1, "他是守夜人", "he was a guard")],
+                             "2026-01-01 00:00:00")
+    yield book
+    with site.deps.store.session() as s:
+        s.rules.save_guesses(section, [], "2026-01-01 00:00:00")
+        s.con.execute("DELETE FROM hidden_guesses")
+
+
+def test_a_guessed_word_gets_a_fixed_translation(page, site, guessed):
+    page.goto(f"{site}/#/words/{guessed}")
+    guess = page.locator(".guess", has_text="沈燈影")
+    expect(guess).to_contain_text("7 times in 1 chapter")
+    expect(guess).to_contain_text("only saw Shadow Lantern pick up")
+    guess.get_by_role("button", name="Fix it").click()
+    expect(guess.get_by_label("Find in the original")).to_have_value("沈燈影")
+    expect(guess.get_by_label("Use instead")).to_be_focused()
+    guess.get_by_label("Use instead").fill("Shen Dengying")
+    guess.get_by_role("button", name="Save fix").click()
+    expect(page.locator(".guess")).to_have_count(1)
+    expect(_card(page, "沈燈影")).to_be_visible()
+    assert _fixes(page, site, guessed) >= {("沈燈影", "Shen Dengying", False)}
+
+
+def test_a_guessed_word_can_be_taken_off_the_list(page, site, guessed):
+    page.goto(f"{site}/#/words/{guessed}")
+    guess = page.locator(".guess", has_text="守夜人")
+    guess.get_by_role("button", name="Not needed").click()
+    expect(page.locator(".guess")).to_have_count(1)
+    page.get_by_role("button", name="Undo").click()
+    expect(guess).to_be_visible()
+
+
+def test_without_guesses_only_the_fixes_are_shown(page, site, book):
+    with page.expect_response("**/guesses"):
+        page.goto(f"{site}/#/words/{book}")
+    expect(page.get_by_role("button", name="Add a fix")).to_be_visible()
+    expect(page.get_by_text("Guessed words")).to_be_hidden()

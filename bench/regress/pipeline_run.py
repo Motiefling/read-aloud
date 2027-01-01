@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def params_from(settings, seed: int | None) -> TranslateParams:
                            retry_temperatures=tuple(st.retry_temperatures), seed=seed)
 
 
-def run(chapters_dir: Path, out: Path, seeds: list[int], label: str, log_path: Path) -> dict:
+def run(chapters_dir: Path, out: Path, seeds: list[int], label: str, log_path: Path, *, glossary=()) -> dict:
     from opencc import OpenCC
     settings = _settings()
     prof, vs = settings.active_model(), settings.worker.vllm
@@ -75,10 +76,10 @@ def run(chapters_dir: Path, out: Path, seeds: list[int], label: str, log_path: P
             blocks = [(f"b{i:04d}", p) for i, p in enumerate(paras, 1)]
             start = time.perf_counter()
             try:
-                o = translate_section(blocks, engine, params_from(settings, seed), vcfg, normalize=cc.convert)
+                o = translate_section(blocks, engine, params_from(settings, seed), vcfg, normalize=cc.convert, glossary=glossary)
                 english = "\n".join(t for _, t in o.blocks)
                 rec = {"english": english, "error": None, "calls": o.calls, "warnings": o.warnings,
-                       "final_findings": o.report.by_check()}
+                       "final_findings": o.report.by_check(), "guesses": [asdict(g) for g in o.guesses]}
             except Exception as e:      # record and keep going
                 rec = {"english": None, "error": f"{type(e).__name__}: {e}", "calls": [], "warnings": []}
             rec["seconds"] = round(time.perf_counter() - start, 1)

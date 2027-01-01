@@ -14,7 +14,7 @@ The full end-to-end pipeline is working: scrape → translate → TTS → audio.
 - **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com), with site aliases and an optional headless-browser fetcher for sites with bot protection
 - **Translation** — Qwen 2.5 7B Instruct via HuggingFace Transformers, with Traditional→Simplified Chinese conversion (OpenCC) and an Opus-MT safety net for any Chinese the model leaves untranslated
 - **TTS** — Kokoro (`kokoro` package) with 25 English voices (American and British, male and female), voice preview, and voice selection via API
-- **User-managed find/replace** — two scopes: pre-translation rules rewrite the Chinese source before Qwen sees it (handy for pinning English placeholders so Qwen passes them through verbatim); post-translation rules rewrite the English output before Kokoro reads it (handy for fixing TTS mispronunciations like `feng shui → fĕng shwā'`). Each rule can be scoped to one novel or set as global. Whole-word case-insensitive matching for the post rules; plain longest-first substring for the pre rules.
+- **User-managed find/replace** — two scopes: pre-translation rules rewrite the Chinese source before Qwen sees it (handy for pinning English placeholders so Qwen passes them through verbatim); post-translation rules rewrite the English output before Kokoro reads it (handy for fixing TTS mispronunciations like `feng shui → fĕng shwā'`). Each rule can be scoped to one novel or set as global. Whole-word case-insensitive matching for the post rules; plain longest-first substring for the pre rules. In the new pipeline (`readaloud/`) a pre rule from Chinese to English is a glossary entry: the model is told the translation instead of finding English in the text, and each book's Word fixes list the words it had to guess.
 - **Re-process TTS** — per-chapter "regenerate audio only" path that skips Qwen and reuses the existing English text with the latest TTS rules. Chapters whose stored rule-set hash diverges from the current one are flagged with a stale icon in the chapter list.
 - **Audio processing** — WAV→MP3 conversion via FFmpeg, playback speed adjustment, duration detection
 - **Celery pipeline** — full orchestration (scrape → translate → TTS) with progress tracking, plus individual tasks for scraping, translation, and audio generation
@@ -183,6 +183,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     read_along.py          # a section's text matched to the times of its narration
     edits.py               # corrections people make to a chapter's text
     rules/replacements.py  # find/replace rules and their staleness hash
+    glossary.py            # which of those rules are fixed translations, shown to the model as a list
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
                            #   chapter URLs from a site's chapter list)
   adapters/                # layer 3: one folder per technology

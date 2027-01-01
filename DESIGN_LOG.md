@@ -83,6 +83,7 @@ renumbered.
 - **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
 - **D47:** merged ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
 - **D48:** built, not live ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
+- **D53:** built, not live ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1498,3 +1499,30 @@ This changes decision 7, which made every tag personal: after D44 each person co
 **Rejected:** translating genres with the model (a dozen fixed words need no GPU, and would vary), and working the kind out when tags are shown (then it couldn't be taken off or changed like the others).
 
 **Tests:** `tests/unit/core/test_given_tags.py`, `tests/unit/sources/test_work_info.py`, `tests/compat/test_catalog_tags.py`, `tests/compat/test_acquire_pool.py`, `tests/compat/test_uploads.py`, with SQLite 3.45.1.
+
+### D53 (2027-01-01): The glossary
+
+**Asked by Port and Alan:** names and terms should be translated the same way every time ("Nascent Soul", not "Core Formation"; "Master Feng", not "Master Wind"), and the places where the token block forced a guess should be
+listed, to find the terms that need it. How it was measured is in [PERF_LOG](PERF_LOG.md#2027-01-01-pinned-translations-and-the-words-the-block-forces-p2-d53).
+
+- **A glossary entry is a translation fix.** The rules that were already there (shared, per book or for every book) cover it, so there is no second list to keep. A fix from Chinese to English is now *shown to the model* as
+  `元婴 = Nascent Soul` above the paragraphs, instead of being written into the Chinese. English inside the prompt is something the repetition penalty (1.15) pushes the model away from, so a name that was swapped in came out
+  bent ("Towu"). Fixes that delete words or swap Chinese for Chinese still change the text. Only the terms in the paragraphs being sent are listed.
+- **Both scripts are one entry:** 檮杌 and 梼杌 match each other. A book's own entry wins over one for every book.
+- **Checked afterwards:** a paragraph that came back without its term is asked for once more, and the new answer is kept only if it has the term and passes the same checks. A term that is still missing doesn't fail the chapter: "he" is
+  often right.
+- **Guessed words:** the worker asks vLLM for the two likeliest tokens at each step. Where the likeliest was Chinese and something else was written, the word, its surroundings and the English are kept (`term_guesses`), replaced when
+  the chapter is translated again. The book's Word fixes screen lists them, most frequent first, with "Fix it" and "Not needed" (`hidden_guesses`).
+- **An engine declares it** (`reports_forced_choices`), and `translation.log_guesses: false` turns it off.
+- **Messages:** `/internal/v1` got optional fields only, so its version stays. A worker from before gets the terms swapped into the text as until now, and a server from before ignores the guesses.
+- **Migration 0014** adds the two tables and the first entries, each only where no rule for that word exists: 元婴 = Nascent Soul and 梼杌 = Taowu for every book; 张逸风 = Zhang Yifeng, 张大师 = Master Zhang and 风大师 = Master Feng
+  for "Reborn Urban Immortal Emperor". 风大师 is not for every book, because elsewhere it can be part of another name.
+
+**Consequences:** finished chapters stay as they are until somebody chooses "Translate and narrate again". The first app's API marks them `translation_stale`, as after any new rule (five compatibility snapshots; the new app doesn't show it).
+
+**Rejected:** a table of its own for the glossary (two places to fix one word), logging from the token-block plugin (the log probabilities give the same without touching the plugin), and adding guesses to the glossary automatically (the model's
+guess is what is in doubt).
+
+**Limits:** the matching is by characters, so a short term can match inside a longer word; the longest entry is listed with it. A guess is reported as the piece of Chinese the model was about to write, which is not always the whole word.
+
+**Tests:** `tests/unit/core/test_glossary.py`, `tests/unit/translation/test_forced_choices.py`, `tests/compat/test_glossary.py`, `tests/web/test_notes_words.py`.

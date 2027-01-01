@@ -26,6 +26,7 @@ from ....base.vocab import JobState, Pool, Stage
 from ....contracts import UnsupportedContract, check_version
 from ....contracts.v1 import (Ack, Heartbeat, Lease, LeaseBatch, LeaseRequest, RenderResult, StageFailure,
                               TranslateResult, parse_stage_result)
+from ....core.ports.rules import Guess
 from ....core.queue import LeaseProblem, QueueService
 from ....core.queue.inputs import render_input, translate_input
 from ....core.queue.results import record_render, record_translation
@@ -40,6 +41,7 @@ from .compat.common import deps
 log = logging.getLogger(__name__)
 
 router = APIRouter()
+MOST_GUESSES = 50           # per chapter
 
 
 async def _payload(request: Request) -> dict | JSONResponse:
@@ -59,7 +61,7 @@ def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
         try:
-            titles = d.titles.lease(d)
+            titles = d.titles.lease(d, knows_glossary=req.capabilities.supports_glossary)
         except Exception:                # the chapters are leased already: they still have to reach the worker
             log.exception("no titles handed out")
             titles = None
@@ -82,7 +84,7 @@ def _lease_jobs(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     unusable: list[tuple[str, str]] = []
     try:
         with d.store.reading() as s:
-            prepared = [(g, _prepare_lease(d, s, g)) for g in grants if _still_leased(s, g)]
+            prepared = [(g, _prepare_lease(d, s, g, req.capabilities.supports_glossary)) for g in grants if _still_leased(s, g)]
         for g, build in prepared:
             lease = build()
             if isinstance(lease, Lease):
@@ -121,7 +123,7 @@ def _still_leased(s, g) -> bool:
     return job is not None and job.state is JobState.LEASED and job.lease_id == g.lease_id
 
 
-def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
+def _prepare_lease(d: ServerDeps, s, g, knows_glossary: bool) -> Callable[[], Lease | str]:
     """Takes what is needed from the database. The function it returns reads the text and gives what the
     worker gets, or why the job can never be done."""
     section, work = s.works.section(g.candidate.section_id), s.works.get_work(g.candidate.work_id)
@@ -139,7 +141,8 @@ def _prepare_lease(d: ServerDeps, s, g) -> Callable[[], Lease | str]:
             return "no source text for this section"
         if translate:
             doc = _to_translate(d, doc)
-            inp, config = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d)), d.translate_config
+            inp = translate_input(doc, rules, target_lang=work.target_lang, junk=_junk(d), knows_glossary=knows_glossary)
+            config = d.translate_config
         elif preset is None:
             return f"unknown voice preset {job.render_key}"
         else:
@@ -232,6 +235,7 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             if isinstance(msg, TranslateResult) and job.stage is Stage.TRANSLATE:
                 doc = _to_translate(d, section_doc(s, d, section, work))
                 doc = record_translation(s.works, d.files, job, doc, msg, now, target_lang=work.target_lang)
+                s.rules.save_guesses(section.id, [Guess(g.source, g.times, g.context, g.english) for g in msg.guesses[:MOST_GUESSES]], now)
                 d.titles.add(("work", work.id), ("section", section.id))
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.SPEECH_PREP, work.id)]
                 source_rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]

@@ -15,6 +15,8 @@ from ...base.ids import content_hash, new_id
 from ...base.vocab import Stage
 from ...contracts.v1 import Block, Lease, TitlesInput, TitlesResult
 from ...core import titles as T
+from ...core.glossary import split_rules
+from ...core.queue.inputs import pinned_terms
 from ...core.rules.replacements import apply_pre_replacements
 
 PER_LEASE = 40
@@ -34,7 +36,7 @@ class TitleDesk:
         with self.lock:
             self.waiting |= {i: None for i in items if i not in self.unusable}
 
-    def lease(self, d) -> Lease | None:
+    def lease(self, d, *, knows_glossary: bool = True) -> Lease | None:
         if self.searched is None or self.clock() - self.searched >= SEARCH_EVERY_S:
             self.searched = self.clock()
             with d.store.reading() as s:
@@ -50,7 +52,7 @@ class TitleDesk:
                 del self.waiting[i]
         if not items:
             return None
-        blocks, asked = [], {}
+        blocks, asked, glossary = [], {}, {}
         with d.store.reading() as s:
             for kind, id in items:
                 section = s.works.section(id) if kind == "section" else None
@@ -63,6 +65,8 @@ class TitleDesk:
                 number, text = T.split(title) if section else (None, title)
                 asked[id] = (kind, title, number)
                 rules = [(r.find_text, r.replace_text) for r in s.rules.rules_for(Stage.TRANSLATE, work.id)]
+                if knows_glossary:
+                    glossary[id], rules = pinned_terms(rules), split_rules(rules)[1]
                 blocks.append(Block(id=id, text=apply_pre_replacements(text, rules)))
         if not blocks:
             return None
@@ -70,7 +74,8 @@ class TitleDesk:
         with self.lock:
             self.out[lease_id] = asked
         return Lease(lease_id=lease_id, job_id=lease_id, stage="translate", work_id="", section_id="",
-                     expires_at=d.clock.now(), input=TitlesInput(source_lang=LANGUAGES[0], target_lang=LANGUAGES[1], titles=blocks),
+                     expires_at=d.clock.now(), input=TitlesInput(source_lang=LANGUAGES[0], target_lang=LANGUAGES[1], titles=blocks,
+                                       glossary=glossary),
                      config=d.translate_config, config_hash=content_hash(d.translate_config))
 
     @staticmethod

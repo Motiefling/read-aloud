@@ -8,7 +8,7 @@ import { loading, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
 
 const KINDS = {
-  pre: { name: "Translation", help: "Swaps words in the original text before it is translated. Good for names that keep changing." },
+  pre: { name: "Translation", help: "Gives a name or term the same translation every time. To take words out of the original text, leave “Use instead” empty." },
   post: { name: "Pronunciation", help: "Swaps words in the English text just before it is narrated. Spell them the way they should sound." },
 };
 
@@ -50,6 +50,7 @@ export function words({ args: [workId], signal }) {
         h("p", { class: "muted" }, "Changes save by themselves. To delete a fix, clear its Find box."),
         h("p", { class: "muted" }, `Fixes count for everybody, in chapters made from now on. For an older chapter, choose “${translated ? "Translate and narrate" : "Narrate"} again” in its menu.`),
       ].filter(Boolean));
+      if (workId && kind === "pre") list.append(guessed(place));
     } catch (error) {
       if (!mine.aborted) list.replaceChildren(problem(error, () => show(kind)));
     }
@@ -70,7 +71,7 @@ function boxes(fix, { workId, kind }) {
     workId && h("label", { class: "check" }, every, "Use in every book"),
   ];
   const values = () => ({ find_text: find.value.trim(), replace_text: use.value.trim(), is_global: every.checked });
-  return { find, every, parts, values };
+  return { find, use, every, parts, values };
 }
 
 /** A fix the server has. It saves itself when a box is left, and when the page is. */
@@ -117,9 +118,39 @@ function saved(fix, place) {
   return card;
 }
 
+/** Words the translator had to guess, to give them a fixed translation. Nothing is shown while there are none. */
+function guessed(place) {
+  const { workId, signal } = place;
+  const part = h("section", { class: "fixes guessed", hidden: true });
+  const fill = ({ total, guesses }) => {
+    part.hidden = !guesses.length;
+    part.replaceChildren(
+      h("h2", {}, "Guessed words"),
+      h("p", { class: "muted" }, "The translator didn’t know these and had to guess. If a guess is wrong, or changes from chapter to chapter, give the word a fixed translation."),
+      ...guesses.map(row),
+      ...(total > guesses.length ? [h("p", { class: "muted" }, `And ${total - guesses.length} more, which come up less often.`)] : []),
+    );
+  };
+  const hide = async (word, hidden) => {
+    const undo = { name: "Undo", go: () => hide(word, false) };
+    await act(api.hideGuess(workId, word, hidden), (left) => { fill(left); if (hidden) toast(`${word} is off the list`, undo); });
+  };
+  function row(g) {
+    const pin = button("Fix it", { onclick: () => { buttons.hidden = true; card.append(draft(place, buttons, g.source)); } });
+    const buttons = h("div", { class: "row" }, button("Not needed", { onclick: () => hide(g.source, true) }), pin);
+    const often = `${g.times === 1 ? "Once" : `${g.times} times`} in ${g.chapters === 1 ? "1 chapter" : `${g.chapters} chapters`}`;
+    const card = h("div", { class: "fix guess" },
+      h("p", {}, h("strong", { lang: "zh" }, g.source), h("span", { class: "muted" }, ` ${often}`)),
+      h("p", { lang: "zh" }, `… ${g.context} …`), h("p", {}, `… ${g.english} …`), buttons);
+    return card;
+  }
+  api.guesses(workId).then((found) => { if (!signal.aborted) fill(found); }, () => {}); // the fixes above work without them
+  return part;
+}
+
 /** A new fix. It waits for its button: half a fix would cut a word out of the book. */
-function draft(place, add) {
-  const { find, parts, values } = boxes({ find_text: "", replace_text: "", is_global: false }, place);
+function draft(place, add, word = "") {
+  const { find, use, parts, values } = boxes({ find_text: word, replace_text: "", is_global: false }, place);
   const close = () => { form.remove(); add.hidden = false; };
   const form = h("form", {
     class: "fix",
@@ -127,12 +158,13 @@ function draft(place, add) {
       e.preventDefault();
       const fix = values();
       if (!fix.find_text) { find.focus(); return; }
+      if (word && !fix.replace_text) { use.focus(); return; }
       const save = form.querySelector(".main");
       save.disabled = true;
       if (await act(api.addFix(place.workId, place.kind, { ...fix, is_global: !place.workId || fix.is_global }), "Fix added")) place.again();
       else save.disabled = false;
     },
-  }, parts, h("div", { class: "row" }, button("Cancel", { onclick: () => { close(); add.focus(); } }), h("button", { class: "btn main" }, "Save fix")));
-  setTimeout(() => find.focus());
+  }, parts, h("div", { class: "row" }, button("Cancel", { onclick: () => { close(); (add.querySelector("button") ?? add).focus(); } }), h("button", { class: "btn main" }, "Save fix")));
+  setTimeout(() => (word ? use : find).focus());
   return form;
 }
