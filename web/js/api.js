@@ -69,7 +69,7 @@ export const catalogTags = () => call(`${V2}/catalog/tags`);
 /** `change`: {add: [], remove: []}, for everybody. Resolves to {catalog_tags}. */
 export const changeCatalogTags = (workId, change) => call(`${V2}/works/${id(workId)}/tags`, "PATCH", change);
 
-/** The sites a book can be added from: [{site, aliases}]. */
+/** The sites a book can be added from: [{site, aliases, starts_private}]. */
 export const sites = () => call(`${V2}/sources`);
 /** The files a book can be added from: {extensions, max_mb}. */
 export const uploads = () => call(`${V2}/uploads`);
@@ -138,15 +138,15 @@ export const saveSetting = (key, value) => call(`${OLD}/me/settings/${key}`, "PU
 
 /** A book the catalog already has only goes on the shelf. A new one is also fetched and queued, and so is
  *  one whose chapters couldn't be fetched before. Asking again for one that is being fetched would start it over.
- *  `start`: the chapter number to begin at; the ones before it are only listed. Resolves to {workId, known}. */
-export async function addByLink(url, chapters, start) {
+ *  `start`: the chapter number to begin at; the ones before it are only listed. `share`: for everybody, if books of its site start out private. Resolves to {workId, known}. */
+export async function addByLink(url, chapters, { start, share = false } = {}) {
   try {
     const entry = await call(`${V2}/library`, "POST", { url });
     if (entry.sections || (await work(entry.work_id)).acquire_state !== "failed") return { workId: entry.work_id, known: true };
   } catch (error) {
     if (error.status !== 404) throw error;
   }
-  const { novel_id: workId } = await call(`${OLD}/novels`, "POST", { url, max_chapters: chapters, start_number: start });
+  const { novel_id: workId } = await call(`${OLD}/novels`, "POST", { url, max_chapters: chapters, start_number: start, share: share || undefined });
   return { workId, known: false };
 }
 

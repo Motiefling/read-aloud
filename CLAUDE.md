@@ -136,7 +136,7 @@ Imports only point **down** these layers, never up or sideways:
   block overrode the model's first choice.
 - **Catalog model:** everyone can browse all works visible to them (catalog works plus their own
   private ones); each user's library entries are their personal shelf. Works from web sources
-  default to `catalog`; uploads default to `private`, with a toggle to share. Features must
+  default to `catalog`; uploads and AO3 stories default to `private`, with a toggle to share. Features must
   respect `visibility` and never show another user's private works.
 - **Frontend redesign** against a documented `/api/v2`. The current PWA keeps working
   through a compatibility layer until then.

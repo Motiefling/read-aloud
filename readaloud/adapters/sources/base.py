@@ -18,6 +18,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from ...base.config import ScraperSettings, SiteProfile
+from ...base.vocab import WorkKind
 from ...core.covers import MAX_BYTES
 from ...core.ports.source import BookLink, ChapterPage, SourceCapabilities, SourceError, TocEntry, WorkInfo
 from .fetch import BrowserFetcher, HttpFetcher
@@ -28,6 +29,7 @@ class SiteSource:
     id = ""                      # the site's domain, also its config key
     declared = SourceCapabilities()
     chapter_pattern = re.compile(r"$^")
+    kind = WorkKind.WEB_SERIAL
 
     def __init__(self, profile: SiteProfile, scraper: ScraperSettings, fetcher=None) -> None:
         self.profile, self.scraper = profile, scraper

@@ -8,7 +8,7 @@ from dataclasses import replace
 from ...base.ids import new_id
 from ...base.models import Work, WorkSource
 from ...base.vocab import AcquireState, Visibility, WorkKind
-from ...core.catalog import can_see, default_visibility
+from ...core.catalog import can_see, default_visibility, visibility_change_refused
 from ...core.given_tags import kind_tags
 from ...core.ports.source import BookLink, SourceRefused
 from ...core.ports.works import Bookmark
@@ -19,6 +19,7 @@ from .book_info import UNTITLED
 from .deps import ServerDeps
 from .give_tags import give_tags
 from .narration import start_narration
+from .same_book import book_at, give_address
 
 
 def bookmarks(s, d: ServerDeps) -> dict[str, Bookmark]:
@@ -76,11 +77,11 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
         return False
     url = link.address
     identity, full = canonical_url(url, d.site_aliases), bookmark_url(url, d.site_aliases)
-    same = s.works.find_by_source(site, identity)
+    same = book_at(s, d, uid, url)
     if same is None:
         if identity == full:                             # from now on it is a book like any other from this site
-            s.works.add_source(WorkSource(work_id, site, identity, url))
-    elif (same.id != work_id and can_see(same, uid)      # somebody added the book itself meanwhile
+            give_address(s, d, uid, work_id, url)
+    elif (same.id != work_id                             # somebody added the book itself meanwhile
           and any(bookmark_url(x.added_url or x.identity, d.site_aliases) == full for x in s.works.sources(same.id))):
         kept = s.library.add_entry(uid, same.id, now)
         tags, own, there = s.works.tags(work_id).get(work_id, []), entry.tags, s.works.tags(same.id).get(same.id, [])
@@ -91,17 +92,22 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
         s.library.remove_entry(uid, work_id, now)
         try_again(s, d, uid, same.id, now)               # it may have failed too
         return True
-    _fetch(s, d, uid, as_its_site_has_it(s, work, link), url, now)
+    _fetch(s, d, uid, as_its_site_has_it(s, uid, work, link), url, now)
     return True
 
 
-def as_its_site_has_it(s, work: Work, link: BookLink) -> Work:
-    """A bookmark is taken for a web novel, whatever its site has."""
+def as_its_site_has_it(s, uid: str, work: Work, link: BookLink, *, share: bool = False) -> Work:
+    """A bookmark is taken for a web novel, whatever its site has. So one that only this person has may become private."""
+    if share and work.added_by == uid:
+        work = replace(work, visibility=Visibility.CATALOG)
     if work.kind is link.kind:
         return work
     wrong = kind_tags(work.kind)
     s.works.set_tags(work.id, [t for t in s.works.tags(work.id).get(work.id, []) if t not in wrong])
     give_tags(s, work.id, kind_tags(link.kind))
+    others = [u for u in s.works.followers(work.id) if u != uid]
+    if not share and visibility_change_refused(work, uid, default_visibility(link.kind), len(others)) is None:
+        work = replace(work, visibility=default_visibility(link.kind))
     return replace(work, kind=link.kind, source_lang=link.language or work.source_lang)
 
 

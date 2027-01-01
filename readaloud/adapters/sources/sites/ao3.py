@@ -37,6 +37,7 @@ class Ao3(SiteSource):
     id = "archiveofourown.org"
     declared = SourceCapabilities(has_toc=True, tells_language=True)
     chapter_pattern = _CHAPTER
+    kind = WorkKind.AO3
 
     @classmethod
     def book_link(cls, url):
@@ -44,7 +45,7 @@ class Ao3(SiteSource):
         story = _STORY.search(path)                      # also below /collections/<name>
         if story is None:
             raise SourceRefused(A_SERIES if path.startswith("/series/") else NOT_A_STORY)
-        return BookLink(f"{HOME}/works/{story[1]}", WorkKind.AO3, "en")
+        return BookLink(f"{HOME}/works/{story[1]}", cls.kind, "en")
 
     def book_url(self, url):
         return self.book_link(url).address

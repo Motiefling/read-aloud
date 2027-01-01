@@ -7,6 +7,7 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from ...base.config import ScraperSettings
+from ...base.vocab import WorkKind
 from ...core.ports.source import BookLink
 from .base import SiteSource
 from .sites.ao3 import Ao3
@@ -43,6 +44,11 @@ def book_link(url: str, scraper: ScraperSettings) -> BookLink:
     except UnsupportedSite:
         cls = None
     return cls.book_link(url) if cls else BookLink(url)
+
+
+def kind_of(site: str) -> WorkKind:
+    """What a configured site has."""
+    return SITES[site].kind if site in SITES else WorkKind.WEB_SERIAL
 
 
 def source_for(url: str, scraper: ScraperSettings, fetcher=None, fallback=None):

@@ -8,10 +8,10 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from .....base.models import Progress
 from .....core.catalog import can_see
 from .....core.ports.source import SourceRefused
-from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...ahead import listened
 from ...bookmarks import bookmark, bookmarks
+from ...same_book import book_at
 from .entries import entry_out, progress_out
 from .schemas import (AddToLibraryIn, LibraryEntryOut, ListenedThroughIn, ListenedThroughOut, ProgressIn, ProgressOut,
                       TagsIn)
@@ -73,7 +73,7 @@ def add_by_id_or_url(body: AddToLibraryIn, http: Request):
         raise HTTPException(400, str(e)) from None
     with d.store.session() as s:
         work = (s.works.get_work(body.work_id) if body.work_id
-                else s.works.find_by_source(source_of(address, d.site_aliases), canonical_url(address, d.site_aliases)))
+                else book_at(s, d, uid, address))
         if work is None or not can_see(work, uid):
             raise HTTPException(404, "not in the catalog" + ("" if body.work_id else
                                 ": adding new works is not in /api/v2 yet (the current app's Add novel does it)"))

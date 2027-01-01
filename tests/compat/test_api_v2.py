@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from readaloud.adapters.identity.tailscale import TailscaleIdentity
 from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.routes.v2 import UNFINISHED
+from readaloud.base.vocab import WorkKind
 from readaloud.base.clock import FakeClock
 
 from .test_worker_end_to_end import _server
@@ -225,9 +226,11 @@ def test_worker_goes_offline_when_its_reports_stop(api):
 
 def test_sources_lists_the_configured_sites(api):
     assert api.get("/api/v2/sources", headers=PORT).json() == []
-    api.deps.sites, api.deps.site_aliases = ["funs.me", "dxmwx.org"], {"fun8.us": "funs.me"}
+    api.deps.sites, api.deps.site_aliases = ["funs.me", "archiveofourown.org"], {"fun8.us": "funs.me"}
+    api.deps.site_kinds = {"archiveofourown.org": WorkKind.AO3}
     assert api.get("/api/v2/sources", headers=PORT).json() == [
-        {"site": "funs.me", "aliases": ["fun8.us"]}, {"site": "dxmwx.org", "aliases": []}]
+        {"site": "funs.me", "aliases": ["fun8.us"], "starts_private": False},
+        {"site": "archiveofourown.org", "aliases": [], "starts_private": True}]
 
 
 def test_text_for_read_along(api):

@@ -10,15 +10,15 @@ from fastapi.responses import FileResponse
 
 from .....adapters.persistence.sqlite.compat_store import CompatWorkState
 from .....base.ids import new_id
-from .....base.models import Work, WorkSource
-from .....base.vocab import AcquireState
+from .....base.models import Work
+from .....base.vocab import AcquireState, Visibility
 from .....core.catalog import default_visibility
 from .....core.given_tags import kind_tags
 from .....core.ports.source import SourceRefused
-from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
 from ...bookmarks import as_its_site_has_it
+from ...same_book import book_at, give_address
 from ...give_tags import give_tags
 from ...narration import start_narration
 from ...ahead import rest_first
@@ -50,10 +50,9 @@ async def request_novel(request: NovelRequest, http: Request):
         link = d.read_link(request.url)
     except SourceRefused as e:
         raise HTTPException(400, str(e)) from None
-    site, identity = source_of(link.address, d.site_aliases), canonical_url(link.address, d.site_aliases)
     start_url = request.start_chapter_url or link.address
     with d.store.session() as s:
-        existing = s.works.find_by_source(site, identity)
+        existing = book_at(s, d, uid, link.address)
         if existing is not None and d.acquire_source is not None and s.library.entry(uid, existing.id) is None                 and s.works.last_section(existing.id) is not None:
             s.library.ensure_user(uid, now)
             s.library.ensure_entry(uid, existing.id, now)
@@ -65,12 +64,12 @@ async def request_novel(request: NovelRequest, http: Request):
             s.works.save_work(Work(id=novel_id, title=request.title or UNTITLED,
                                    source_lang=link.language or d.legacy_source_lang, kind=link.kind,
                                    acquire_state=AcquireState.PENDING, created_at=now, updated_at=now,
-                                   visibility=default_visibility(link.kind), added_by=uid))
-            s.works.add_source(WorkSource(novel_id, site, identity, link.address))
+                                   visibility=Visibility.CATALOG if request.share else default_visibility(link.kind), added_by=uid))
+            give_address(s, d, uid, novel_id, link.address)
             give_tags(s, novel_id, kind_tags(link.kind))
             s.compat.save_state(CompatWorkState(novel_id))
         elif d.acquire_source is not None and s.works.last_section(novel_id) is None:      # a failed one is on its way again
-            s.works.save_work(replace(as_its_site_has_it(s, existing, link), acquire_state=AcquireState.PENDING))
+            s.works.save_work(replace(as_its_site_has_it(s, uid, existing, link, share=request.share), acquire_state=AcquireState.PENDING))
         rest_first(s, d, uid, novel_id, now)
         ensure_queued(s, d, novel_id, now)
         set_activity(s, novel_id, "scraping", unpause=True, now=now)

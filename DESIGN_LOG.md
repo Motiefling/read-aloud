@@ -87,6 +87,7 @@ renumbered.
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
 - **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
+- **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. Open: whether AO3 lets Alan's server in.
 - **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
@@ -1594,7 +1595,17 @@ three quick tries were used up within seconds. This holds for every site fetched
 
 **Also changed:** "Check for new chapters" asks the site's adapter instead of the first app's scraper, which doesn't know AO3.
 
-**Defaults nobody has confirmed:** stories go in the catalog, as everything from the web does, whatever their rating; they are tagged "fan fiction"; fandoms and ratings don't become tags; 25 chapters are kept ready.
+**Private at first (decided by Port, 2027-01-01):** a story is seen only by whoever added it, like a file, and the add sheet has the same "Share to the catalog" box. Later it is in the book's menu. Sites say what they have (`kind`), and
+`default_visibility` decides from that; web novels still go to the catalog, and get no box.
+
+- **Two people, one story:** whoever adds a story that somebody else has privately gets a book of their own, as with files (`names_for`), and nothing tells them about the other one. Before, a link always led to the book that was there, so
+  the second person would have had one on their shelf that they can't open. The price is that such a story is fetched and narrated twice. Once one is shared, others who add the link get that one.
+- **A bookmark that becomes a story** becomes private too, unless somebody else has it on their shelf or added it.
+
+**With D49 and D52 (merged the same day):** a story can start at a chapter number, and its chapter titles are read aloud, as for other web books. A skipped chapter that is fetched later isn't cut into parts when it is very long, because its
+place in the list is taken. While a site is busy, skipped chapters of every site wait, and none of their attempts is used up.
+
+**Defaults nobody has confirmed:** stories are tagged "fan fiction"; fandoms and ratings don't become tags; 25 chapters are kept ready.
 
 **Not built:** signing in, whole series at once, noticing that an author rewrote a chapter.
 

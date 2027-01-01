@@ -16,7 +16,7 @@ from tests.unit.sources.test_ao3 import CHAPTER, LIST, LOGIN, ONE_SHOT, SCRAPER,
 from .test_bookmarks import _keep, _on_shelf, _retry
 from .test_worker_end_to_end import _server, _worker
 
-PORT = {"Tailscale-User-Login": "port@example.com"}
+PORT, ALAN = {"Tailscale-User-Login": "port@example.com"}, {"Tailscale-User-Login": "alan@example.com"}
 SECOND = ONE_SHOT.replace("<div id=\"chapters\"", '<ul><li class="chapter previous"><a href="/works/12/chapters/101">x</a></li></ul><div id="chapters"')
 
 
@@ -81,7 +81,7 @@ def test_a_link_to_a_chapter_brings_the_whole_story_without_translating_it(api):
     work = _work(api, id)
     assert (work["title"], work["original_title"], work["author"], work["kind"], work["source_lang"]) == (
         "The Lantern Keeper", None, "someone", "ao3", "en")
-    assert work["catalog_tags"] == ["fan fiction"] and work["visibility"] == "catalog" and work["problem"] is None
+    assert work["catalog_tags"] == ["fan fiction"] and work["visibility"] == "private" and work["problem"] is None
     assert work["sources"][0]["page_url"] == STORY
     sections = api.get(f"/api/v2/works/{id}/sections").json()["sections"]
     assert [(x["number"], x["title"], x["status"]) for x in sections] == [(1, "Chapter 1: The Lamp", "translated"), (2, "The Lantern Keeper", "translated")]
@@ -251,3 +251,89 @@ def test_adding_a_bookmarked_link_makes_it_the_story_too(api):
     _fetch(api)
     work = _work(api, id)
     assert (work["kind"], work["source_lang"], work["catalog_tags"], work["sections"]) == ("ao3", "en", ["fan fiction"], 2)
+
+
+def _shelf(api, who):
+    return [e["work_id"] for e in api.get("/api/v2/library", headers=who).json()]
+
+
+def _add_as(api, who, **more):
+    return api.post("/api/novels", json={"url": STORY, **more}, headers=who).json()["novel_id"]
+
+
+def test_a_story_is_private_until_it_is_shared(api):
+    mine = _add(api)
+    _fetch(api)
+    assert api.get(f"/api/v2/works/{mine}", headers=ALAN).status_code == 404
+    assert api.post("/api/v2/library", json={"url": STORY}, headers=ALAN).status_code == 404
+    his = _add_as(api, ALAN)                                     # nothing tells him that there is one
+    _fetch(api)
+    assert his != mine and his in _shelf(api, ALAN) and mine not in _shelf(api, ALAN) and his not in _shelf(api, PORT)
+    other = api.get(f"/api/v2/works/{his}", headers=ALAN).json()
+    assert (other["sections"], other["visibility"]) == (2, "private")
+    assert other["sources"] == _work(api, mine)["sources"]
+    assert _add_as(api, ALAN) == his and _add(api) == mine       # each finds their own again
+    assert api.put(f"/api/v2/works/{mine}/visibility", json={"visibility": "catalog"}).status_code == 200
+    assert api.post("/api/v2/library", json={"url": STORY}, headers=ALAN).json()["work_id"] == his
+    eve = {"Tailscale-User-Login": "eve@example.com"}
+    assert api.post("/api/v2/library", json={"url": STORY}, headers=eve).json()["work_id"] == mine
+
+
+def test_a_story_can_be_shared_when_it_is_added(api):
+    id = _add(api, share=True)
+    _fetch(api)
+    assert _work(api, id)["visibility"] == "catalog" and _add_as(api, ALAN) == id
+
+
+def test_a_bookmark_others_have_stays_visible_to_them(api):
+    known, api.deps.sites = api.deps.sites, ["funs.me"]
+    alone = _keep(api, STORY)["work_id"]
+    both = _keep(api, "https://archiveofourown.org/works/13")["work_id"]
+    assert api.post("/api/v2/bookmarks", json={"url": "https://archiveofourown.org/works/13"}, headers=ALAN).json()["work_id"] == both
+    api.deps.sites = known
+    assert _retry(api, alone, both)["queued"] == [alone, both]
+    assert (_work(api, alone)["visibility"], _work(api, both)["visibility"]) == ("private", "catalog")
+    assert both in _shelf(api, ALAN)
+
+
+def test_a_bookmark_of_a_story_somebody_else_has_privately(api):
+    mine, known = _add(api), api.deps.sites
+    api.deps.sites = ["funs.me"]
+    his = api.post("/api/v2/bookmarks", json={"url": f"{STORY}/chapters/102"}, headers=ALAN).json()["work_id"]
+    api.deps.sites = known
+    assert api.post("/api/v2/library/retry", json={"work_ids": [his]}, headers=ALAN).json()["queued"] == [his]
+    assert his != mine and _add_as(api, ALAN) == his and _add(api) == mine
+
+
+def test_starting_later_lists_the_chapters_before_and_narrates_them_when_asked(api):
+    id, pool = _add(api, start_number=2), _pool(api)
+    _fetch(api, pool)
+    assert _work(api, id)["skipped"]["count"] == 1 and _jobs(api, id) == [("render", "pending")]
+    api.post(f"/api/v2/works/{id}/skipped", json={"chapters": None})
+    real, busy = api.pages.get, True
+
+    async def get(url, referer=None):
+        if busy:
+            api.pages.asked.append(url)
+            raise SiteBusy("busy", 60)
+        return await real(url, referer)
+    api.pages.get, api.pages.asked = get, []
+    for _ in range(5):                                           # costs the chapter none of its attempts
+        assert asyncio.run(pool.fill_one()) is False
+    assert len(api.pages.asked) == 1
+    busy, api.time.now = False, api.time.now + 60
+    assert asyncio.run(pool.fill_one())
+    assert _work(api, id)["skipped"]["count"] == 0 and _jobs(api, id).count(("render", "pending")) == 2
+
+
+def test_a_busy_site_is_no_reason_to_list_chapters_page_by_page(api):
+    id, pool, real = _add(api, start_number=2), _pool(api), api.pages.get
+
+    async def get(url, referer=None):
+        if "navigate" in url:
+            api.pages.asked.append(url)
+            raise SiteBusy("busy", 60)
+        return await real(url, referer)
+    api.pages.get = get
+    _fetch(api, pool)
+    assert _work(api, id)["problem"] == WAITING and len(api.pages.asked) == 2

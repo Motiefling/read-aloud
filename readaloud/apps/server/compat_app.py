@@ -160,7 +160,7 @@ def build_deps(settings: Settings) -> ServerDeps:
         t = settings.tts
         return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
 
-    from ...adapters.sources.registry import book_link, source_for
+    from ...adapters.sources.registry import book_link, kind_of, source_for
 
     def acquire_source(url: str):
         from .legacy_source import LegacyScraperSource
@@ -182,4 +182,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
                       ready_ahead=settings.queue.ready_ahead, ready_ahead_choices=tuple(settings.queue.ready_ahead_choices),
                       site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites),
+                      site_kinds={site: kind_of(site) for site in settings.scraper.sites},
                       uploads=settings.uploads, document_readers=document_readers(settings.uploads))

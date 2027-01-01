@@ -24,7 +24,8 @@ const nothingYet = (b) => !isFile(b) && !b.sections && b.acquire_state === "fail
 /** A novel can always get new chapters; a file has something to choose while some of it isn't ready. */
 const canChoose = (b) => (!isFile(b) && !nothingYet(b)) || b.status_counts.scraped > 0 || b.status_counts.translated > 0;
 
-/** A book from a file starts out private. Whoever added it can change that. */
+/** A book from a file and a story from AO3 start out private. Whoever added it can change that. */
+const startsPrivate = (b) => isFile(b) || b.kind === "ao3";
 const sharing = (b, reload) => (b.visibility === "private"
   ? { name: "Share to the catalog", go: async () => { if (await act(api.setVisibility(b.work_id, "catalog"), "Everyone can see it now")) reload(); } }
   : { name: "Make it private", go: async () => { if (await act(api.setVisibility(b.work_id, "private"), "Only you can see it now")) reload(); } });
@@ -63,7 +64,7 @@ export function bookMenu(b, reload) {
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more.go }) : toast("No new chapters yet")));
     } },
     canChoose(b) && { name: "Chapters ready ahead", go: () => aheadSheet(b, reload) },
-    isFile(b) && b.added_by_me && sharing(b, reload),
+    startsPrivate(b) && b.added_by_me && sharing(b, reload),
     { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
     b.on_shelf

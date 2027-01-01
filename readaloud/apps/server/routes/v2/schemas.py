@@ -344,6 +344,7 @@ class WorkerOut(BaseModel):
 class SiteOut(BaseModel):
     site: str = Field(description="the site's address, e.g. funs.me")
     aliases: list[str] = Field(description="other addresses of the same site")
+    starts_private: bool = Field(description="only whoever adds a book from there sees it, until they share it")
 
 
 class UploadsOut(BaseModel):
