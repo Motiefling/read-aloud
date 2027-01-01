@@ -84,6 +84,8 @@
 .jump { display: flex; gap: 10px; padding: 14px var(--gutter) 10px; }
 .jump select { flex: 1.4; }
 .jump input { flex: 1; }
+.skipped { display: flex; align-items: center; gap: 18px; padding: 0 var(--gutter); }
+.skipped .muted { flex: 1; }
 .add-tag { display: flex; gap: 10px; }
 .tag-group + .tag-group, .tag-group + .muted { margin-top: 26px; }
 .tag-group h3 { font-size: 17px; }
@@ -171,7 +173,7 @@
 main.words > * { max-width: 680px; flex-shrink: 0; }
 .fix { display: flex; flex-direction: column; gap: 8px; background: var(--panel); padding: 14px 16px; }
 .fix .swap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.fix .swap input { margin-top: 6px; }
+.fix label > input:not([type="checkbox"]) { margin-top: 6px; }
 .fix .swap label { font-size: 14px; }
 
 /* read along */
@@ -184,6 +186,8 @@ main.words > * { max-width: 680px; flex-shrink: 0; }
 .read-along article h1 { font-size: 26px; padding-bottom: 14px; }
 .read-along article p { padding-bottom: 1em; overflow-wrap: break-word; }
 .read-along article .muted, .read-along article .loading, .read-along article .notice { font: 400 15px/1.4 var(--sans); }
+.left-out { border-top: 1px solid var(--line); color: var(--muted); font-size: 17px; }
+.left-out summary { min-height: var(--touch); padding: 12px 0; font: 400 15px/1.4 var(--sans); cursor: pointer; }
 .read-along .tools { display: flex; flex-shrink: 0; }
 .read-along [contenteditable] { padding: 6px 10px; margin: 0 -10px; border-radius: var(--radius); border: 1px solid transparent; }
 .read-along [contenteditable]:hover { border-color: var(--line); }

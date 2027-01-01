@@ -111,22 +111,28 @@ class Player extends EventTarget {
     if (late()) return undefined;
     const chapters = new Chapters(book.work_id, book.sections);
     if (!book.progress) {
-      const first = await chapters.load(0);
+      const index = await chapters.findSection({ ordinal: book.start ?? 1 }); // after the skipped ones
+      const first = await chapters.load(index);
       if (late()) return undefined;
       if (!first || !isReady(first)) return false;
-      this.open(book, chapters, 0, first, { play });
+      this.open(book, chapters, index, first, { play });
       return true;
     }
     const here = section ?? await api.section(book.progress.section_id);
     if (late()) return undefined;
     if (!isReady(here)) return false;
-    // The ordinal is the right position unless a chapter was removed; the exact one follows below.
-    this.open(book, chapters, here.ordinal - 1, here, { position: book.progress.position_s, play });
+    this.openIn(book, chapters, here, { position: book.progress.position_s, play });
     this.#known = book.progress;
+    return true;
+  }
+
+  /** `open` for a section whose place in `chapters`, a list of all of them, isn't known. */
+  openIn(book, chapters, here, options) {
+    // The ordinal is the right position unless a chapter was removed; the exact one follows below.
+    this.open(book, chapters, here.ordinal - 1, here, options);
     chapters.findSection(here).then((index) => {
       if (this.section === here && index !== this.index) { this.index = index; this.#findNext(); }
     }, () => {});
-    return true;
   }
 
   play() {

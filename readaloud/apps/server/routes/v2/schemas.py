@@ -31,7 +31,7 @@ class WorkSummary(BaseModel):
     target_lang: str
     acquire_state: str = Field(description="pending | running | done | failed: fetching chapters from the source")
     sections: int = Field(description="live sections (chapters)")
-    status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}")
+    status_counts: dict[str, int] = Field(description=f"sections per status: {STATUSES}. Pending ones that somebody asked for are counted as fetching")
     in_queue: bool
     visibility: str = Field(description="catalog: everyone can browse it; private: only whoever added it")
     added_by_me: bool = Field(description="the caller added this work (and so may change its visibility)")
@@ -48,7 +48,27 @@ class VisibilityIn(BaseModel):
     visibility: str = Field(pattern="^(catalog|private)$")
 
 
+class SkippedOut(BaseModel):
+    """Chapters before the one somebody started at: listed from the site, never fetched, and not asked for (D49)."""
+    count: int
+    hidden: bool = Field(description="the caller doesn't want to see them in the chapter list")
+
+
+class SkippedIn(BaseModel):
+    chapters: str | None = Field(None, description="which to get: `1-25, 40`; null: all of them")
+
+
+class SkippedAskedOut(SkippedOut):
+    asked: int = Field(description="how many were put in the queue now")
+
+
+class HideSkippedIn(BaseModel):
+    hidden: bool
+
+
 class WorkDetail(WorkSummary):
+    skipped: SkippedOut
+    start: int = Field(description="the ordinal the book starts at for somebody who hasn't begun: after the skipped chapters")
     sources: list[SourceOut]
     catalog_tags: list[str] = Field(description="of the work, the same for everybody")
     problem: str | None = Field(None, description="why its site doesn't give it (yet), in words for people; null: nothing of the kind")
@@ -87,6 +107,7 @@ class SectionOut(BaseModel):
     title_translated: str | None = None
     source_url: str | None = None
     status: str = Field(description=f"computed from the stages, never stored: {STATUSES}")
+    skipped: bool = Field(description="listed from the site, but never fetched and not asked for")
     stages: dict[str, StageOut] = Field(description="acquire, normalize, translate, speech_prep, validate")
     render: RenderOut | None = Field(None, description="its audio in the narration the caller hears, if there is any")
 
@@ -121,6 +142,29 @@ class ParagraphOut(BaseModel):
     sentences: list[SentenceOut]
 
 
+class LeftOutOut(BaseModel):
+    """What wasn't translated, because a stop point says an author's note begins there (D50)."""
+    stop: str = Field(description="the stop point's text")
+    lang: str
+    paragraphs: list[str] = Field(description="the original text from there to the end")
+
+
+class StopPointIn(BaseModel):
+    text: str = Field(max_length=200, description="what a paragraph has to start with")
+    work_id: str | None = Field(None, description="null: in every work")
+
+
+class StopPointPatch(BaseModel):
+    text: str | None = Field(None, max_length=200)
+    every_work: bool = Field(False, description="true: from now on in every work")
+
+
+class StopPointOut(BaseModel):
+    id: str
+    work_id: str | None
+    text: str
+
+
 class SectionText(BaseModel):
     section_id: str
     lang: str
@@ -128,6 +172,7 @@ class SectionText(BaseModel):
     narrated_at: str | None = Field(None, description="when the caller's version was made (its render's created_at)")
     narrating: bool = Field(description="the section is waiting to be narrated, or narrated again")
     paragraphs: list[ParagraphOut]
+    left_out: LeftOutOut | None = None
 
 
 class EditableOut(BaseModel):

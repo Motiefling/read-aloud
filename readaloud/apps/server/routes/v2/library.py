@@ -26,7 +26,7 @@ def list_library(http: Request):
     with deps(http).store.reading() as s:
         entries = [e for e in s.library.entries(uid) if can_see(s.works.get_work(e.work_id), uid)]
         progress = {p.work_id: p for p in s.library.all_progress(uid)}
-        counts = s.works.status_counts([e.work_id for e in entries], {e.work_id: e.preset_hash for e in entries})
+        counts = s.works.status_counts([e.work_id for e in entries], {e.work_id: e.preset_hash for e in entries}, fetching=True)
         links, shared = bookmarks(s, deps(http)), s.works.tags()
         return [entry_out(e, s.works.get_work(e.work_id), progress.get(e.work_id), counts.get(e.work_id, {}), links.get(e.work_id),
                           shared.get(e.work_id, ()))
@@ -55,7 +55,7 @@ def _add(s, d, uid: str, work) -> dict:
     """A library entry only: no fetching, no queueing, no GPU work."""
     s.library.add_entry(uid, work.id, d.now())
     entry = s.library.entry(uid, work.id)
-    return entry_out(entry, work, s.library.progress(uid, work.id), s.works.status_counts([work.id], {work.id: entry.preset_hash}).get(work.id, {}),
+    return entry_out(entry, work, s.library.progress(uid, work.id), s.works.status_counts([work.id], {work.id: entry.preset_hash}, fetching=True).get(work.id, {}),
                      bookmark(s, d, work.id), s.works.tags(work.id).get(work.id, ()))
 
 
@@ -105,7 +105,7 @@ def set_tags(work_id: str, body: TagsIn, http: Request):
             raise HTTPException(404, "work not found")
         s.library.set_tags(entry.id, tags)
         return entry_out(s.library.entry(uid, work_id), work, s.library.progress(uid, work_id),
-                         s.works.status_counts([work_id], {work_id: entry.preset_hash}).get(work_id, {}), bookmark(s, d, work_id),
+                         s.works.status_counts([work_id], {work_id: entry.preset_hash}, fetching=True).get(work_id, {}), bookmark(s, d, work_id),
                          s.works.tags(work_id).get(work_id, ()))
 
 

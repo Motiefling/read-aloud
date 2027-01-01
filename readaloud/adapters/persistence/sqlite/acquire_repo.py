@@ -18,6 +18,7 @@ class AcquireRequest:
     failures: int
     last_error: str | None
     compat_job_id: str | None
+    start_number: int | None = None      # begin at this chapter; empty once the ones before it are listed (D49)
 
 
 class SqliteAcquireRepository:
@@ -25,15 +26,16 @@ class SqliteAcquireRepository:
         self.con = con
 
     def request(self, work_id: str, *, remaining: int | None, start_url: str | None, requested_by: str | None,
-                now: str, compat_job_id: str | None = None) -> None:
-        """Ask for (more) chapters of a work; replaces an unfinished request for the same work."""
+                now: str, compat_job_id: str | None = None, start_number: int | None = None) -> None:
+        """Ask for (more) chapters of a work; replaces an unfinished request for the same work.
+        A ``start_number`` that is still waiting for the site's list stays, unless there is another."""
         self.con.execute(
             "INSERT INTO acquire_requests (work_id, remaining, start_url, requested_by, state, fetched, failures, "
-            "last_error, compat_job_id, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, 0, NULL, ?, ?, ?) "
+            "last_error, compat_job_id, start_number, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, 0, NULL, ?, ?, ?, ?) "
             "ON CONFLICT(work_id) DO UPDATE SET remaining = excluded.remaining, start_url = excluded.start_url, "
             "requested_by = excluded.requested_by, state = 'pending', fetched = 0, failures = 0, last_error = NULL, "
-            "compat_job_id = excluded.compat_job_id, updated_at = excluded.updated_at",
-            (work_id, remaining, start_url, requested_by, compat_job_id, now, now))
+            "compat_job_id = excluded.compat_job_id, start_number = COALESCE(excluded.start_number, acquire_requests.start_number), updated_at = excluded.updated_at",
+            (work_id, remaining, start_url, requested_by, compat_job_id, start_number, now, now))
 
     def next_pending(self, not_now: Iterable[str] = ()) -> AcquireRequest | None:
         """``not_now``: works to leave out."""
@@ -50,6 +52,11 @@ class SqliteAcquireRepository:
         self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, last_error = NULL, "
                          "remaining = CASE WHEN remaining IS NULL THEN NULL ELSE remaining - 1 END, updated_at = ? "
                          "WHERE work_id = ?", (now, work_id))
+
+    def listed(self, work_id: str, start_url: str | None, now: str) -> None:
+        """The chapters before the start are stored: go on from there."""
+        self.con.execute("UPDATE acquire_requests SET start_number = NULL, start_url = ?, failures = 0, updated_at = ? "
+                         "WHERE work_id = ?", (start_url, now, work_id))
 
     def finish(self, work_id: str, state: str, now: str, error: str | None = None) -> None:
         self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
@@ -75,4 +82,4 @@ class SqliteAcquireRepository:
     @staticmethod
     def _row(r) -> AcquireRequest:
         return AcquireRequest(r["work_id"], r["remaining"], r["start_url"], r["state"], r["fetched"], r["failures"],
-                              r["last_error"], r["compat_job_id"])
+                              r["last_error"], r["compat_job_id"], r["start_number"])

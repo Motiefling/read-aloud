@@ -14,6 +14,7 @@ class TTSSettings(BaseModel):
     sample_rate: int = 24000
     output_format: str = "mp3"
     pause_between_paragraphs_ms: int = 700
+    say_titles: bool = True                   # a chapter begins with its number and title (the server adds them)
     # New worker only: PyTorch CPU threads for narration (0 = PyTorch's default). On CUDA the
     # extra threads only spin-wait, so render loops in one process fight over cores (PERF_LOG P3).
     cpu_threads: int = 1

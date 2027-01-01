@@ -74,15 +74,21 @@ renumbered.
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
-- **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
+- **D42:** built and live (2026-12-31) ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
   away books with nothing to do is live, and so are chapters ahead of each listener (both 2026-12-31; migration 0009, which only adds a table and an index).
 - **D43:** built and live (2026-12-31) ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
 - **D44:** built, live since 2026-12-31 ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
 - **D45:** built, live since 2026-12-31 ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
 - **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
-- **D47:** merged ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
-- **D48:** built, not live ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
+- **D47:** built and live (2026-12-31, late evening) ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
+- **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
+- **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
+  (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
+- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
+  are set.
+- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
+  are narrated again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1499,6 +1505,64 @@ This changes decision 7, which made every tag personal: after D44 each person co
 
 **Tests:** `tests/unit/core/test_given_tags.py`, `tests/unit/sources/test_work_info.py`, `tests/compat/test_catalog_tags.py`, `tests/compat/test_acquire_pool.py`, `tests/compat/test_uploads.py`, with SQLite 3.45.1.
 
+### D49 (2027-01-01): Starting a novel at a chapter number
+
+**Asked for (Trello: "A way to enter a chapter number to start from instead of the url", "'Skip' rather than 'Start'"):** begin at chapter N of a book, have the chapters before it listed with a way to
+process them later, and be able to hide them. Until now a later start took the chapter's own link, and the chapters before it could never be added: chapters are numbered in the order they arrive.
+
+**What changed:**
+- "Add a book" asks for a chapter number. The chapters before it become ordinary sections without text: place, number, title and link. So numbers, notes and progress need no change when one of them is fetched later.
+- **Which chapter is N:** the one in the site's list whose title says N, or the Nth if no title does. Lists have prologues and gaps, and some books count from 1 again in each volume, so of several it is the one nearest to place N.
+- **Sites without a chapter list** (ixdzs8.com, and dxmwx.org through the first app's scraper) are followed link by link from the beginning, keeping only title and link. That reads one page per chapter, at the usual
+  pause of 1.5 s: about 12 minutes for 500 chapters. A restart goes on where it was.
+- **Skipped is worked out, not stored:** a section with a link, no stage record, no audio and no job. Hiding them is a setting per person.
+- **Getting them** is a job in the acquire pool, one at a time between the chapters of other requests. As many as the listener keeps ready (25) come before everything else. The rest wait until somebody gets near, like
+  every other chapter (D42). A chapter waiting to be fetched is `pending`; `core/legacy/status.py` and its SQL twin have that rule now.
+- For somebody who hasn't begun, a book starts after its skipped chapters: the page opens there, Start plays there, and the 25 chapters ahead are counted from there.
+- The migration (0012) adds one column, `acquire_requests.start_number`, which is empty again once the list has been read.
+
+**Found on the way:**
+- **funs.me books started at their newest chapter.** The book page names the newest one above the list, and the first link was taken for chapter 1 (checked on the live site: book 1978 began at chapter 2162). Fixed.
+- A request that began at a chapter's own link ended early when the site failed in between: on the retry that chapter was known already, which ends a run. Now it goes on after the last one.
+- piaotia.com's list can be read from the book page and from a chapter too.
+
+**Limits:** books that were started at a later chapter before this keep that start, since putting chapters in front would renumber those there are. A start number on a book that has chapters already is ignored. Only
+funs.me and piaotia.com were checked live; ttkan.co, ixdzs8.com and dxmwx.org turn the cloud container away. The titles of skipped chapters stay in Chinese until they are made.
+
+**Found in review, fixed the same night:** chapters asked for later didn't count as work to do, so the queue called the book resting and the shelf called it ready (`status_counts` has `fetching` now). A start past the end of a book on
+a site without a list left nothing to translate. Playing from a list with the skipped ones hidden used places that change when some are fetched. dxmwx.org had lost its chapter list, and now gives all of it with titles.
+
+**Tests:** `tests/compat/test_skipped.py`, `tests/unit/sources/test_chapter_lists.py`, `tests/web/test_skipped.py`, `tests/unit/persistence/test_status_sql.py`, with SQLite 3.45.1.
+
+### D50 (2027-01-01): Stop points for authors' notes
+
+**Asked for (Trello: "Stop points for translation"):** authors end chapters with notes, usually after "-----" or starting with "(ps:". Stop translating there, with a list like the word fixes but with one box, and do it before the
+translation, "so we can see if anything critical is missing when comparing to the raw text".
+
+**Looked at first:** 8,885 chapters of the development copy (funs.me and piaotia.com, not production).
+
+| Paragraph starts with | In all | More than half of the chapter still to come | The rest |
+|---|---|---|---|
+| a line of dashes | 108 | 95, dividers near the top | 13, all authors' notes |
+| "PS" | 71 | 13 | 58, of which 56 in the last tenth |
+
+So a stop point that counted everywhere would have thrown away most of 95 chapters. It only counts in the second half (`translate_stage.stop_points_after: 0.5`).
+
+**What changed:**
+- "Stop points" is the third kind in Word fixes, for one book or every book, shared like the others, with "-----", "PS:" and "(PS" to pick from. **None are set,** so nothing changes until somebody adds one.
+- A paragraph has to *start* with the text. Full-width and capital letters count as the usual ones: "PS:" also finds "ＰＳ：" and "ps:". Most notes in those chapters begin "PS：" without a bracket.
+- `core/stages/stop_points.py`: what follows is given to the model as empty blocks, as the sites' ads are (D43). The gate compares with the same text, so the missing rest isn't "missed". No worker change.
+- **Nothing is lost:** the stored source is whole. Read along says at the end that the rest was left out and because of which stop point, and opens it in the original. Without the stop point, "Translate and narrate again" brings it back.
+- Own table `stop_points` (migration 0013), not a new kind of replacement rule: a rule has a replacement and a stage, and its hash marks chapters as stale.
+
+- A chapter that is being translated while somebody changes the stop points is judged by the ones it was handed out with (kept in the server's memory; after a restart, today's).
+- Corrected paragraphs in a part that is now left out are set aside in the document (`edits_left_out`), and come back with it.
+
+**Limits:** finished chapters stay as they are, and aren't marked as out of date. Notes at the top of a chapter, and notes that start like the story, aren't found. The half is a guess from these counts: the earliest real note among the 13 had
+between 25% and 50% of the chapter's text after it.
+
+**Tests:** `tests/unit/core/test_stop_points.py`, `tests/compat/test_stop_points.py`, `tests/web/test_notes_words.py`, `tests/web/test_read.py`, with SQLite 3.45.1.
+
 ### D51 (2027-01-01): Stories from AO3 by their link
 
 **Asked by Port:** paste the link to a story on archiveofourown.org and it lands on the shelf like any other book. Most are in English, so most need no translation.
@@ -1537,3 +1601,27 @@ three quick tries were used up within seconds. This holds for every site fetched
 **To switch it on,** the server's own config needs the `archiveofourown.org` entry from `config.yaml.example`. Without it nothing changes.
 
 **Tests:** `tests/unit/sources/test_ao3.py`, `tests/unit/sources/test_pace.py`, `tests/compat/test_ao3.py`, on made-up pages with the site's markup.
+
+### D52 (2027-01-01): The chapter's number and title read aloud
+
+**Asked for (Trello: "Read chapter number + title"):** say the chapter's number and name at the start of the recording; the number alone would do.
+
+**Looked at first** (development copy): of 2,620 translated chapters of two long books, 86 begin with "Chapter N" in the text already, and in 4 of the 8 looked at the words differ from the stored title ("Chapter 217: Si Shengnv" and "Chapter 217:
+Illegitimate Daughter"). So the number decides whether the text has it, not the words. Many old chapters are called "Untitled".
+
+**What changed:**
+- `core/stages/heading.py` decides what is said: "Chapter 596: The Big Dipper."; the number alone if there is no usable English title; the title alone if it has no number of its own, because the place in the list is pushed on by notices;
+  nothing if the text begins with it.
+- The server puts it in front of the sentences it hands to the narrator, as a block called `title`. **No change to the worker or the contract.** It goes through the same pronunciation fixes and the same check as the text; if it fails, the
+  chapter is narrated without it.
+- It isn't stored with the text, so blocks, read-along and corrections don't know about it. `read_along` and `same_place` (changing voices keeps the place) leave it out when they compare.
+- English titles used to be made *after* their chapter, so the narration could start without one. A leased chapter's title is now first in line, and is handed out before the chapter.
+- `tts.say_titles` (default on) turns it off. It is part of the lease's config hash.
+
+**Heard with the real voice** (Bella, on the worker's PC): names, numbers and "(Part 2)" read well. The splitter for sentences cut a title after "vs.", and the voice then said "viz"; given whole it says "versus", so a title is one
+sentence whatever is in it. Four-digit numbers are read like years (1205 is "twelve oh five"): open, asked. The pause after the title is about 1.7 s.
+
+**Limits:** finished chapters aren't redone; "Narrate again" adds it. Changing a title later doesn't redo the audio. If the title comes back later than its chapter, or can't be translated, only the number is said. Files people add are left
+alone: their headings are in the text.
+
+**Tests:** `tests/unit/core/test_heading.py`, `test_read_along.py`, `test_same_place.py`, `tests/compat/test_titles.py` (from the titles lease to the narration's sentences), with SQLite 3.45.1.

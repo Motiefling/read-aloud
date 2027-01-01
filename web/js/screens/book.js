@@ -6,6 +6,7 @@ import { back, showPlayer } from "../navigate.js";
 import { button, iconButton, OUTSIDE, toolButton } from "../parts/buttons.js";
 import { chapterList } from "../parts/chapter-list.js";
 import { cover } from "../parts/cover.js";
+import { getSkipped, skippedLine } from "../parts/skipped.js";
 import { icon } from "../parts/icons.js";
 import { loading, problem } from "../parts/notice.js";
 import { toast } from "../parts/toast.js";
@@ -44,14 +45,15 @@ const bar = (...tools) => h("div", { class: "bar" }, iconButton("back", "Back", 
 
 async function page(screen, { book: b, read, usual, signal, reload }) {
   player.usualSpeed ??= usual;
-  const chapters = new Chapters(b.work_id, b.sections);
+  const chapters = listOf(b);
   const mine = () => player.book?.work_id === b.work_id;
   const nowId = () => (mine() ? player.section.id : b.progress?.section_id);
   const rate = () => (mine() ? player.speed : b.progress?.speed ?? usual ?? SPEED.usual);
 
   const start = (index, section, position = 0) => {
-    if (!(mine() && player.section.id === section.id)) player.open(b, chapters, index, section, { position });
-    else player.play();
+    if (mine() && player.section.id === section.id) player.play();
+    else if (chapters.skipped) player.open(b, chapters, index, section, { position });
+    else player.openIn(b, new Chapters(b.work_id, b.sections), section, { position }); // in the list without the skipped ones, places change when some are fetched
     showPlayer();
   };
 
@@ -60,13 +62,13 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     const done = read.has(section.number);
     const failed = section.status === "error";
     row.className = ["chapter", now && "now", done && "read", !isReady(section) && "waiting"].filter(Boolean).join(" ");
-    const info = now ? "Now" : failed ? "Failed" : !isReady(section) ? "Not ready" : section.status !== "audio_ready" ? "Updating" : done ? "Read"
+    const info = now ? "Now" : failed ? "Failed" : section.skipped ? "Skipped" : !isReady(section) ? "Not ready" : section.status !== "audio_ready" ? "Updating" : done ? "Read"
       : section.render.duration_s ? `${minutes(section.render.duration_s, rate())} min` : "";
-    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section) });
+    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section), get: () => getSkipped(b, String(numberOf(section)), check) });
     return [
       h("button", {
-        class: "open", type: "button", disabled: !isReady(section) && !failed, "aria-current": now ? "true" : undefined,
-        onclick: () => (failed ? menu() : start(index, section, now && !mine() ? b.progress.position_s : 0)),
+        class: "open", type: "button", disabled: !isReady(section) && !failed && !section.skipped, "aria-current": now ? "true" : undefined,
+        onclick: () => (failed || section.skipped ? menu() : start(index, section, now && !mine() ? b.progress.position_s : 0)),
       }, h("span", { class: "number" }, count(numberOf(section))), h("span", { class: "title" }, titleOf(section)), h("span", { class: "muted" }, info)),
       iconButton("more", `More for chapter ${count(numberOf(section))}`, menu),
     ];
@@ -78,6 +80,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     list.refresh();
   };
 
+  const above = h("div", {}, skippedLine(b, () => check(), reload));
   const [words, main] = [h("p", { class: "muted" }), h("div", {})];
   const say = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
   const original = originalOf(b);
@@ -101,12 +104,12 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   };
 
   header();
-  let jump = b.sections > 0 && await jumpBar(chapters, list);
+  let jump = chapters.total > 0 && await jumpBar(chapters, list);
   if (signal.aborted) return;
   screen.replaceChildren(
     bar(h("div", { class: "quick" }, quickActions(b, reload).map(toolButton)), iconButton("more", "More for this book", () => bookMenu(b, reload))),
     h("div", { class: "head" }, cover(b, 92), h("div", { class: "about" }, h("div", {}, h("h1", {}, titleLine(b.title, original)), untranslated(b), words), main)),
-    h("div", { class: "paper" }, jump, list.el));
+    h("div", { class: "paper" }, jump, above, list.el));
 
   let shown = nowId();
   let wasPlaying = player.playing;
@@ -121,7 +124,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 
   /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is
    *  small, so that is what is asked for; the chapters follow only when it changed. */
-  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.problem, work.reading]);
+  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.problem, work.reading, work.skipped?.count]);
   let checking = false;
   const check = async () => {
     if (checking || document.hidden) return;
@@ -129,12 +132,13 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state, problem, reading } = work;
+      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state, problem, reading });
+      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first });
+      above.replaceChildren(...[skippedLine(b, check, reload)].filter(Boolean));
       if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {
         const bar = await jumpBar(chapters, list);
@@ -171,10 +175,12 @@ function untranslated({ title, original_title: text, source_lang: lang }) {
     h("span", { lang }, endingIn(text, icon("copy", 14))));
 }
 
-/** Where the list opens: at the current chapter. */
+const listOf = (b) => (b.skipped?.hidden ? new Chapters(b.work_id, b.sections - b.skipped.count, { skipped: false }) : new Chapters(b.work_id, b.sections));
+
+/** Where the list opens: at the current chapter, or where the book starts. */
 async function place(b, chapters, mine) {
-  if (mine) return player.index;
-  if (!b.progress) return 0;
+  if (mine) return chapters.findSection(player.section);
+  if (!b.progress) return chapters.findSection({ ordinal: b.start ?? 1 });
   return api.section(b.progress.section_id).then(chapters.findSection).catch(() => 0);
 }
 

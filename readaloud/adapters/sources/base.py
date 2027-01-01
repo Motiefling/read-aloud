@@ -3,7 +3,7 @@ and the ``Source`` methods built on each site's parse hooks.
 
 A site module subclasses ``SiteSource`` and fills in only what is particular to it:
 ``chapter_pattern`` (which URLs are chapters), ``next_link`` (how "next chapter" looks),
-``title_fallback`` / ``clean_content`` if the selectors aren't enough, ``toc_urls`` /
+``title_fallback`` / ``clean_content`` if the selectors aren't enough, ``toc_entries`` /
 ``first_chapter_url`` for its book pages, and ``book_url`` / ``cover_url`` / ``genres`` for what
 they say about the book. No ``if domain == ...`` anywhere.
 """
@@ -122,12 +122,9 @@ class SiteSource:
         """``has_genres`` only: in the site's own words."""
         return []
 
-    def toc_urls(self, soup: BeautifulSoup, url: str) -> list[str]:
-        return []
-
     def toc_entries(self, soup: BeautifulSoup, url: str) -> list[TocEntry]:
-        """The list with titles; sites whose links carry no title keep the default."""
-        return [TocEntry(u, "") for u in self.toc_urls(soup, url)]
+        """``has_toc`` only: the links to chapters on the book page, in the order of the book."""
+        return []
 
     def full_toc_url(self, soup: BeautifulSoup, url: str) -> str | None:
         """When the book page shows only part of the list: where the complete list is."""
@@ -149,10 +146,10 @@ class SiteSource:
             return url
         if not self.capabilities.has_toc:
             raise SourceError(f"{self.id}: {url} isn't a chapter URL and the site has no table of contents")
-        urls = self.toc_urls(await self.page(url), url)
-        if not urls:
+        entries = self.toc_entries(await self.page(url), url)
+        if not entries:
             raise SourceError(f"no chapters found on {url}")
-        return urls[0]
+        return entries[0].url
 
     async def work_info(self, url: str) -> WorkInfo:
         page = self.book_url(url)
@@ -176,6 +173,8 @@ class SiteSource:
     async def table_of_contents(self, url: str) -> list[TocEntry]:
         if not self.capabilities.has_toc:
             raise SourceError(f"{self.id} has no table of contents")
+        if self.is_chapter_url(url):
+            url = self.book_url(url)
         soup = await self.page(url)
         full = self.full_toc_url(soup, url)
         if full:

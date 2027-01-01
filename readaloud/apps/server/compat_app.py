@@ -177,6 +177,7 @@ def build_deps(settings: Settings) -> ServerDeps:
                       acquire_source=acquire_source, read_link=lambda url: book_link(url, settings.scraper), acquire_delay_s=settings.scraper.request_delay_seconds,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
+                      say_titles=settings.tts.say_titles,
                       internal_token=settings.internal_api.token or None,
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
                       ready_ahead=settings.queue.ready_ahead, ready_ahead_choices=tuple(settings.queue.ready_ahead_choices),

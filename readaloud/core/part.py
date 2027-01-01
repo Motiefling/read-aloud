@@ -30,7 +30,7 @@ class Part:
         return f"{unit} {' and '.join(filter(None, [', '.join(said[:-1]), said[-1]]))}"
 
 
-def part_of(unit: str, text: str, count: int) -> Part | None:
+def part_of(unit: str, text: str, count: int, whole: str = "file") -> Part | None:
     """None: all of it. Raises ``DocumentError`` if the text can't be understood or selects nothing."""
     text = text.strip()
     if not text or text.lower() in ("all", "*"):
@@ -48,5 +48,5 @@ def part_of(unit: str, text: str, count: int) -> Part | None:
             raise DocumentError(f"“{piece[:40]}” isn’t clear. Write {unit}s like 47-55, 47- or 12, 40-44.")
         chosen.update(range(max(1, first), min(count, last) + 1))
     if not chosen:
-        raise DocumentError(f"There is nothing in that range: this file has {count} {unit}{'' if count == 1 else 's'}.")
+        raise DocumentError(f"There is nothing in that range: this {whole} has {count} {unit}{'' if count == 1 else 's'}.")
     return None if len(chosen) == count else Part(unit, tuple(sorted(chosen)))

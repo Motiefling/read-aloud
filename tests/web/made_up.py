@@ -23,7 +23,7 @@ def number(ordinal):
 
 
 def section(ordinal, audio_s=CHAPTER_S):
-    status = STATUS.get(ordinal, "audio_ready" if ordinal <= READY else "pending")
+    status = STATUS.get(ordinal, "audio_ready" if ordinal <= READY else "scraped")
     render = {"duration_s": CHAPTER_S, "audio_url": f"/silence/{audio_s}.wav?{ordinal}", "alignment": "none"}
     return {"id": f"s{ordinal}", "work_id": WORK, "ordinal": ordinal, "number": number(ordinal), "title": "第一章",
             "title_translated": f"Chapter {number(ordinal)}: Lantern {ordinal}", "status": status,
@@ -69,7 +69,8 @@ class Server:
     def __init__(self, page, at=1126, position=848, audio_s=CHAPTER_S, speed=2.0):
         self.sent, self.read, self.audio_s, self.tags = [], [1, 2], audio_s, ["urban"]
         self.catalog_tags = ["chinese"]
-        self.timed = True
+        self.timed, self.left_out = True, None
+        self.hidden = 0    # how many chapters at the start a list without the skipped ones leaves out
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
         self.progress = at and {"section_id": f"s{at}", "number": number(at), "position_s": position, "speed": speed,
@@ -102,7 +103,7 @@ class Server:
         req, url = route.request, urlparse(route.request.url)
         path = url.path
         body = json.loads(req.post_data) if req.post_data else None
-        counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "pending": TOTAL - READY + len(STATUS) - len(self.ready)}
+        counts = {"audio_ready": READY - len(STATUS) + len(self.ready), "scraped": TOTAL - READY + len(STATUS) - len(self.ready)}
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
                 "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],
@@ -113,8 +114,9 @@ class Server:
         if path.endswith("/sections"):
             q = parse_qs(url.query)
             offset, limit = int(q["offset"][0]), int(q["limit"][0])
-            found = [self.section(o) for o in range(offset + 1, min(TOTAL, offset + limit) + 1)]
-            return route.fulfill(json={"work_id": WORK, "total": TOTAL, "offset": offset, "limit": limit, "sections": found})
+            out = self.hidden if q.get("skipped") == ["false"] else 0
+            found = [self.section(o) for o in range(out + offset + 1, min(TOTAL, out + offset + limit) + 1)]
+            return route.fulfill(json={"work_id": WORK, "total": TOTAL - out, "offset": offset, "limit": limit, "sections": found})
         if m := re.search(r"/sections/s(\d+)$", path):
             return route.fulfill(json=self.section(int(m[1])))
         if path.endswith("/catalog/tags"):
@@ -132,7 +134,7 @@ class Server:
         if path == f"/api/v2/works/{WORK}":
             return route.fulfill(json={**work, "entry": entry})
         if path.endswith("/text"):
-            return route.fulfill(json=text(self.timed))
+            return route.fulfill(json={**text(self.timed), "left_out": self.left_out})
         if path == "/api/v2/queue":
             item = {**work, "work_id": WORK, "position": 1, "paused": False, "to_do": 0, "soon": 0, "for_others": False, "ahead": None}
             return route.fulfill(json=[{**item, "status_counts": {"scraped": TOTAL}, "to_do": TOTAL}, item, {**item, "paused": True}])

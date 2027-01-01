@@ -15,7 +15,7 @@ expect = sync_api.expect
 def _work(id, title, original, sections, ready, lang="zh"):
     return {"id": id, "title": title, "original_title": original, "source_lang": lang, "target_lang": "en",
             "kind": "web_serial", "author": None, "acquire_state": "done", "sections": sections,
-            "status_counts": {"audio_ready": ready, "pending": sections - ready}, "in_queue": False,
+            "status_counts": {"audio_ready": ready, "scraped": sections - ready}, "in_queue": False,
             "visibility": "catalog", "added_by_me": True, "in_library": True}
 
 

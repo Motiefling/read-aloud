@@ -22,3 +22,19 @@ def test_as_far_into_the_chapter_when_the_sentences_cannot_be_matched():
 
 def test_without_lengths_the_place_stays():
     assert same_place(15, None, None, (None, 40)) == 15
+
+
+def titled(*lengths):
+    d = doc(*lengths)
+    d["sentences"][0]["block_id"] = "title"
+    for i, s in enumerate(d["sentences"][1:]):
+        s["block_id"] = f"b{i}"
+    return d
+
+
+def test_a_narration_that_says_the_title_and_one_that_does_not():
+    assert same_place(5, doc(10, 10), titled(3, 4, 20), (20, 27)) == 5          # halfway the first sentence
+    assert same_place(5, titled(3, 4, 20), doc(10, 10), (27, 20)) == 5
+    assert same_place(2, titled(3, 4, 20), doc(10, 10), (27, 20)) == 0          # still in the title
+    assert same_place(0, doc(10, 10), titled(3, 4, 20), (20, 27)) == 0          # not begun: the title is heard too
+    assert same_place(2, titled(3, 4, 20), titled(6, 4, 20), (27, 30)) == 4

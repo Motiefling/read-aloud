@@ -82,7 +82,7 @@ async def request_novel(request: NovelRequest, http: Request):
             if existing is None:
                 start_narration(s, d, uid, novel_id, now)
             s.acquire.request(novel_id, remaining=request.max_chapters, start_url=start_url,
-                              requested_by=uid, now=now, compat_job_id=job_id)
+                              requested_by=uid, now=now, compat_job_id=job_id, start_number=request.start_number)
     log.info("Launching scrape task for novel %s (%s)", novel_id, start_url)
     if d.acquire_source is not None:
         d.acquire_wake()
