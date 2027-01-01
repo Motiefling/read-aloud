@@ -1498,3 +1498,31 @@ This changes decision 7, which made every tag personal: after D44 each person co
 **Rejected:** translating genres with the model (a dozen fixed words need no GPU, and would vary), and working the kind out when tags are shown (then it couldn't be taken off or changed like the others).
 
 **Tests:** `tests/unit/core/test_given_tags.py`, `tests/unit/sources/test_work_info.py`, `tests/compat/test_catalog_tags.py`, `tests/compat/test_acquire_pool.py`, `tests/compat/test_uploads.py`, with SQLite 3.45.1.
+
+### D51 (2027-01-01): Stories from AO3 by their link
+
+**Asked by Port:** paste the link to a story on archiveofourown.org and it lands on the shelf like any other book. Most are in English, so most need no translation.
+
+- **Any link into a story is the story,** from its first chapter: the link of a chapter, of a collection, or of another address of the site. Sites can now say what a link means before anything is fetched
+  (`BookLink`: the book's own address, its kind, its likely language). A series or an author's page is refused in the add sheet, with words, and adds nothing.
+- **The page says the language** (capability `tells_language`). English is narrated as it is, through the same gate as uploads; Chinese is translated first; any other language is refused with its name. Until the
+  language is known no chapter is fetched, so nothing is sent to the wrong stage.
+- **Only the story is narrated:** no summaries and no author's notes, neither before nor after a chapter. Paragraphs are read from the HTML (`sources/prose.py`), since words in italics would otherwise each be a line.
+- **A chapter longer than `uploads.max_chapter_chars` is cut into parts,** as in files, because one chapter is one audio file and stories of one very long chapter are common there. This holds for every site.
+- **Stories that can't be had** (only for people with an account, not revealed yet, deleted, another language) fail at once instead of after three tries, and the book's page says why (`problem`). Retry asks again.
+  A refusal is a failed request without a failed attempt, so this needs no migration.
+
+**Being a good guest.** AO3's robots.txt keeps programs out of `/downloads/` and the searches, so the ready-made EPUB isn't used, although one request would do. Chapter pages are allowed: they are read one
+at a time, at least 5 seconds apart (`request_delay_seconds` of the site), under this project's own user agent, and each only once. The organization behind AO3 says it limits requests to hinder large-scale
+scraping and has no policy against responsible collection ([2023 statement](https://www.transformativeworks.org/ai-and-data-scraping-on-the-archive/)). When a site answers 429 or 503 it is now left alone for as long
+as it asks (at least a minute, twice as long each time, given up after six), and other books go on meanwhile. Before, three quick tries were used up within seconds. This holds for every site fetched without a browser.
+
+**Also changed:** "Check for new chapters" asks the site's adapter instead of the first app's scraper, which doesn't know AO3.
+
+**Defaults nobody has confirmed:** stories go in the catalog, as everything from the web does, whatever their rating; they are tagged "fan fiction"; fandoms and ratings don't become tags; 25 chapters are kept ready.
+
+**Not built:** signing in, whole series at once, noticing that an author rewrote a chapter.
+
+**To switch it on,** the server's own config needs the `archiveofourown.org` entry from `config.yaml.example`. Without it nothing changes.
+
+**Tests:** `tests/unit/sources/test_ao3.py`, `tests/unit/sources/test_pace.py`, `tests/compat/test_ao3.py`, on made-up pages with the site's markup.

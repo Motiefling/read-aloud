@@ -11,9 +11,10 @@ from fastapi.responses import FileResponse
 from .....adapters.persistence.sqlite.compat_store import CompatWorkState
 from .....base.ids import new_id
 from .....base.models import Work, WorkSource
-from .....base.vocab import AcquireState, WorkKind
+from .....base.vocab import AcquireState
 from .....core.catalog import default_visibility
 from .....core.given_tags import kind_tags
+from .....core.ports.source import SourceRefused
 from .....core.sources.identity import canonical_url, source_of
 from .....core.tags import clean_tags
 from ...book_info import UNTITLED
@@ -44,9 +45,14 @@ async def request_novel(request: NovelRequest, http: Request):
     now = d.now()
     job_id = new_id()
     uid = user_id(http)
+    try:
+        link = d.read_link(request.url)
+    except SourceRefused as e:
+        raise HTTPException(400, str(e)) from None
+    site, identity = source_of(link.address, d.site_aliases), canonical_url(link.address, d.site_aliases)
+    start_url = request.start_chapter_url or link.address
     with d.store.session() as s:
-        existing = s.works.find_by_source(source_of(request.url, d.site_aliases),
-                                          canonical_url(request.url, d.site_aliases))
+        existing = s.works.find_by_source(site, identity)
         if existing is not None and d.acquire_source is not None and s.library.entry(uid, existing.id) is None                 and s.works.last_section(existing.id) is not None:
             s.library.ensure_user(uid, now)
             s.library.ensure_entry(uid, existing.id, now)
@@ -56,12 +62,11 @@ async def request_novel(request: NovelRequest, http: Request):
         if existing is None:
             s.library.ensure_user(uid, now)                    # added_by references users
             s.works.save_work(Work(id=novel_id, title=request.title or UNTITLED,
-                                   source_lang=d.legacy_source_lang, kind=WorkKind.WEB_SERIAL,
+                                   source_lang=link.language or d.legacy_source_lang, kind=link.kind,
                                    acquire_state=AcquireState.PENDING, created_at=now, updated_at=now,
-                                   visibility=default_visibility(WorkKind.WEB_SERIAL), added_by=uid))
-            s.works.add_source(WorkSource(novel_id, source_of(request.url, d.site_aliases),
-                                          canonical_url(request.url, d.site_aliases), request.url))
-            give_tags(s, novel_id, kind_tags(WorkKind.WEB_SERIAL))
+                                   visibility=default_visibility(link.kind), added_by=uid))
+            s.works.add_source(WorkSource(novel_id, site, identity, link.address))
+            give_tags(s, novel_id, kind_tags(link.kind))
             s.compat.save_state(CompatWorkState(novel_id))
         elif d.acquire_source is not None and s.works.last_section(novel_id) is None:      # a failed one is on its way again
             s.works.save_work(replace(existing, acquire_state=AcquireState.PENDING))
@@ -75,9 +80,8 @@ async def request_novel(request: NovelRequest, http: Request):
             s.library.ensure_entry(uid, novel_id, now)
             if existing is None:
                 start_narration(s, d, uid, novel_id, now)
-            s.acquire.request(novel_id, remaining=request.max_chapters, start_url=request.start_chapter_url or request.url,
+            s.acquire.request(novel_id, remaining=request.max_chapters, start_url=start_url,
                               requested_by=uid, now=now, compat_job_id=job_id)
-    start_url = request.start_chapter_url or request.url
     log.info("Launching scrape task for novel %s (%s)", novel_id, start_url)
     if d.acquire_source is not None:
         d.acquire_wake()

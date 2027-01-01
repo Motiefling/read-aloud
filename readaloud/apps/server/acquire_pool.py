@@ -17,25 +17,34 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from dataclasses import replace
 from typing import Callable
 
 from ...base.ids import content_hash, new_id
 from ...base.models import Section, SectionDoc, StageRecord, TextLayer
 from ...base.vocab import AcquireState, Stage, StageState
-from ...core.ports.source import Source
+from ...core.ports.document import DocumentSection
+from ...core.ports.source import SiteBusy, Source, SourceError, SourceRefused
 from ...core.stages import normalize
+from ...core.stages.validate import gate_source
+from ...core.uploads import parts
 from .book_info import fill_in, incomplete
 from .deps import ServerDeps
+from .narration import queue_render, speech_rules
 
 log = logging.getLogger(__name__)
 ACQUIRE_VERSION = "acquire/1"
 MAX_FAILURES = 3
+MAX_RESTS = 6            # a busy site is left alone longer each time, more than half an hour in all
 
 
 class AcquirePool:
     def __init__(self, d: ServerDeps, source_for: Callable[[str], Source], *, delay_s: float = 1.5,
-                 idle_s: float = 10.0, sleep=asyncio.sleep) -> None:
+                 idle_s: float = 10.0, sleep=asyncio.sleep, clock=time.monotonic) -> None:
         self.d, self.source_for, self.delay_s, self.idle_s, self.sleep = d, source_for, delay_s, idle_s, sleep
+        self.clock = clock
+        self.resting: dict[str, tuple[float, int]] = {}            # work id -> (until when its site is left alone, how often so far)
         self.wakeup = asyncio.Event()
         self.stopping = False
         self.to_complete: list[tuple[str, str]] | None = None      # not looked up yet
@@ -56,11 +65,19 @@ class AcquirePool:
 
     async def run_once(self) -> bool:
         with self.d.store.session() as s:
-            req = s.acquire.next_pending()
+            req = s.acquire.next_pending([w for w, (until, _) in self.resting.items() if until > self.clock()])
         if req is None:
             return False
         try:
             await self._run(req)
+            self.resting.pop(req.work_id, None)
+        except SourceRefused as e:
+            log.info("%s can't be had: %s", req.work_id, e)
+            self.resting.pop(req.work_id, None)
+            with self.d.store.session() as s:
+                self._finish(s, req, "failed", str(e), refused=True)
+        except SiteBusy as e:
+            self._rest(req, e)
         except Exception as e:
             log.warning("acquire for %s failed: %s", req.work_id, e)
             with self.d.store.session() as s:
@@ -69,6 +86,19 @@ class AcquirePool:
                     self._finish(s, req, "failed", str(e))
             await self.sleep(self.delay_s * 4)
         return True
+
+    def _rest(self, req, e: SiteBusy) -> None:
+        """Not a failed attempt: the other books go on meanwhile."""
+        times = self.resting.get(req.work_id, (0.0, 0))[1] + 1
+        if times > MAX_RESTS:
+            del self.resting[req.work_id]
+            with self.d.store.session() as s:
+                s.acquire.failed_attempt(req.work_id, str(e), self.d.now())
+                self._finish(s, req, "failed", str(e))
+            return
+        wait = e.retry_after_s * 2 ** (times - 1)
+        self.resting[req.work_id] = (self.clock() + wait, times)
+        log.info("%s waits %.0f s: %s", req.work_id, wait, e)
 
     async def complete_one(self) -> bool:
         """One book's missing title, original title, cover or genre; False when every such book has been tried."""
@@ -85,16 +115,19 @@ class AcquirePool:
         try:
             if await fill_in(self.d, source, work_id):
                 await self.sleep(self.delay_s)
+        except SourceError as e:
+            log.info("no book page for %s: %s", work_id, e)
         finally:
             await source.close()
         return True
 
-    def _finish(self, s, req, state: str, error: str | None = None) -> None:
+    def _finish(self, s, req, state: str, error: str | None = None, *, refused: bool = False) -> None:
         now = self.d.now()
+        if refused:
+            s.acquire.forget_failures(req.work_id)
         s.acquire.finish(req.work_id, state, now, error)
         work = s.works.get_work(req.work_id)
         if work is not None:
-            from dataclasses import replace
             s.works.save_work(replace(work, acquire_state=AcquireState.FAILED if state == "failed" else AcquireState.DONE,
                                       updated_at=now))
         if s.compat.state(req.work_id).queue_activity == "scraping":
@@ -120,6 +153,8 @@ class AcquirePool:
         try:
             if await fill_in(self.d, source, work.id):
                 await self.sleep(self.delay_s)
+            with self.d.store.reading() as s:
+                work = s.works.get_work(work.id) or work          # its page may have said which language it is in
             if last is None:
                 url = await source.first_chapter_url(start)
             elif req.start_url and source.is_chapter_url(req.start_url):   # "add chapters from this URL"
@@ -155,6 +190,13 @@ class AcquirePool:
             await source.close()
 
     def _store(self, s, work, page) -> None:
+        """One chapter of the site. A very long one is cut into parts, like a file's: each is one audio file."""
+        lines = tuple(line for line in page.text.splitlines() if line.strip())
+        cut = parts(DocumentSection(lines, page.title), self.d.uploads.max_chapter_chars)
+        for part in cut if len(cut) > 1 else [None]:
+            self._store_section(s, work, page if part is None else replace(page, title=part.title, text="\n".join(part.paragraphs)))
+
+    def _store_section(self, s, work, page) -> None:
         now = self.d.now()
         last = s.works.last_section(work.id)
         ordinal = s.works.next_ordinal(work.id)
@@ -164,7 +206,14 @@ class AcquirePool:
         blocks = normalize.blocks_from_text(page.text, ordinal)
         doc = SectionDoc(work_id=work.id, section_id=sec.id, source=TextLayer(lang=work.source_lang, blocks=blocks),
                          meta={"from": "acquire", "url": page.url})
-        self.d.files.write_doc(doc)
+        speech_hash = None
+        if work.needs_translation:
+            self.d.files.write_doc(doc)
+        else:
+            outcome, records = gate_source(self.d.files, doc, speech_rules(s, work.id), now, cfg=self.d.validation)
+            if not outcome.passed:
+                raise SourceRefused("A word fix for all books puts Chinese or pinyin into this one, which can’t be narrated.")
+            speech_hash = outcome.speech_hash
         key = self.d.files.doc_key(work.id, sec.id)
         raw_hash = content_hash(page.text)
         blocks_hash = content_hash([[b.id, b.text] for b in blocks])
@@ -176,8 +225,15 @@ class AcquirePool:
                                          input_hash=raw_hash, config_hash=content_hash(normalize.VERSION),
                                          output_hash=blocks_hash, output_key=key, updated_at=now,
                                          detail={"blocks": len(blocks)}))
+        if speech_hash is not None:
+            for r in records:
+                s.works.record_stage(r)
         st = s.compat.state(work.id)
         from .routes.compat.common import CompatWorkState
         s.compat.save_state(CompatWorkState(work.id, st.total_chapters + 1, st.processed_chapters, st.queue_activity))
-        if s.queue.entry(work.id) is not None:
+        if s.queue.entry(work.id) is None:
+            return
+        if speech_hash is not None:
+            queue_render(s, self.d, work, sec, speech_hash, now)
+        else:
             s.queue.enqueue(sec.id, Stage.TRANSLATE, now, input_hash=blocks_hash, config_hash=content_hash(ACQUIRE_VERSION))

@@ -8,23 +8,36 @@ import hashlib
 import re
 from pathlib import Path
 
+from ...core.ports.source import SourceError
 from .download import download
+from .pace import Pace, asked_to_wait
+
+
+class PageGone(SourceError):
+    """404 or 410."""
 
 
 class HttpFetcher:
-    def __init__(self, user_agent: str, encoding: str | None = None, timeout_s: float = 30.0) -> None:
+    def __init__(self, user_agent: str, encoding: str | None = None, timeout_s: float = 30.0,
+                 pace: Pace | None = None) -> None:
         import httpx
-        self.encoding = encoding
+        self.encoding, self.pace = encoding, pace or Pace()
         self.client = httpx.AsyncClient(headers={"User-Agent": user_agent}, follow_redirects=True, timeout=timeout_s)
 
     async def get(self, url: str, referer: str | None = None) -> str:
+        await self.pace.turn()
         r = await self.client.get(url, headers={"Referer": referer} if referer else None)
+        if r.status_code in (429, 503):
+            raise self.pace.rest(asked_to_wait(r.headers.get("retry-after")))
+        if r.status_code in (404, 410):
+            raise PageGone(f"HTTP {r.status_code} for {url}")
         r.raise_for_status()
         if self.encoding:
             return r.content.decode(self.encoding, errors="replace")
         return r.text
 
     async def get_bytes(self, url: str, max_bytes: int) -> bytes:
+        await self.pace.turn()
         return await download(self.client, url, max_bytes)
 
     async def close(self) -> None:

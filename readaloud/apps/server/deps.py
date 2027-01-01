@@ -15,6 +15,7 @@ from ...base.clock import Clock, SystemClock, format_ts
 from ...base.config import UploadSettings
 from ...base.models import VoicePreset
 from ...core.ports.document import Document, DocumentReader
+from ...core.ports.source import BookLink
 from ...core.validation import ValidationConfig
 from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
@@ -43,6 +44,7 @@ class ServerDeps:
     translate_config: dict[str, Any] = field(default_factory=dict)   # stage config snapshot sent with leases
     validation: ValidationConfig = field(default_factory=ValidationConfig)
     acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
+    read_link: Callable[[str], BookLink] = BookLink      # what a link's site says about it; raises SourceRefused
     acquire_delay_s: float = 1.5
     acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}, "seen": {}})   # gaming mode (F)

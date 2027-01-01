@@ -12,6 +12,7 @@ from ..base.vocab import WorkKind
 
 _KINDS = {
     WorkKind.WEB_SERIAL: "light novel",
+    WorkKind.AO3: "fan fiction",
     WorkKind.UPLOAD_EPUB: "epub",
     WorkKind.UPLOAD_MOBI: "mobi",
     WorkKind.UPLOAD_PDF: "pdf",

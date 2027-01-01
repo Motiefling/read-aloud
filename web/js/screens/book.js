@@ -129,12 +129,12 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state, reading } = work;
+      const { sections, status_counts, acquire_state, problem, reading } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state, reading });
+      Object.assign(b, { sections, status_counts, acquire_state, problem, reading });
       if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {
         const bar = await jumpBar(chapters, list);

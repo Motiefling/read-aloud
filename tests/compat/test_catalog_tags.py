@@ -157,7 +157,8 @@ def test_0011_gives_the_books_that_are_there_the_tag_for_their_kind(tmp_path):
 
 def test_a_kind_has_the_same_tag_in_0011_as_for_a_new_book():
     of_0011 = importlib.import_module("readaloud.adapters.persistence.sqlite.migrations.0011_given_tags").KINDS
-    assert {k.value: kind_tags(k)[0] for k in WorkKind if kind_tags(k)} == of_0011
+    later = {WorkKind.AO3}                # no book was of this kind yet when 0011 ran
+    assert {k.value: kind_tags(k)[0] for k in WorkKind if kind_tags(k) and k not in later} == of_0011
 
 
 def test_a_given_tag_that_was_taken_off_stays_off(api):

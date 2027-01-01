@@ -11,7 +11,7 @@ Track progress and planned features on the [Trello board](https://trello.com/b/T
 The full end-to-end pipeline is working: scrape → translate → TTS → audio.
 
 **Working:**
-- **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com), with site aliases and an optional headless-browser fetcher for sites with bot protection
+- **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com, and archiveofourown.org for stories in English or Chinese), with site aliases and an optional headless-browser fetcher for sites with bot protection
 - **Translation** — Qwen 2.5 7B Instruct via HuggingFace Transformers, with Traditional→Simplified Chinese conversion (OpenCC) and an Opus-MT safety net for any Chinese the model leaves untranslated
 - **TTS** — Kokoro (`kokoro` package) with 25 English voices (American and British, male and female), voice preview, and voice selection via API
 - **User-managed find/replace** — two scopes: pre-translation rules rewrite the Chinese source before Qwen sees it (handy for pinning English placeholders so Qwen passes them through verbatim); post-translation rules rewrite the English output before Kokoro reads it (handy for fixing TTS mispronunciations like `feng shui → fĕng shwā'`). Each rule can be scoped to one novel or set as global. Whole-word case-insensitive matching for the post rules; plain longest-first substring for the pre rules.
@@ -85,6 +85,7 @@ Settings are read from `config.yaml` by default. Set the `READ_ALOUD_CONFIG` env
 Each entry under `scraper.sites` is keyed by the site's canonical domain (without `www.`). Profiles can set `content_selector`, `title_selector`, `next_page_selector`, `encoding`, and `notes`. The scraper also has site-specific code keyed on the canonical domain, so a new site may need changes in `app/pipeline/scraper.py` as well as a profile.
 
 - `aliases` — other domains that are the same site (mirrors, regional domains). They resolve to the canonical profile, including its site-specific code.
+- `request_delay_seconds` — the least time between two requests to this site, if it wants more than the general delay (new server only).
 - `use_browser` — fetch pages with headless Chromium through Playwright instead of httpx. Needed for sites with Cloudflare or bot challenges. `browser_wait_time` sets the milliseconds to wait for JavaScript after the page loads.
 
 Playwright needs its browser installed on the machine that scrapes (the server, see below): `python -m playwright install --with-deps chromium`.

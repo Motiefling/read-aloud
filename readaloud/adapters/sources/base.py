@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import replace
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
 from ...base.config import ScraperSettings, SiteProfile
 from ...core.covers import MAX_BYTES
-from ...core.ports.source import ChapterPage, SourceCapabilities, SourceError, TocEntry, WorkInfo
+from ...core.ports.source import BookLink, ChapterPage, SourceCapabilities, SourceError, TocEntry, WorkInfo
 from .fetch import BrowserFetcher, HttpFetcher
+from .pace import pace_of
 
 
 class SiteSource:
@@ -29,18 +31,20 @@ class SiteSource:
 
     def __init__(self, profile: SiteProfile, scraper: ScraperSettings, fetcher=None) -> None:
         self.profile, self.scraper = profile, scraper
-        self.capabilities = SourceCapabilities(needs_browser=profile.use_browser or self.declared.needs_browser,
-                                               has_toc=self.declared.has_toc,
-                                               paginated_chapters=self.declared.paginated_chapters,
-                                               has_cover=self.declared.has_cover,
-                                               has_genres=self.declared.has_genres)
+        self.capabilities = replace(self.declared, needs_browser=profile.use_browser or self.declared.needs_browser)
         self.fetcher = fetcher or (BrowserFetcher(scraper.user_agent, profile.browser_wait_time)
-                                   if self.capabilities.needs_browser else HttpFetcher(scraper.user_agent, profile.encoding))
+                                   if self.capabilities.needs_browser else HttpFetcher(scraper.user_agent, profile.encoding,
+                                                    pace=pace_of(self.id, profile.request_delay_seconds)))
 
     # ---------------- identity ----------------
     def matches(self, url: str) -> bool:
         host = urlparse(url).netloc.lower().removeprefix("www.")
         return host == self.id or host in self.profile.aliases
+
+    @classmethod
+    def book_link(cls, url: str) -> BookLink:
+        """Raises ``SourceRefused`` if this can't be a book."""
+        return BookLink(url)
 
     def is_chapter_url(self, url: str) -> bool:
         return bool(self.chapter_pattern.search(url))
@@ -50,7 +54,9 @@ class SiteSource:
         return BeautifulSoup(html, "lxml")
 
     def parse_chapter(self, html: str, url: str) -> ChapterPage:
-        soup = self.soup(html)
+        return self.chapter(self.soup(html), url)
+
+    def chapter(self, soup: BeautifulSoup, url: str) -> ChapterPage:
         title = self.parse_title(soup)
         next_url = self.parse_next(soup, url)
         return ChapterPage(url=url, title=title, text=self.parse_content(soup, url), next_url=next_url)
@@ -72,7 +78,11 @@ class SiteSource:
         if el is None:
             raise SourceError(f"content element {self.profile.content_selector!r} not found at {url}")
         self.clean_content(el)
-        return el.get_text(separator="\n", strip=True)
+        return self.text_of(el)
+
+    def text_of(self, element) -> str:
+        """One paragraph per line."""
+        return element.get_text(separator="\n", strip=True)
 
     def clean_content(self, element) -> None:
         pass
@@ -123,13 +133,23 @@ class SiteSource:
         """When the book page shows only part of the list: where the complete list is."""
         return None
 
+    def author(self, soup: BeautifulSoup) -> str | None:
+        return None
+
+    def language(self, soup: BeautifulSoup) -> str | None:
+        """``tells_language`` only."""
+        return None
+
     # ---------------- Source ----------------
+    async def page(self, url: str, referer: str | None = None) -> BeautifulSoup:
+        return self.soup(await self.fetcher.get(url, referer=referer) if referer else await self.fetcher.get(url))
+
     async def first_chapter_url(self, url: str) -> str:
         if self.is_chapter_url(url):
             return url
         if not self.capabilities.has_toc:
             raise SourceError(f"{self.id}: {url} isn't a chapter URL and the site has no table of contents")
-        urls = self.toc_urls(self.soup(await self.fetcher.get(url)), url)
+        urls = self.toc_urls(await self.page(url), url)
         if not urls:
             raise SourceError(f"no chapters found on {url}")
         return urls[0]
@@ -138,28 +158,29 @@ class SiteSource:
         page = self.book_url(url)
         if self.is_chapter_url(page):
             return WorkInfo()
-        soup = self.soup(await self.fetcher.get(page))
+        soup = await self.page(page)
         return WorkInfo(self.book_title(soup), self.cover_url(soup, page) if self.capabilities.has_cover else None,
-                        tuple(self.genres(soup)) if self.capabilities.has_genres else ())
+                        tuple(self.genres(soup)) if self.capabilities.has_genres else (),
+                        self.author(soup), self.language(soup) if self.capabilities.tells_language else None)
 
     async def fetch_cover(self, cover_url: str) -> bytes:
         await asyncio.sleep(self.scraper.request_delay_seconds)      # the book page was just fetched
         return await self.fetcher.get_bytes(cover_url, MAX_BYTES)
 
     async def fetch_chapter(self, url: str) -> ChapterPage:
-        return self.parse_chapter(await self.fetcher.get(url), url)
+        return self.chapter(await self.page(url), url)
 
     async def next_chapter_url(self, url: str) -> str | None:
-        return self.parse_next(self.soup(await self.fetcher.get(url)), url)
+        return self.parse_next(await self.page(url), url)
 
     async def table_of_contents(self, url: str) -> list[TocEntry]:
         if not self.capabilities.has_toc:
             raise SourceError(f"{self.id} has no table of contents")
-        soup = self.soup(await self.fetcher.get(url))
+        soup = await self.page(url)
         full = self.full_toc_url(soup, url)
         if full:
             await asyncio.sleep(self.scraper.request_delay_seconds)
-            soup = self.soup(await self.fetcher.get(full, referer=url))    # funs.me returns to the referrer
+            soup = await self.page(full, referer=url)    # funs.me returns to the referrer
         entries = self.toc_entries(soup, url)       # links resolve against the work's own book URL
         if not entries:
             raise SourceError(f"no chapters found on {full or url}")

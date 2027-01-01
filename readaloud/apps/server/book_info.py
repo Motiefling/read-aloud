@@ -8,7 +8,9 @@ from dataclasses import replace
 
 from ...core.covers import MAX_BYTES, picture_type
 from ...core.given_tags import genre_tags, has_genre
+from ...core.ports.source import SourceError, SourceRefused
 from ...core.titles import needs_english
+from ...core.uploads import unsupported
 from .deps import ServerDeps
 from .give_tags import give_tags
 
@@ -37,19 +39,29 @@ def incomplete(d: ServerDeps) -> list[tuple[str, str]]:
 
 
 async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
-    """True if the site was asked. A site that fails here doesn't stop the chapters."""
+    """True if the site was asked. A site that fails here doesn't stop the chapters, unless it is the one to say which
+    language they are in."""
     with d.store.reading() as s:
         work, known = s.works.get_work(work_id), s.works.sources(work_id)
         plain = not has_genre(s.works.given_tags(work_id).get(work_id, ()))
+        unread = s.works.last_section(work_id) is None
     can = source.capabilities
-    if work is None or not known or not (_title_missing(work) or _original_missing(work)
+    ask_language = can.tells_language and unread
+    if work is None or not known or not (ask_language or _title_missing(work) or _original_missing(work)
                                          or (work.cover_key is None and can.has_cover) or (plain and can.has_genres)):
         return False
     try:
         info = await source.work_info(known[0].added_url or known[0].identity)
     except Exception as e:
+        if ask_language:
+            raise
         log.warning("no book page for %s: %s", work_id, e)
         return True
+    if ask_language:
+        if info.language is None:
+            raise SourceError("the page doesn't say which language the book is in")
+        if (why := unsupported(info.language, d.uploads.languages)) is not None:
+            raise SourceRefused(why)
     cover_key = None
     if info.cover_url and work.cover_key is None:
         try:
@@ -59,12 +71,16 @@ async def fill_in(d: ServerDeps, source, work_id: str) -> bool:
     with d.store.session() as s:
         work = s.works.get_work(work_id)                 # it may have been renamed or removed meanwhile
         if work is not None:
+            if ask_language:
+                work = replace(work, source_lang=info.language)
             named = {}
             if info.title and _title_missing(work):
-                named = {"title": info.title, "original_title": work.original_title or info.title}
+                named = {"title": info.title, "original_title": work.original_title or (info.title if work.needs_translation else None)}
             elif _original_missing(work) and needs_english(info.title, None):    # not the title of an error page
                 named = {"original_title": info.title}
-            if named or cover_key:
+            if info.author and not work.author:
+                named["author"] = info.author
+            if named or cover_key or ask_language:
                 s.works.save_work(replace(work, cover_key=work.cover_key or cover_key, updated_at=d.now(), **named))
             genres = genre_tags(info.genres)
             give_tags(s, work_id, genres)

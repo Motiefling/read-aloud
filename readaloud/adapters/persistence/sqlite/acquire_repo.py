@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 
@@ -33,9 +35,11 @@ class SqliteAcquireRepository:
             "compat_job_id = excluded.compat_job_id, updated_at = excluded.updated_at",
             (work_id, remaining, start_url, requested_by, compat_job_id, now, now))
 
-    def next_pending(self) -> AcquireRequest | None:
-        r = self.con.execute("SELECT * FROM acquire_requests WHERE state = 'pending' ORDER BY updated_at, work_id "
-                             "LIMIT 1").fetchone()
+    def next_pending(self, not_now: Iterable[str] = ()) -> AcquireRequest | None:
+        """``not_now``: works to leave out."""
+        r = self.con.execute("SELECT * FROM acquire_requests WHERE state = 'pending' "
+                             "AND work_id NOT IN (SELECT value FROM json_each(?)) ORDER BY updated_at, work_id "
+                             "LIMIT 1", (json.dumps(list(not_now)),)).fetchone()
         return self._row(r) if r else None
 
     def get(self, work_id: str) -> AcquireRequest | None:
@@ -50,6 +54,16 @@ class SqliteAcquireRepository:
     def finish(self, work_id: str, state: str, now: str, error: str | None = None) -> None:
         self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
                          (state, error, now, work_id))
+
+    def refusal(self, work_id: str) -> str | None:
+        """Why the site won't give this work, for the people who want it. A refusal ends a request without a failed attempt;
+        what went wrong in attempts is for the log."""
+        r = self.con.execute("SELECT last_error FROM acquire_requests WHERE work_id = ? AND state = 'failed' AND failures = 0",
+                             (work_id,)).fetchone()
+        return r["last_error"] if r else None
+
+    def forget_failures(self, work_id: str) -> None:
+        self.con.execute("UPDATE acquire_requests SET failures = 0 WHERE work_id = ?", (work_id,))
 
     def failed_attempt(self, work_id: str, error: str, now: str) -> int:
         self.con.execute("UPDATE acquire_requests SET failures = failures + 1, last_error = ?, updated_at = ? "

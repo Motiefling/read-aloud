@@ -10,6 +10,7 @@ from ...base.models import Work, WorkSource
 from ...base.vocab import AcquireState, Visibility, WorkKind
 from ...core.catalog import can_see, default_visibility
 from ...core.given_tags import kind_tags
+from ...core.ports.source import BookLink, SourceRefused
 from ...core.ports.works import Bookmark
 from ...core.sources.identity import bookmark_url, canonical_url, source_of
 from ...core.tags import joined
@@ -69,6 +70,11 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
     site, hosts = source_of(url, d.site_aliases), d.known_hosts
     if d.acquire_source is None or (hosts and site not in hosts):
         return False
+    try:
+        link = d.read_link(url)
+    except SourceRefused:                                # the site is known by now, but this is no book of it
+        return False
+    url = link.address
     identity, full = canonical_url(url, d.site_aliases), bookmark_url(url, d.site_aliases)
     same = s.works.find_by_source(site, identity)
     if same is None:
@@ -85,8 +91,18 @@ def try_again(s, d: ServerDeps, uid: str, work_id: str, now: str) -> bool | None
         s.library.remove_entry(uid, work_id, now)
         try_again(s, d, uid, same.id, now)               # it may have failed too
         return True
-    _fetch(s, d, uid, work, url, now)
+    _fetch(s, d, uid, _as(s, work, link), url, now)
     return True
+
+
+def _as(s, work: Work, link: BookLink) -> Work:
+    """A bookmark is taken for a web novel, whatever its site has."""
+    if work.kind is link.kind:
+        return work
+    wrong = kind_tags(work.kind)
+    s.works.set_tags(work.id, [t for t in s.works.tags(work.id).get(work.id, []) if t not in wrong])
+    give_tags(s, work.id, kind_tags(link.kind))
+    return replace(work, kind=link.kind, source_lang=link.language or work.source_lang)
 
 
 def _fetch(s, d: ServerDeps, uid: str, work: Work, url: str, now: str) -> None:

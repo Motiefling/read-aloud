@@ -2,8 +2,11 @@
 
 import json
 import re
+from dataclasses import replace
 
 import pytest
+
+from readaloud.base.vocab import AcquireState
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -175,3 +178,15 @@ def test_the_real_cover_shows_and_a_broken_one_leaves_the_stitched_book(page, si
     for title in ("Investiture of the Gods", "On Liberty"):
         expect(book(title).locator("img")).to_have_count(0)
         expect(book(title).locator(".slip")).to_be_visible()
+
+
+def test_a_book_its_site_wont_give_says_why(page, site):
+    url, why = "https://funs.me/book/987.html", "Only people signed in there can read this."
+    work_id = page.request.post(f"{site}/api/novels", data={"url": url}).json()["novel_id"]
+    page.goto(f"{site}/#/book/{work_id}")
+    page.get_by_text("Getting chapters").wait_for()
+    with site.deps.store.session() as s:
+        s.acquire.finish(work_id, "failed", "2026-01-02 00:00:00", why)
+        s.works.save_work(replace(s.works.get_work(work_id), acquire_state=AcquireState.FAILED))
+    page.reload()
+    page.get_by_text(why).wait_for()
