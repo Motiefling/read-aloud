@@ -85,7 +85,7 @@ renumbered.
 - **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
 - **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
-- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use is Alan's choice; none
+- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
 - **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: nobody has listened to one yet; finished chapters get it only when they
   are narrated again.
@@ -1507,7 +1507,7 @@ This changes decision 7, which made every tag personal: after D44 each person co
 
 ### D49 (2027-01-01): Starting a novel at a chapter number
 
-**Asked by Alan (Trello: "A way to enter a chapter number to start from instead of the url", "'Skip' rather than 'Start'"):** begin at chapter N of a book, have the chapters before it listed with a way to
+**Asked for (Trello: "A way to enter a chapter number to start from instead of the url", "'Skip' rather than 'Start'"):** begin at chapter N of a book, have the chapters before it listed with a way to
 process them later, and be able to hide them. Until now a later start took the chapter's own link, and the chapters before it could never be added: chapters are numbered in the order they arrive.
 
 **What changed:**
@@ -1533,7 +1533,7 @@ funs.me and piaotia.com were checked live; ttkan.co, ixdzs8.com and dxmwx.org tu
 
 ### D50 (2027-01-01): Stop points for authors' notes
 
-**Asked by Alan (Trello: "Stop points for translation"):** authors end chapters with notes, usually after "-----" or starting with "(ps:". Stop translating there, with a list like the word fixes but with one box, and do it before the
+**Asked for (Trello: "Stop points for translation"):** authors end chapters with notes, usually after "-----" or starting with "(ps:". Stop translating there, with a list like the word fixes but with one box, and do it before the
 translation, "so we can see if anything critical is missing when comparing to the raw text".
 
 **Looked at first:** 8,885 chapters of the development copy (funs.me and piaotia.com, not production).
@@ -1559,7 +1559,7 @@ between 25% and 50% of the chapter's text after it.
 
 ### D52 (2027-01-01): The chapter's number and title read aloud
 
-**Asked by Alan (Trello: "Read chapter number + title"):** say the chapter's number and name at the start of the recording; the number alone would do.
+**Asked for (Trello: "Read chapter number + title"):** say the chapter's number and name at the start of the recording; the number alone would do.
 
 **Looked at first** (development copy): of 2,620 translated chapters of two long books, 86 begin with "Chapter N" in the text already, and in 4 of the 8 looked at the words differ from the stored title ("Chapter 217: Si Shengnv" and "Chapter 217:
 Illegitimate Daughter"). So the number decides whether the text has it, not the words. Many old chapters are called "Untitled".
