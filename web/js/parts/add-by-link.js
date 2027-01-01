@@ -3,6 +3,7 @@
 import * as api from "../api.js";
 import { h } from "../dom.js";
 import { bareHost, siteOf, webAddress } from "../links.js";
+import { shareBox } from "./share-box.js";
 
 export function byLink({ check }) {
   let sites; // empty: not known to the server either, so it decides
@@ -11,6 +12,7 @@ export function byLink({ check }) {
     const url = bookmarkable();
     chaptersLine.hidden = startLine.hidden = Boolean(url);
     titleLine.hidden = !url;
+    share.line.hidden = !startsPrivate();
     const words = url ? `${bareHost(url)} isn’t supported yet, so this will be placed on your shelf as a bookmark and not queued.` : works;
     if (hint.textContent !== words) hint.textContent = words; // or it would be read out again at every key
     later.hidden = Boolean(url) || !(startAt() > 1);
@@ -29,6 +31,13 @@ export function byLink({ check }) {
   const titleLine = h("label", { hidden: true }, "Title", title);
   const hint = h("p", { class: "muted hint", role: "status" });
 
+  const share = shareBox();
+  share.line.hidden = true;
+
+  const startsPrivate = () => {
+    const url = webAddress(link.value);
+    return Boolean(url && siteOf(url, sites ?? [])?.starts_private);
+  };
   /** The address, if it is one of a site that can't be read. */
   const bookmarkable = () => {
     const url = webAddress(link.value);
@@ -46,14 +55,14 @@ export function byLink({ check }) {
   };
   loadSites().catch(() => {}); // asked again when the link is added
   return {
-    parts: [h("label", {}, "Link to the book", link), hint, startLine, later, chaptersLine, titleLine],
-    known: "Already in the catalog, so it’s on your shelf now",
+    parts: [h("label", {}, "Link to the book", link), hint, startLine, later, chaptersLine, titleLine, share.line],
+    known: "This book was added before, so it’s on your shelf now",
     ready, focus: () => link.focus(),
     button: () => (bookmarkable() ? "Add bookmark" : "Add to shelf"),
     add: async () => {
       if (!sites) await loadSites(); // or a bookmark would be queued as a book
       const url = bookmarkable();
-      if (!url) return api.addByLink(webAddress(link.value).href, numberIn(chapters), startAt() > 1 ? startAt() : undefined);
+      if (!url) return api.addByLink(webAddress(link.value).href, numberIn(chapters), { start: startAt() > 1 ? startAt() : undefined, share: startsPrivate() && share.ticked() });
       return { ...await api.addBookmark(url.href, title.value.trim() || null), words: "It’s with the bookmarks at the bottom of your shelf" };
     },
   };

@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 from readaloud.adapters.persistence.sqlite import SqliteStore
 from readaloud.adapters.persistence.sqlite.migrator import migrate
 from readaloud.adapters.storage.datadir import DataDirStore
-from readaloud.apps.server.acquire_pool import AcquirePool
+from readaloud.apps.server.acquire_pool import GAVE_UP, AcquirePool
 from readaloud.apps.server.book_info import fill_in, incomplete
 from readaloud.apps.server.compat_app import create_app
 from readaloud.apps.server.deps import ServerDeps
 from readaloud.base.models import VoicePreset
-from readaloud.core.ports.source import ChapterPage, SourceCapabilities, WorkInfo
+from readaloud.core.ports.source import ChapterPage, SiteBusy, SourceCapabilities, WorkInfo
 from tests.characterization import fixture_data
 
 from .conftest import IMPORT_OPTIONS, _old_schema_db
@@ -266,3 +266,37 @@ def test_a_book_from_the_first_app_gets_its_original_title_after_a_start(tmp_pat
     work, _ = work_of(d, nid)
     assert (work.title, work.original_title, work.cover_key) == ("Lantern", kept, before.cover_key)
     assert BOOK in site.asked
+
+
+def _busy_times(d, site, rounds):
+    now = [0.0]
+    pool = AcquirePool(d, lambda url: site, delay_s=0, sleep=lambda s: asyncio.sleep(0), clock=lambda: now[0])
+    for _ in range(rounds):
+        while asyncio.run(pool.run_once()):
+            pass
+        now[0] += 10_000
+
+
+def test_a_site_too_busy_for_the_book_page_is_given_up_on(tmp_path):
+    site = FakeSite()
+    site.info = SiteBusy("busy", 60)
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path)
+    _busy_times(d, site, 20)
+    assert len(site.asked) == 13 and not site.fetched
+    with d.store.reading() as s:
+        assert s.acquire.problem(nid) == GAVE_UP
+
+
+def test_a_cover_the_site_is_too_busy_for_doesnt_keep_the_chapters_waiting(tmp_path):
+    site = FakeSite()
+
+    async def fetch_cover(url):
+        site.asked.append(url)
+        raise SiteBusy("busy", 60)
+    site.fetch_cover = fetch_cover
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path)
+    _busy_times(d, site, 3)
+    work, chapters = work_of(d, nid)
+    assert (work.title, work.cover_key, chapters, len(site.asked)) == ("燈", None, 1, 2)

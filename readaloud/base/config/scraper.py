@@ -15,6 +15,7 @@ class SiteProfile(BaseModel):
     encoding: str | None = None
     use_browser: bool = False
     browser_wait_time: int = 5000
+    request_delay_seconds: float | None = None    # the least time between two requests, if this site wants more than usual
     notes: str | None = None
     aliases: list[str] = []
 

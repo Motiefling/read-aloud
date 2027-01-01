@@ -2,7 +2,7 @@
 
 Like a shared media server: everyone browses the whole catalog, and each user keeps their own
 shelf (library entries). A work is ``catalog`` (everyone can see it) or ``private`` (only
-whoever added it). Works from web sources go to the catalog; uploads are private to whoever
+whoever added it). Web novels go to the catalog; uploads and stories from AO3 are private to whoever
 added them, until they share them. Every feature must use ``can_see`` and never show another
 user's private works.
 """
@@ -14,7 +14,7 @@ from ..base.vocab import Visibility, WorkKind
 
 
 def default_visibility(kind: WorkKind) -> Visibility:
-    return Visibility.PRIVATE if kind.is_upload else Visibility.CATALOG
+    return Visibility.PRIVATE if kind.is_upload or kind is WorkKind.AO3 else Visibility.CATALOG
 
 
 def can_see(work: Work, user_id: str) -> bool:

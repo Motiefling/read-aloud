@@ -6,6 +6,16 @@ scraper:
   max_retries: 3
   request_delay_seconds: 1.5
   sites:
+    archiveofourown.org:            # AO3: stories that can be read without an account
+      aliases: [ao3.org, secure.archiveofourown.org, secure.ao3.org, archive.transformativeworks.org]
+      chapter_url_pattern: /works/{book_id}/chapters/{chapter_id}
+      content_selector: '#chapters .userstuff[role=article], #chapters > .userstuff'
+      next_page_selector: li.chapter.next a
+      notes: 'English is narrated as it is, Chinese is translated first, other languages are refused.
+        robots.txt keeps programs out of /downloads/, so chapter pages are read one by one.'
+      request_delay_seconds: 5      # at least this long between two requests to this site
+      title_selector: '#chapters h3.title'
+      toc_url_pattern: /works/{book_id}/navigate
     dxmwx.org:
       chapter_url_pattern: /read/{book_id}_{chapter_id}.html
       content_selector: '#Lab_Contents'

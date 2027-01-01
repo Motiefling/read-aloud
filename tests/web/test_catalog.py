@@ -157,7 +157,7 @@ def test_a_link_the_catalog_has_only_goes_on_the_shelf(page, site):
     sheet = _add_sheet(page)
     sheet.get_by_label("Link to the book").fill(url)
     page.keyboard.press("Enter")
-    expect(page.locator(".toast")).to_contain_text("Already in the catalog")
+    expect(page.locator(".toast")).to_contain_text("This book was added before")
     assert [c for c in calls if c.endswith("/api/novels")] == []
 
 

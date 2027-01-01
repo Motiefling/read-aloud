@@ -83,13 +83,14 @@ renumbered.
 - **D46:** built, live since 2026-12-31 ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
 - **D47:** built and live (2026-12-31, late evening) ([entry](#d47-2027-01-01-catalog-tags-and-personal-tags)): catalog tags for everybody beside each person's own (migration 0010).
 - **D48:** built and live (2026-12-31, late evening) ([entry](#d48-2027-01-01-tags-a-book-gets-by-itself)): each book gets catalog tags for its kind and its site's genre (migration 0011).
-- **D49:** built, not live ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
+- **D49:** built and live (2027-01-01, afternoon) ([entry](#d49-2027-01-01-starting-a-novel-at-a-chapter-number)): start a novel at a chapter number; the chapters before it are listed as skipped, and can be hidden or fetched later
   (migration 0012). Open: books that were started at a later chapter before this can't get their earlier ones.
-- **D50:** built, not live ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
+- **D50:** built and live (2027-01-01, afternoon) ([entry](#d50-2027-01-01-stop-points-for-authors-notes)): a paragraph that starts with a chosen text ends what is translated of a chapter (migration 0013). Open: which texts to use; none
   are set.
-- **D52:** built, not live ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
+- **D51:** built, not live ([entry](#d51-2027-01-01-stories-from-ao3-by-their-link)): stories from AO3 by their link, private until shared. AO3 let Alan's server in on the one try. Open: whether it does for a whole story.
+- **D52:** built and live (2027-01-01, afternoon) ([entry](#d52-2027-01-01-the-chapters-number-and-title-read-aloud)): a narration begins with the chapter's number and title (`tts.say_titles`). Open: how to say four-digit numbers; finished chapters get it only when they
   are narrated again.
-- **D53:** built, not live ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
+- **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1563,6 +1564,57 @@ So a stop point that counted everywhere would have thrown away most of 95 chapte
 between 25% and 50% of the chapter's text after it.
 
 **Tests:** `tests/unit/core/test_stop_points.py`, `tests/compat/test_stop_points.py`, `tests/web/test_notes_words.py`, `tests/web/test_read.py`, with SQLite 3.45.1.
+
+### D51 (2027-01-01): Stories from AO3 by their link
+
+**Asked by Port:** paste the link to a story on archiveofourown.org and it lands on the shelf like any other book. Most are in English, so most need no translation.
+
+- **Any link into a story is the story,** from its first chapter: the link of a chapter, of a collection, or of another address of the site. Sites can now say what a link means before anything is fetched
+  (`BookLink`: the book's own address, its kind, its likely language). A series or an author's page is refused in the add sheet, with words, and adds nothing.
+- **The page says the language** (capability `tells_language`). English is narrated as it is, through the same gate as uploads; Chinese is translated first; any other language is refused with its name. Until the
+  language is known no chapter is fetched, so nothing is sent to the wrong stage.
+- **Only the story is narrated:** no summaries and no author's notes, neither before nor after a chapter. Paragraphs are read from the HTML (`sources/prose.py`), since words in italics would otherwise each be a line.
+- **A chapter longer than `uploads.max_chapter_chars` is cut into parts,** as in files, because one chapter is one audio file and stories of one very long chapter are common there. This holds for every site.
+- **Stories that can't be had** (only for people with an account, not revealed yet, deleted, another language) fail at once instead of after three tries, and the book's page says why (`problem`). Retry asks again.
+  A refusal is a failed request without a failed attempt, so this needs no migration.
+
+**Being a good guest.** AO3's robots.txt keeps programs out of `/downloads/` and the searches, so the ready-made EPUB isn't used, although one request would do. Chapter pages are allowed: they are read one
+at a time, at least 5 seconds apart (`request_delay_seconds` of the site), under this project's own user agent, and each only once. The organization behind AO3 says it limits requests to hinder large-scale
+scraping and has no policy against responsible collection ([2023 statement](https://www.transformativeworks.org/ai-and-data-scraping-on-the-archive/)). When a site answers 429 or 503, or not at all, it is now left alone for as long
+as it asks (at least a minute, twice as long each time without a page, an hour at most), other books go on meanwhile, and the book's page says so. It is given up after twelve rests in a row, about seven hours.
+The rest holds for every book of that site, and a cover the site is too busy for doesn't hold up the chapters. Before,
+three quick tries were used up within seconds. This holds for every site fetched without a browser.
+
+**Tried on real stories (2027-01-01), slowly. AO3 doesn't always let programs in:**
+
+- From the cloud container, AO3 sorted the app among the robots, whose servers were "currently overloaded": the first few requests got 429, later ones got through after the rests. What came through was read
+  correctly: title, author, language, chapter list, chapters, and refusals
+  for a Spanish story and a link without a story. A story for people with an account wasn't seen on the real site.
+- From Port's home connection (Windows, Python 3.11), four of four requests got 403 from Cloudflare. A 403 isn't tried again:
+  the book's page says to download the story as an EPUB on AO3 and add the file, which needs none of this.
+- From Alan's server, one request (the story's main link, the server's own Python, the same user agent) got 200 after one redirect, with the story's text in it. **So AO3 lets the server in**, though one request doesn't show that it always
+  will, or for many chapters in a row.
+- Not done: another user agent, or the headless browser that other sites use (`use_browser`). Getting past a door that AO3 closes to programs is for Port to decide, not a default.
+
+**Also changed:** "Check for new chapters" asks the site's adapter instead of the first app's scraper, which doesn't know AO3.
+
+**Private at first (decided by Port, 2027-01-01):** a story is seen only by whoever added it, like a file, and the add sheet has the same "Share to the catalog" box. Later it is in the book's menu. Sites say what they have (`kind`), and
+`default_visibility` decides from that; web novels still go to the catalog, and get no box.
+
+- **Two people, one story:** whoever adds a story that somebody else has privately gets a book of their own, as with files (`names_for`), and nothing tells them about the other one. Before, a link always led to the book that was there, so
+  the second person would have had one on their shelf that they can't open. The price is that such a story is fetched and narrated twice. Once one is shared, others who add the link get that one.
+- **A bookmark that becomes a story** becomes private too, unless somebody else has it on their shelf or added it.
+
+**With D49 and D52 (merged the same day):** a story can start at a chapter number, and its chapter titles are read aloud, as for other web books. A skipped chapter that is fetched later isn't cut into parts when it is very long, because its
+place in the list is taken. While a site is busy, skipped chapters of every site wait, and none of their attempts is used up.
+
+**Defaults nobody has confirmed:** stories are tagged "fan fiction"; fandoms and ratings don't become tags; 25 chapters are kept ready.
+
+**Not built:** signing in, whole series at once, noticing that an author rewrote a chapter.
+
+**To switch it on,** the server's own config needs the `archiveofourown.org` entry from `config.yaml.example`. Without it nothing changes.
+
+**Tests:** `tests/unit/sources/test_ao3.py`, `tests/unit/sources/test_pace.py`, `tests/compat/test_ao3.py`, on made-up pages with the site's markup.
 
 ### D52 (2027-01-01): The chapter's number and title read aloud
 

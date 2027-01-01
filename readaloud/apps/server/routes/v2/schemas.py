@@ -26,7 +26,7 @@ class WorkSummary(BaseModel):
     title: str
     original_title: str | None = None
     author: str | None = None
-    kind: str = Field(description="web_serial, or upload_epub, upload_mobi, ... for a file")
+    kind: str = Field(description="web_serial, ao3, or upload_epub, upload_mobi, ... for a file")
     source_lang: str
     target_lang: str
     acquire_state: str = Field(description="pending | running | done | failed: fetching chapters from the source")
@@ -71,6 +71,7 @@ class WorkDetail(WorkSummary):
     start: int = Field(description="the ordinal the book starts at for somebody who hasn't begun: after the skipped chapters")
     sources: list[SourceOut]
     catalog_tags: list[str] = Field(description="of the work, the same for everybody")
+    problem: str | None = Field(None, description="why its site doesn't give it (yet), in words for people; null: nothing of the kind")
     reading: ReadingOut | None = Field(None, description="a scan whose pages are being read now")
     entry: LibraryEntryOut | None = Field(None, description="the caller's library entry, if it is on their shelf")
     queue_position: int | None = None
@@ -362,6 +363,7 @@ class WorkerOut(BaseModel):
 class SiteOut(BaseModel):
     site: str = Field(description="the site's address, e.g. funs.me")
     aliases: list[str] = Field(description="other addresses of the same site")
+    starts_private: bool = Field(description="only whoever adds a book from there sees it, until they share it")
 
 
 class UploadsOut(BaseModel):

@@ -3,6 +3,7 @@ import * as api from "../api.js";
 import { h } from "../dom.js";
 import { choosePart } from "./choose-part.js";
 import { icon } from "./icons.js";
+import { shareBox } from "./share-box.js";
 
 const NOTHING = "Choose a file";
 
@@ -17,7 +18,7 @@ export function byFile({ say, check }) {
     part.set(tooBig() ? null : file() ?? null);
     check();
   } });
-  const share = h("input", { type: "checkbox" });
+  const share = shareBox();
   const hint = h("p", { class: "muted hint" });
   const file = () => input.files[0];
   const tooBig = () => Boolean(file()) && file().size > most * 1e6;
@@ -30,11 +31,10 @@ export function byFile({ say, check }) {
   }, () => {});
   return {
     parts: [
-      h("label", { class: "drop" }, input, icon("page", 26), name), hint, part.el,
-      h("label", { class: "check" }, share, h("span", {}, "Share to the catalog", h("span", { class: "muted below" }, "Off means only you can see it"))),
+      h("label", { class: "drop" }, input, icon("page", 26), name), hint, part.el, share.line,
     ],
     known: "This file was added before, so it’s on your shelf now",
     ready: () => Boolean(file()) && !tooBig() && part.ready(),
-    add: () => api.addFile(file(), share.checked, part.value),
+    add: () => api.addFile(file(), share.ticked(), part.value),
   };
 }

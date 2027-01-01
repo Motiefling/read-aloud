@@ -6,7 +6,7 @@ from readaloud.core.tags import clean_tags
 
 
 def test_kinds():
-    assert [kind_tags(k) for k in (WorkKind.WEB_SERIAL, WorkKind.UPLOAD_PDF, WorkKind.AO3)] == [["light novel"], ["pdf"], []]
+    assert [kind_tags(k) for k in (WorkKind.WEB_SERIAL, WorkKind.UPLOAD_PDF, WorkKind.AO3)] == [["light novel"], ["pdf"], ["fan fiction"]]
 
 
 def test_a_shelf_that_holds_two_things_is_one_tag_that_says_so():

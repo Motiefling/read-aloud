@@ -14,7 +14,9 @@ from ...adapters.storage.datadir import DataDirStore
 from ...base.clock import Clock, SystemClock, format_ts
 from ...base.config import UploadSettings
 from ...base.models import VoicePreset
+from ...base.vocab import WorkKind
 from ...core.ports.document import Document, DocumentReader
+from ...core.ports.source import BookLink
 from ...core.validation import ValidationConfig
 from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
@@ -44,6 +46,7 @@ class ServerDeps:
     say_titles: bool = True                           # narrations begin with the chapter's number and title
     validation: ValidationConfig = field(default_factory=ValidationConfig)
     acquire_source: Callable[[str], Any] | None = None   # url -> Source adapter; enables the acquire pool (step 9)
+    read_link: Callable[[str], BookLink] = BookLink      # what a link's site says about it; raises SourceRefused
     acquire_delay_s: float = 1.5
     acquire_wake: Callable[[], None] = lambda: None
     control: dict[str, Any] = field(default_factory=lambda: {"gaming": "auto", "workers": {}, "seen": {}})   # gaming mode (F)
@@ -53,6 +56,7 @@ class ServerDeps:
     internal_token: str | None = None                 # /internal needs it when set (D13); None = dev, open
     site_aliases: dict[str, str] = field(default_factory=dict)   # alias host -> canonical host (D16)
     sites: list[str] = field(default_factory=list)    # the sites books can be added from; empty = not known
+    site_kinds: dict[str, WorkKind] = field(default_factory=dict)    # site -> what it has; missing = web novels
     document_readers: tuple[DocumentReader, ...] = field(default_factory=document_readers)   # files people can add
     uploads: UploadSettings = field(default_factory=UploadSettings)
 

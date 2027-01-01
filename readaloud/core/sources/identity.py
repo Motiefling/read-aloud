@@ -16,6 +16,10 @@ from __future__ import annotations
 from typing import Mapping
 from urllib.parse import urlsplit
 
+from ...base.ids import content_hash
+
+_OWN = "#private-"
+
 
 def source_of(url: str, aliases: Mapping[str, str] | None = None) -> str:
     host = (urlsplit(url.strip()).hostname or "").lower()
@@ -27,6 +31,17 @@ def canonical_url(url: str, aliases: Mapping[str, str] | None = None) -> str:
     parts = urlsplit(url.strip())
     path = parts.path.rstrip("/") or "/"
     return f"https://{source_of(url, aliases)}{path}"
+
+
+def names_for(url: str, user_id: str, aliases: Mapping[str, str] | None = None) -> tuple[str, str]:
+    """What a book can be known by, like an upload's ``identities``: its address, and a name for when that one is taken by
+    somebody's private book. This user then gets a book of their own, and nothing tells them that the other exists."""
+    address = canonical_url(url, aliases)
+    return address, f"{address}{_OWN}{content_hash([address, user_id])}"
+
+
+def without_owner(identity: str) -> str:
+    return identity.split(_OWN)[0]
 
 
 def bookmark_url(url: str, aliases: Mapping[str, str] | None = None) -> str:

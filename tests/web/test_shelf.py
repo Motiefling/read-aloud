@@ -2,8 +2,12 @@
 
 import json
 import re
+from dataclasses import replace
 
 import pytest
+
+from readaloud.base.vocab import AcquireState, WorkKind
+from readaloud.core.ports.source import BookLink
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -175,3 +179,55 @@ def test_the_real_cover_shows_and_a_broken_one_leaves_the_stitched_book(page, si
     for title in ("Investiture of the Gods", "On Liberty"):
         expect(book(title).locator("img")).to_have_count(0)
         expect(book(title).locator(".slip")).to_be_visible()
+
+
+def test_a_book_its_site_wont_give_says_why(page, site):
+    url, why = "https://funs.me/book/987.html", "Only people signed in there can read this."
+    work_id = page.request.post(f"{site}/api/novels", data={"url": url}).json()["novel_id"]
+    page.goto(f"{site}/#/book/{work_id}")
+    page.get_by_text("Getting chapters").wait_for()
+    with site.deps.store.session() as s:
+        s.acquire.finish(work_id, "failed", "2026-01-02 00:00:00", why)
+        s.works.save_work(replace(s.works.get_work(work_id), acquire_state=AcquireState.FAILED))
+    page.reload()
+    page.get_by_text(why).wait_for()
+
+
+def test_a_book_with_some_chapters_says_why_there_are_no_more(page, site):
+    with site.deps.store.session() as s:
+        work = next(w for w in s.works.list_works() if s.works.last_section(w.id))
+        s.acquire.request(work.id, remaining=None, start_url=None, requested_by=None, now="2026-01-02 00:00:00")
+        s.acquire.waits(work.id, "The site is busy. This goes on by itself.")
+    page.goto(f"{site}/#/book/{work.id}")
+    page.get_by_text(re.compile(r"Chapter.* of .*The site is busy\. This goes on by itself\.")).wait_for()
+    with site.deps.store.session() as s:
+        s.acquire.finish(work.id, "done", "2026-01-02 00:00:00")
+
+
+def test_a_story_from_ao3_is_private_unless_the_box_is_ticked(page, site):
+    d, ao3 = site.deps, "archiveofourown.org"
+    before = d.sites, d.site_kinds, d.read_link
+    d.sites, d.site_kinds = [*d.sites, ao3], {ao3: WorkKind.AO3}
+    d.read_link = lambda url: BookLink(url, WorkKind.AO3, "en") if ao3 in url else BookLink(url)
+    try:
+        for number, tick in ((21, False), (22, True)):
+            page.goto(f"{site}/#/shelf")
+            page.reload()
+            page.get_by_role("button", name="Add a book").click()
+            sheet = page.get_by_role("dialog")
+            box, link = sheet.get_by_label(re.compile("Share to the catalog")), sheet.get_by_label("Link to the book")
+            expect(sheet.get_by_role("status")).to_contain_text(ao3)
+            link.fill("https://funs.me/book/1.html")
+            expect(box).to_be_hidden()                       # web novels are everybody's
+            link.fill(f"https://{ao3}/works/{number}")
+            expect(box).not_to_be_checked()
+            box.set_checked(tick)
+            sheet.get_by_role("button", name="Add to shelf").click()
+            page.locator(".toast").get_by_role("button", name="Open").click()
+            expect(page).to_have_url(re.compile("#/book/"))
+            work = page.url.split("/")[-1]
+            assert page.request.get(f"{site}/api/v2/works/{work}").json()["visibility"] == ("catalog" if tick else "private")
+            page.get_by_role("button", name="More for this book").click()
+            expect(page.get_by_role("button", name="Make it private" if tick else "Share to the catalog")).to_be_visible()
+    finally:
+        d.sites, d.site_kinds, d.read_link = before

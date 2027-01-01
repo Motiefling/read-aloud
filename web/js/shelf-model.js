@@ -75,9 +75,10 @@ function chapterOf(number, total) {
 
 /** The line under the title on the book page. */
 export function summary(b) {
-  if (!b.sections) return fetching(b);
+  if (!b.sections) return b.problem || fetching(b); // why its site doesn't give it
   const lines = [chapterOf(b.progress?.number, b.sections)];
   if (ready(b) < made(b)) lines.push(`${count(ready(b))} ready to play`);
+  if (b.problem) lines.push(b.problem.replace(/\.$/, "")); // it has some chapters, and its site doesn't give the next
   if (b.visibility === "private") lines.push("Only you can see this");
   return `${lines.join(". ")}.`;
 }

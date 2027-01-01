@@ -147,18 +147,22 @@ def build_deps(settings: Settings) -> ServerDeps:
     """Real dependencies."""
     from .startup_checks import run_startup_checks
     run_startup_checks(settings)          # refuses a missing, unmigrated or (in production) relative database
-    from app.pipeline import scraper
     from app.queue_signal import notify_queue_changed
 
     async def check_for_updates(url: str) -> bool:
-        return await scraper.check_for_updates(url)
+        source = acquire_source(url)
+        try:
+            return await source.next_chapter_url(url) is not None
+        finally:
+            await source.close()
 
     def render_preset() -> VoicePreset:
         t = settings.tts
         return VoicePreset.single(t.voice, t.engine, t.speed, legacy=True)
 
+    from ...adapters.sources.registry import book_link, kind_of, source_for
+
     def acquire_source(url: str):
-        from ...adapters.sources.registry import source_for
         from .legacy_source import LegacyScraperSource
         return source_for(url, settings.scraper, fallback=LegacyScraperSource)
 
@@ -170,7 +174,7 @@ def build_deps(settings: Settings) -> ServerDeps:
                       render_preset=render_preset, wake=notify_queue_changed, check_for_updates=check_for_updates,
                       identity=TailscaleIdentity(require_login=settings.server.require_login),
                       validation=ValidationConfig(**settings.validation.model_dump()),
-                      acquire_source=acquire_source, acquire_delay_s=settings.scraper.request_delay_seconds,
+                      acquire_source=acquire_source, read_link=lambda url: book_link(url, settings.scraper), acquire_delay_s=settings.scraper.request_delay_seconds,
                       lease_seconds=dict(settings.queue.lease_seconds), max_attempts=settings.queue.max_attempts,
                       long_poll_max_seconds=settings.queue.long_poll_max_seconds, translate_config=translate_config,
                       say_titles=settings.tts.say_titles,
@@ -178,4 +182,5 @@ def build_deps(settings: Settings) -> ServerDeps:
                       worker_offline_after_s=settings.queue.worker_offline_after_s,
                       ready_ahead=settings.queue.ready_ahead, ready_ahead_choices=tuple(settings.queue.ready_ahead_choices),
                       site_aliases=settings.scraper.alias_map(), sites=list(settings.scraper.sites),
+                      site_kinds={site: kind_of(site) for site in settings.scraper.sites},
                       uploads=settings.uploads, document_readers=document_readers(settings.uploads))

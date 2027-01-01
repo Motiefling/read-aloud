@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Awaitable, Callable
 
 from ...base.ids import content_hash
@@ -12,7 +13,7 @@ from ...base.models import Work
 from ...base.vocab import FailureKind, Pool, Stage
 from ...core import titles
 from ...core.part import part_of
-from ...core.ports.source import Source, SourceError, TocEntry
+from ...core.ports.source import SiteBusy, Source, SourceError, SourceRefused, TocEntry
 from ...core.queue.service import LeaseProblem, QueueService
 from ...core.sources.start_at import start_index
 from .ahead import placed_again, rest_first
@@ -58,6 +59,8 @@ async def _listed(source: Source, start: str) -> list[TocEntry]:
     """Each chapter once: where a site also shows some above its list, that isn't their place."""
     try:
         entries = await source.table_of_contents(start)
+    except (SiteBusy, SourceRefused):
+        raise
     except SourceError as e:
         log.info("no chapter list for %s: %s", start, e)
         return []
@@ -100,16 +103,19 @@ def ask(s, section, now: str, *, asked: bool) -> None:
 class Filler:
     """Fetches the chapters asked for, one at a time, in the acquire pool."""
 
-    def __init__(self, d: ServerDeps, source_for: Callable[[str], Source]) -> None:
-        self.d, self.source_for = d, source_for
+    def __init__(self, d: ServerDeps, source_for: Callable[[str], Source], clock: Callable[[], float] = time.monotonic) -> None:
+        self.d, self.source_for, self.clock = d, source_for, clock
+        self.rests_until = 0.0                           # after a site was busy
         self.source: Source | None = None
 
     def _queue(self, s) -> QueueService:
         return QueueService(s.queue, self.d.clock, lease_seconds=self.d.lease_seconds, max_attempts=self.d.max_attempts)
 
     async def fill_one(self) -> bool | None:
-        """False: nothing is waiting. None: the site didn't answer."""
+        """False: nothing is waiting, or a site is busy. None: it couldn't be fetched."""
         d = self.d
+        if self.clock() < self.rests_until:
+            return False
         with d.store.reading() as s:
             waiting = self._queue(s).anything_to_lease(Pool.ACQUIRE)
         if not waiting:
@@ -130,11 +136,18 @@ class Filler:
             d.wake()
         except LeaseProblem:                             # taken out of the queue meanwhile
             return True
+        except SiteBusy as e:
+            self.rests_until = self.clock() + e.retry_after_s
+            with d.store.session() as s:
+                self._queue(s).give_back([lease])
+            await self.close()
+            return False
         except Exception as e:
+            kind = FailureKind.PERMANENT if isinstance(e, SourceRefused) else FailureKind.RETRYABLE
             log.warning("chapter %s of %s failed: %s", section.number, work.id, e)
             with d.store.session() as s:
                 try:
-                    self._queue(s).fail(lease, FailureKind.RETRYABLE, f"{type(e).__name__}: {e}")
+                    self._queue(s).fail(lease, kind, f"{type(e).__name__}: {e}")
                 except LeaseProblem:
                     pass
             return None

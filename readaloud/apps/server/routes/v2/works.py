@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .....base.vocab import Stage
 from .....core.catalog import can_see
+from .....core.sources.identity import without_owner
 from ...bookmarks import bookmark
 from ...skipped import state as skipped_state
 from ..pictures import PICTURES
@@ -64,7 +65,7 @@ def section_out(sec, status: str, records: dict, render, skipped: bool) -> dict:
 
 def source_out(x) -> SourceOut:
     web = x.identity if x.identity.startswith("https://") else None      # a file's identity is no address
-    return SourceOut(source=x.source, url=x.identity, page_url=x.added_url or web)
+    return SourceOut(source=x.source, url=without_owner(x.identity), page_url=x.added_url or web)
 
 
 def visible_work(s, work_id: str, uid: str):
@@ -98,7 +99,7 @@ def get_work(work_id: str, http: Request):
         out.update(catalog_tags=catalog_tags, entry=entry_out(entry, work, s.library.progress(uid, work_id), counts, bookmark(s, deps(http), work_id), catalog_tags)
                    if entry is not None and entry.removed_at is None else None,
                    sources=[source_out(x) for x in s.works.sources(work_id)],
-                   reading=reading_out(deps(http), work_id),
+                   reading=reading_out(deps(http), work_id), problem=s.acquire.problem(work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    skipped=skipped_state(s, uid, work_id), start=s.works.before_the_start(work_id) + 1,
                    created_at=work.created_at, updated_at=work.updated_at)

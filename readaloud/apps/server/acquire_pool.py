@@ -20,10 +20,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from dataclasses import replace
 from typing import Callable
 
 from ...base.vocab import AcquireState
-from ...core.ports.source import Source
+from ...core.ports.document import DocumentSection
+from ...core.ports.source import SiteBusy, Source, SourceError, SourceRefused
+from ...core.uploads import parts
 from .book_info import fill_in, incomplete
 from .chapter_store import add_chapter, store_page
 from .deps import ServerDeps
@@ -31,15 +35,20 @@ from .skipped import Filler, list_before
 
 log = logging.getLogger(__name__)
 MAX_FAILURES = 3
+MAX_RESTS = 12           # in a row: each is twice as long as the one before (``sources/pace.py``), so a busy site has hours
+WAITING = "The site is busy. This goes on by itself."
+GAVE_UP = "The site has been busy for hours. Try again later."
 
 
 class AcquirePool:
     def __init__(self, d: ServerDeps, source_for: Callable[[str], Source], *, delay_s: float = 1.5,
-                 idle_s: float = 10.0, sleep=asyncio.sleep) -> None:
+                 idle_s: float = 10.0, sleep=asyncio.sleep, clock=time.monotonic) -> None:
         self.d, self.source_for, self.delay_s, self.idle_s, self.sleep = d, source_for, delay_s, idle_s, sleep
+        self.clock = clock
+        self.resting: dict[str, tuple[float, int, int]] = {}       # work id -> (until when its site is left alone, rests in a row, chapters so far)
         self.wakeup = asyncio.Event()
         self.stopping = False
-        self.filler = Filler(d, source_for)
+        self.filler = Filler(d, source_for, clock)
         self.to_complete: list[tuple[str, str]] | None = None      # not looked up yet
 
     async def run_forever(self) -> None:
@@ -61,11 +70,19 @@ class AcquirePool:
 
     async def run_once(self) -> bool:
         with self.d.store.session() as s:
-            req = s.acquire.next_pending()
+            req = s.acquire.next_pending([w for w, (until, *_) in self.resting.items() if until > self.clock()])
         if req is None:
             return False
         try:
             await self._run(req)
+            self.resting.pop(req.work_id, None)
+        except SourceRefused as e:
+            log.info("%s can't be had: %s", req.work_id, e)
+            self.resting.pop(req.work_id, None)
+            with self.d.store.session() as s:
+                self._finish(s, req, "failed", str(e), refused=True)
+        except SiteBusy as e:
+            self._rest(req, e)
         except Exception as e:
             log.warning("acquire for %s failed: %s", req.work_id, e)
             with self.d.store.session() as s:
@@ -74,6 +91,20 @@ class AcquirePool:
                     self._finish(s, req, "failed", str(e))
             await self.sleep(self.delay_s * 4)
         return True
+
+    def _rest(self, req, e: SiteBusy) -> None:
+        """Not a failed attempt: the other books go on meanwhile."""
+        _, times, before = self.resting.get(req.work_id, (0.0, 0, 0))
+        with self.d.store.session() as s:
+            fetched = s.acquire.get(req.work_id).fetched
+            times = (times if fetched == before else 0) + e.asked
+            if times > MAX_RESTS:
+                self.resting.pop(req.work_id, None)
+                self._finish(s, req, "failed", GAVE_UP, refused=True)
+                return
+            s.acquire.waits(req.work_id, WAITING)
+        self.resting[req.work_id] = (self.clock() + e.retry_after_s, times, fetched)
+        log.info("%s waits %.0f s: %s", req.work_id, e.retry_after_s, e)
 
     async def fill_one(self) -> bool:
         """One skipped chapter that somebody asked for."""
@@ -97,16 +128,19 @@ class AcquirePool:
         try:
             if await fill_in(self.d, source, work_id):
                 await self.sleep(self.delay_s)
+        except SourceError as e:
+            log.info("no book page for %s: %s", work_id, e)
         finally:
             await source.close()
         return True
 
-    def _finish(self, s, req, state: str, error: str | None = None) -> None:
+    def _finish(self, s, req, state: str, error: str | None = None, *, refused: bool = False) -> None:
         now = self.d.now()
+        if refused:
+            s.acquire.forget_failures(req.work_id)
         s.acquire.finish(req.work_id, state, now, error)
         work = s.works.get_work(req.work_id)
         if work is not None:
-            from dataclasses import replace
             s.works.save_work(replace(work, acquire_state=AcquireState.FAILED if state == "failed" else AcquireState.DONE,
                                       updated_at=now))
         if s.compat.state(req.work_id).queue_activity == "scraping":
@@ -131,8 +165,10 @@ class AcquirePool:
         start = req.start_url or (sources[0].added_url if sources else None)
         source = self.source_for(start or (last.source_ref if last else ""))
         try:
-            if await fill_in(self.d, source, work.id):
+            if await fill_in(self.d, source, work.id, needed_only=req.work_id in self.resting):
                 await self.sleep(self.delay_s)
+            with self.d.store.reading() as s:
+                work = s.works.get_work(work.id) or work          # its page may have said which language it is in
             if req.start_number and not begun:
                 url = await list_before(self.d, source, work, start, req.start_number, lambda: self.sleep(self.delay_s))
             elif last is None:
@@ -141,6 +177,7 @@ class AcquirePool:
                 url = req.start_url
             elif not last.source_ref:
                 with self.d.store.session() as s:
+                    s.acquire.failed_attempt(req.work_id, "", self.d.now())       # no site's refusal
                     self._finish(s, req, "failed", "the last chapter has no source URL to continue from")
                 return
             else:
@@ -171,5 +208,10 @@ class AcquirePool:
             await source.close()
 
     def _store(self, s, work, page) -> None:
+        """One chapter of the site. A very long one is cut into parts, like a file's: each is one audio file."""
+        lines = tuple(line for line in page.text.splitlines() if line.strip())
+        cut = parts(DocumentSection(lines, page.title), self.d.uploads.max_chapter_chars)
         now = self.d.now()
-        store_page(s, self.d, work, add_chapter(s, work, page.title, page.url, now), page, now)
+        for part in cut if len(cut) > 1 else [None]:
+            one = page if part is None else replace(page, title=part.title, text="\n".join(part.paragraphs))
+            store_page(s, self.d, work, add_chapter(s, work, one.title, one.url, now), one, now)

@@ -124,7 +124,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 
   /** Chapters arrive and get translated and narrated while the page is open. The book's own answer is
    *  small, so that is what is asked for; the chapters follow only when it changed. */
-  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.reading, work.skipped?.count]);
+  const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.problem, work.reading, work.skipped?.count]);
   let checking = false;
   const check = async () => {
     if (checking || document.hidden) return;
@@ -132,12 +132,12 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state, reading, skipped, start: first } = work;
+      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state, reading, skipped, start: first });
+      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first });
       above.replaceChildren(...[skippedLine(b, check, reload)].filter(Boolean));
       if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {

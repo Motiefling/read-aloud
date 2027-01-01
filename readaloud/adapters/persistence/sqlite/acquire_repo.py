@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 
@@ -35,9 +37,11 @@ class SqliteAcquireRepository:
             "compat_job_id = excluded.compat_job_id, start_number = COALESCE(excluded.start_number, acquire_requests.start_number), updated_at = excluded.updated_at",
             (work_id, remaining, start_url, requested_by, compat_job_id, start_number, now, now))
 
-    def next_pending(self) -> AcquireRequest | None:
-        r = self.con.execute("SELECT * FROM acquire_requests WHERE state = 'pending' ORDER BY updated_at, work_id "
-                             "LIMIT 1").fetchone()
+    def next_pending(self, not_now: Iterable[str] = ()) -> AcquireRequest | None:
+        """``not_now``: works to leave out."""
+        r = self.con.execute("SELECT * FROM acquire_requests WHERE state = 'pending' "
+                             "AND work_id NOT IN (SELECT value FROM json_each(?)) ORDER BY updated_at, work_id "
+                             "LIMIT 1", (json.dumps(list(not_now)),)).fetchone()
         return self._row(r) if r else None
 
     def get(self, work_id: str) -> AcquireRequest | None:
@@ -45,7 +49,7 @@ class SqliteAcquireRepository:
         return self._row(r) if r else None
 
     def fetched_one(self, work_id: str, now: str) -> None:
-        self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, "
+        self.con.execute("UPDATE acquire_requests SET fetched = fetched + 1, failures = 0, last_error = NULL, "
                          "remaining = CASE WHEN remaining IS NULL THEN NULL ELSE remaining - 1 END, updated_at = ? "
                          "WHERE work_id = ?", (now, work_id))
 
@@ -57,6 +61,18 @@ class SqliteAcquireRepository:
     def finish(self, work_id: str, state: str, now: str, error: str | None = None) -> None:
         self.con.execute("UPDATE acquire_requests SET state = ?, last_error = ?, updated_at = ? WHERE work_id = ?",
                          (state, error, now, work_id))
+
+    def problem(self, work_id: str) -> str | None:
+        """Why the site doesn't give this work (yet), for the people who want it. What went wrong in attempts is for the log."""
+        r = self.con.execute("SELECT last_error FROM acquire_requests WHERE work_id = ? AND state != 'done' AND failures = 0",
+                             (work_id,)).fetchone()
+        return r["last_error"] if r else None
+
+    def waits(self, work_id: str, why: str) -> None:
+        self.con.execute("UPDATE acquire_requests SET last_error = ?, failures = 0 WHERE work_id = ?", (why, work_id))
+
+    def forget_failures(self, work_id: str) -> None:
+        self.con.execute("UPDATE acquire_requests SET failures = 0 WHERE work_id = ?", (work_id,))
 
     def failed_attempt(self, work_id: str, error: str, now: str) -> int:
         self.con.execute("UPDATE acquire_requests SET failures = failures + 1, last_error = ?, updated_at = ? "

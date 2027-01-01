@@ -12,6 +12,7 @@ class NovelRequest(BaseModel):
     """Request to process a new novel."""
     url: str
     title: str | None = None
+    share: bool = False              # show it to everybody, if its kind of book starts out private
     max_chapters: int | None = None  # None = download all
     start_chapter_url: str | None = None  # Override: start scraping from this chapter URL
     start_number: int | None = Field(None, ge=1, le=1_000_000)   # begin at this chapter; list the ones before it, unfetched

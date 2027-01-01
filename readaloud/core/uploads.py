@@ -41,10 +41,17 @@ def language_of(doc: Document, supported: tuple[str, ...]) -> str:
         said = (doc.language or "").lower().replace("_", "-").split("-")[0]
         said = {"eng": "en", "fre": "fr", "fra": "fr", "ger": "de", "deu": "de", "spa": "es", "ita": "it"}.get(said, said)
         lang = said if said in _LANGUAGES and said not in ("zh", "ja", "ko") else "en"
-    if lang not in supported:
-        raise DocumentError(f"This book is in {_LANGUAGES[lang]}. Only books in "
-                            f"{' or '.join(_LANGUAGES.get(x, x) for x in supported)} can be added so far.")
+    if (why := unsupported(lang, supported)) is not None:
+        raise DocumentError(why)
     return lang
+
+
+def unsupported(lang: str, supported: tuple[str, ...]) -> str | None:
+    """Why a book in this language can't be added, in words for whoever wants to. None: it can."""
+    if lang in supported:
+        return None
+    return (f"This book is in {_LANGUAGES.get(lang, 'another language')}. Only books in "
+            f"{' or '.join(_LANGUAGES.get(x, x) for x in supported)} can be added so far.")
 
 
 def _is_break(paragraph: str) -> bool:
@@ -69,15 +76,15 @@ def _cuts(paragraphs: tuple[str, ...], max_chars: int) -> list[int]:
     return cuts
 
 
-def _parts(section: DocumentSection, max_chars: int) -> list[DocumentSection]:
+def parts(section: DocumentSection, max_chars: int) -> list[DocumentSection]:
     total = sum(len(p) for p in section.paragraphs if not _is_break(p))
     cuts = _cuts(section.paragraphs, max_chars) if total > max_chars else []
-    parts = [section.paragraphs[a:b] for a, b in zip([0, *cuts], [*cuts, len(section.paragraphs)])]
-    parts = [spoken for ps in parts if (spoken := tuple(p for p in ps if not _is_break(p)))]
-    if len(parts) == 1:
-        return [DocumentSection(parts[0], section.title)]
+    cut = [section.paragraphs[a:b] for a, b in zip([0, *cuts], [*cuts, len(section.paragraphs)])]
+    cut = [spoken for ps in cut if (spoken := tuple(p for p in ps if not _is_break(p)))]
+    if len(cut) == 1:
+        return [DocumentSection(cut[0], section.title)]
     name = section.title
-    return [DocumentSection(ps, f"{name}, part {i}" if name else f"Part {i}") for i, ps in enumerate(parts, 1)]
+    return [DocumentSection(ps, f"{name}, part {i}" if name else f"Part {i}") for i, ps in enumerate(cut, 1)]
 
 
 def _size(section: DocumentSection) -> int:
@@ -123,7 +130,7 @@ def chapters_of(doc: Document, max_chars: int) -> list[DocumentSection]:
     kept = [s for s in kept if not all(map(_is_break, s.paragraphs))]
     if not kept:
         raise DocumentError("No text to read was found in this file.")
-    return [part for s in _without_stubs(_with_real_titles(kept, max_chars)) for part in _parts(s, max_chars)]
+    return [part for s in _without_stubs(_with_real_titles(kept, max_chars)) for part in parts(s, max_chars)]
 
 
 def title_of(doc: Document, filename: str) -> str:
