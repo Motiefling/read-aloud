@@ -152,7 +152,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
 /** Text with a small icon after it, which never ends up alone on a line: the last word (or characters, in
  *  Chinese) goes with it. */
 function endingIn(text, picture) {
-  const last = text.match(/[\u2e80-\uffef]{1,2}$|\S{1,16}$/)?.[0] ?? "";
+  const last = text.match(/[\u2e80-\uffef]{1,2}$|[^\s\u2e80-\uffef]{1,16}$/)?.[0] ?? "";
   return [text.slice(0, text.length - last.length), h("span", { class: "ending" }, last, "\u00a0", picture)];
 }
 

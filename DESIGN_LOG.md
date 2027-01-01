@@ -75,12 +75,12 @@ renumbered.
 - **D36:** built and deployed (2026-12-31) ([entry](#d36-2026-12-31-a-voice-per-person-and-several-narrations-of-a-book)): a voice per person, and several
   narrations of one book.
 - **D42:** in progress ([entry](#d42-2026-12-31-a-queue-for-long-novels)): a long novel is queued once and made a stretch at a time. Folding
-  away books with nothing to do is live (2026-12-31). Built, not deployed: chapters ahead of each listener (migration 0009, which only adds a table and an index).
-- **D43:** built, not live ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
+  away books with nothing to do is live, and so are chapters ahead of each listener (both 2026-12-31; migration 0009, which only adds a table and an index).
+- **D43:** built and live (2026-12-31) ([entry](#d43-2026-12-31-paragraphs-the-site-cut-in-two)): paragraphs cut in two by the site are joined before translating. Open: whether to redo the 555 finished
   chapters that have such a cut, and skipping a site notice between two halves.
 - **D44:** built, not live ([entry](#d44-2026-12-31-tags-in-the-catalog)): filtering by tag and sorting in the catalog.
-- **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar. Open: the Add
-  screen refuses links from sites the scraper doesn't know, so such a book can't be kept as a bookmark any more.
+- **D45:** built, not live ([entry](#d45-2026-12-31-the-book-page-on-phones)): the title opens the book's site again, the original title is shown, and there are quick buttons in the bar.
+- **D46:** built, not live ([entry](#d46-2026-12-31-bookmarks)): links to novels on sites the scraper doesn't know are kept on the shelf as bookmarks, and can be tried again later.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1425,10 +1425,38 @@ three dots, with the bar beside them empty.
 - The title is a link to the address the book was added with (`added_url`, as in the old app), with a small arrow. `/api/v2/works/{id}` now gives it as `sources[].page_url`; it is null for files, whose title stays plain
   text. Only http and https addresses become links, and the site isn't told where it was opened from.
 - A book whose chapters couldn't be fetched has nothing to play, so its big button is "Open original site" instead of "Start".
-- The original, untranslated title is under the English one, where there is one (asked by Alan too: it was stored, but only seen on drawn covers, cut off). A tap copies it.
+- The original, untranslated title is under the English one, where there is one (asked by Alan too). A tap copies it.
+- **Most original titles were missing:** the trial on a copy of the live library found one for only 11 of the 122 web novels, since the first app kept just the English title. They are on the books' own sites, so the
+  lookup of D28 now also asks for them: once per book after a server start, when no chapters wait. Only a Chinese title is taken, so the title of an error page isn't. A typed title stays.
 - The bar has Notes, Tags, Voice and Get more, each an icon with its word. Word fixes takes the place of one that a book doesn't have (a file has no more chapters to get). The menu still has everything: from 1320 px the
   bar is in a narrow column without room for the buttons.
 
-**Limits:** which four are in the bar is a guess, not yet confirmed by Alan. The Add screen refuses links from unknown sites (D22), so new bookmarks of that kind can't be made.
+**Limits:** which four are in the bar is a guess, not yet confirmed by Alan. Links from unknown sites couldn't be added here; D46 changes that.
 
-**Tests:** `tests/web/test_book.py` (sizes 320 to 1440 px), `tests/compat/test_api_v2.py`, `tests/compat/test_uploads.py`.
+**Tests:** `tests/web/test_book.py` (sizes 320 to 1440 px), `tests/compat/test_api_v2.py`, `test_uploads.py`, `test_acquire_pool.py`.
+
+### D46 (2026-12-31): Bookmarks
+
+**Asked by Port:** the Add screen refused links to sites the scraper doesn't know (D22). Instead of refusing, keep the link on the shelf, say that it isn't queued, and let people retry one or many later, in case the site
+gets support.
+
+**What changed:**
+- Such a link says "... isn't supported yet, so this will be placed on your shelf as a bookmark and not queued", with room for a title. Without one the address is shown. The server doesn't look at the page: it would be
+  fetching any address somebody types, from inside the home network.
+- The bottom of the shelf has a folded "Bookmarks" list: a title that opens the original page, and boxes to retry or remove several at once. When a site is supported by now, the list says so; nothing is queued until somebody
+  retries. The shelf's search finds bookmarks too.
+- A retry asks for all chapters as adding the book would (so 25 are made ahead, D42). A site that still can't be read is named as such, and nothing changes.
+- A book from a known site whose fetch failed stays among the books, and its page has the same "Retry".
+- `POST /api/v2/bookmarks`, `POST /api/v2/library/retry`, and `bookmark` on library entries.
+
+**How a bookmark is told apart:** it is worked out, not stored (no migration): a web work without chapters, in state `failed`, whose site isn't configured or was never asked for it. New ones are stored in that state too, which is
+how the first app left its own. In the copy of the library from 2026-12-13 (122 books) that is exactly one: "You Contract Ants?" from 69shuba.tw.
+
+**Choices:**
+- Bookmarks are works, so their tags and notes stay when they become books. They are left out of the catalog, as nobody else can play them. Two people keeping one link share the work, and each has it on their own shelf.
+- The address keeps its query (`novel.php?id=12`): a work's usual identity drops it, which would make one book of every novel on such a site. On a retry the usual identity is added. If somebody added the book itself
+  meanwhile, that one takes the bookmark's place on the shelf, with its tags (notes stay with the hidden bookmark).
+
+**Limits:** no real site has gone from unsupported to supported yet, so that step is tested with a made-up one.
+
+**Tests:** `tests/compat/test_bookmarks.py`, `tests/web/test_bookmarks.py` (320, 390 and 1440 px).
