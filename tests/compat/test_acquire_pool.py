@@ -2,6 +2,7 @@
 Decision B (re-adding a URL) and restart safety (bug 17) included."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -223,3 +224,26 @@ def test_a_book_still_without_a_cover_is_asked_about_again_after_a_start(tmp_pat
     assert asyncio.run(after_a_start(lambda url: site)) == missing
     assert work_of(d, nid)[0].cover_key
     assert asyncio.run(after_a_start(lambda url: site)) == 0
+
+
+@pytest.mark.parametrize("found, kept", [("燈", "燈"), ("Just a moment...", None), (None, None)])
+def test_a_book_from_the_first_app_gets_its_original_title_after_a_start(tmp_path, found, kept):
+    site = FakeSite()
+    d = _setup(tmp_path, site)
+    nid = add(d, tmp_path, title="Lantern")
+    drain(d, site)
+    with d.store.session() as s:
+        s.works.save_work(replace(s.works.get_work(nid), original_title=None))
+    before, site.asked, site.info = work_of(d, nid)[0], [], WorkInfo(found, "https://fake.example/7.jpg")
+
+    async def after_a_start():
+        async def no_wait(_):
+            pass
+        pool = AcquirePool(d, lambda url: site, sleep=no_wait)
+        while await pool.complete_one():
+            pass
+
+    asyncio.run(after_a_start())
+    work, _ = work_of(d, nid)
+    assert (work.title, work.original_title, work.cover_key) == ("Lantern", kept, before.cover_key)
+    assert BOOK in site.asked

@@ -12,6 +12,9 @@ export function webAddress(text) {
   }
 }
 
+/** Where a book can be read on its own site, or undefined: a book from a file has no such place. */
+export const originalOf = (book) => (book.sources ?? []).map((s) => webAddress(s.page_url ?? "")).find(Boolean);
+
 /** The site the server knows this address as, compared the way the server does it. */
 export function siteOf(url, sites) {
   const host = url.host.replace(/^www\./, "");

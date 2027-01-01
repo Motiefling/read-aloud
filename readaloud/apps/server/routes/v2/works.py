@@ -60,6 +60,11 @@ def section_out(sec, status: str, records: dict, render) -> dict:
             "status": status, "stages": stages, "render": render_out(sec.id, render)}
 
 
+def source_out(x) -> SourceOut:
+    web = x.identity if x.identity.startswith("https://") else None      # a file's identity is no address
+    return SourceOut(source=x.source, url=x.identity, page_url=x.added_url or web)
+
+
 def visible_work(s, work_id: str, uid: str):
     work = s.works.get_work(work_id)
     if work is None or not can_see(work, uid):
@@ -89,7 +94,7 @@ def get_work(work_id: str, http: Request):
         out = work_summary(work, counts, q is not None, uid)
         out.update(entry=entry_out(entry, work, s.library.progress(uid, work_id), counts)
                    if entry is not None and entry.removed_at is None else None,
-                   sources=[SourceOut(source=x.source, url=x.identity) for x in s.works.sources(work_id)],
+                   sources=[source_out(x) for x in s.works.sources(work_id)],
                    reading=reading_out(deps(http), work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    created_at=work.created_at, updated_at=work.updated_at)

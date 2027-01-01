@@ -18,6 +18,7 @@ STATUSES = ("pending | scraped | translated | audio_ready | error (the compat AP
 class SourceOut(BaseModel):
     source: str = Field(description="the site, e.g. funs.me")
     url: str = Field(description="the work's canonical address on that site")
+    page_url: str | None = Field(None, description="where to open it: the address as it was added; null for a file")
 
 
 class WorkSummary(BaseModel):

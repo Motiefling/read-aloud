@@ -55,6 +55,9 @@ def test_works_agree_with_the_compat_novel_list(api):
         assert w["sections"] == sum(w["status_counts"].values())
     one = api.get(f"/api/v2/works/{works[0]['id']}", headers=PORT).json()
     assert one["sources"] and {"source", "url"} <= set(one["sources"][0])
+    for w in works:             # the address as it was added, as the old app's title link had it
+        source = api.get(f"/api/v2/works/{w['id']}", headers=PORT).json()["sources"][0]
+        assert source["page_url"] == novels[w["id"]]["source_url"]
     assert api.get("/api/v2/works/nope", headers=PORT).status_code == 404
 
 

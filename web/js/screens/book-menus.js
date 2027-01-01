@@ -24,19 +24,34 @@ const sharing = (b, reload) => (b.visibility === "private"
   ? { name: "Share to the catalog", go: async () => { if (await act(api.setVisibility(b.work_id, "catalog"), "Everyone can see it now")) reload(); } }
   : { name: "Make it private", go: async () => { if (await act(api.setVisibility(b.work_id, "private"), "Only you can see it now")) reload(); } });
 
-export function bookMenu(b, reload) {
+/** What is used most, in the menu and in the bar at the top of the page. */
+function common(b, reload) {
   const id = b.work_id;
   const more = () => ask("Get more chapters", { label: "How many more", placeholder: "All of them", button: "Get chapters", numeric: true, optional: true },
     (text) => act(api.getMoreChapters(id, parseInt(text, 10) || null), "Getting more chapters. New ones show up here as they arrive."));
+  return {
+    notes: { name: "Notes", short: "Notes", icon: "note", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
+    tags: b.on_shelf && { name: "Tags", short: "Tags", icon: "tag", go: () => tagSheet(b) },
+    voice: { name: "Voice", short: "Voice", icon: "voice", go: () => voiceSheet(b, reload) },
+    words: { name: "Word fixes", short: "Fixes", icon: "edit", go: goTo(`#/words/${encodeURIComponent(id)}`) },
+    more: !isFile(b) && { name: "Get more chapters", short: "Get more", icon: "fetch", go: more },
+  };
+}
+
+/** The four buttons in the bar. Word fixes takes the place of one this book doesn't have. */
+export function quickActions(b, reload) {
+  const { notes, tags, voice, more, words } = common(b, reload);
+  return [notes, tags, voice, more, words].filter(Boolean).slice(0, 4);
+}
+
+export function bookMenu(b, reload) {
+  const id = b.work_id;
+  const { notes, tags, voice, words, more } = common(b, reload);
   menu(b.title, [
-    { name: "Notes", go: goTo(`#/notes/${encodeURIComponent(id)}`) },
-    b.on_shelf && { name: "Tags", go: () => tagSheet(b) },
-    { name: "Voice", go: () => voiceSheet(b, reload) },
-    { name: "Word fixes", go: goTo(`#/words/${encodeURIComponent(id)}`) },
-    !isFile(b) && { name: "Get more chapters", go: more },
+    notes, tags, voice, words, more,
     !isFile(b) && { name: "Check for new chapters", go: () => {
       toast("Checking for new chapters");
-      act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more }) : toast("No new chapters yet")));
+      act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more.go }) : toast("No new chapters yet")));
     } },
     canChoose(b) && { name: "Chapters ready ahead", go: () => aheadSheet(b, reload) },
     isFile(b) && b.added_by_me && sharing(b, reload),
