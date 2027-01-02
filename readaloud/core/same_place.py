@@ -1,9 +1,20 @@
 """The same place in another narration of a chapter. Another voice reads faster or slower, so the seconds
-differ, but the sentences are the same."""
+differ, but the sentences are the same. Narrations from before and after DESIGN_LOG D60 cut some paragraphs
+into other sentences; the paragraphs are the same then."""
 
 from __future__ import annotations
 
 from .stages import heading
+
+
+def _paragraphs(sentences: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for s in sentences:
+        if out and out[-1]["block_id"] == s["block_id"]:
+            out[-1]["end_s"] = s["end_s"]
+        else:
+            out.append({k: s[k] for k in ("block_id", "start_s", "end_s")})
+    return out
 
 
 def same_place(at: float, before: dict | None, after: dict | None, lengths: tuple[float | None, float | None]) -> float:
@@ -16,6 +27,8 @@ def same_place(at: float, before: dict | None, after: dict | None, lengths: tupl
         if at < (old := heading.without(old))[0]["start_s"]:
             return 0.0
         new = heading.without(new)
+    if [s["block_id"] for s in old] != [s["block_id"] for s in new]:
+        old, new = _paragraphs(old), _paragraphs(new)
     if old and [s["block_id"] for s in old] == [s["block_id"] for s in new]:
         n = next((i for i, s in enumerate(old) if at < s["end_s"]), len(old) - 1)
         length = old[n]["end_s"] - old[n]["start_s"]

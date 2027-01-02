@@ -38,3 +38,12 @@ def test_a_narration_that_says_the_title_and_one_that_does_not():
     assert same_place(2, titled(3, 4, 20), doc(10, 10), (27, 20)) == 0          # still in the title
     assert same_place(0, doc(10, 10), titled(3, 4, 20), (20, 27)) == 0          # not begun: the title is heard too
     assert same_place(2, titled(3, 4, 20), titled(6, 4, 20), (27, 30)) == 4
+
+
+def test_a_paragraph_cut_into_other_sentences_is_matched_as_a_whole():
+    before, after = doc(10, 4, 6, 10), doc(5, 20, 10)
+    for d, ids in ((before, ("a", "b", "b", "c")), (after, ("a", "b", "c"))):
+        for s, id in zip(d["sentences"], ids):
+            s["block_id"] = id
+    assert same_place(15, before, after, (30, 35)) == 15        # halfway paragraph b
+    assert same_place(15, after, before, (35, 30)) == 15

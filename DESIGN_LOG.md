@@ -96,7 +96,8 @@ renumbered.
 - **D56:** live since Jan 2, 2027, 1:31 AM Central ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
 - **D57:** live since Jan 2, 2027 ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades.
 - **D58:** live since Jan 2, 2027, about 10:35 AM Central ([entry](#d58-2027-01-02-the-voices-of-other-languages)): Kokoro's 26 voices for other languages, and the voice list grouped by language.
-- **D59:** built, not live ([entry](#d59-2027-01-02-importing-a-voice-in-the-app)): importing a workbench voice in the app, with a sample the worker records by itself. Only the server changes.
+- **D59:** live since Jan 2, 2027, 12:47 PM Central ([entry](#d59-2027-01-02-importing-a-voice-in-the-app)): importing a workbench voice in the app, with a sample the worker records by itself.
+- **D60:** built, not live ([entry](#d60-2027-01-02-pauses-as-in-the-workbench)): sentences are cut as in the workbench ("Mr. Lin" and "Stop!" she said stay whole), for every new narration, and a pause set to 0 is none. Only the server changes.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1835,4 +1836,24 @@ list says why. The state is worked out from the file, not stored.
 
 **Rejected:** a message type of its own for samples (a contract change and a worker update, for the same result), and recording on the server (no GPU, and no room for PyTorch).
 
-**Tests:** `tests/compat/test_import_voice.py`, `tests/web/test_import_voice.py`. Not run yet with the real Kokoro.
+**Tests:** `tests/compat/test_import_voice.py`, `tests/web/test_import_voice.py`. With the real Kokoro on a throw-away server, a voice with every effect went from waiting to ready in 6.5 s, and its sample was the same file, byte for byte, as the command makes.
+
+### D60 (2027-01-02): Pauses as in the workbench
+
+**Asked by Port:** make sure that the workbench, which got new mixing options and sliders the night before, still fits what this app imports.
+
+**Checked** on the worker's PC with the workbench's own save code (49 files: one for each control, everything on, sliders at both ends, the saved voices) and the real Kokoro: every value arrives, and the 41 controls that affect sound here came out identical (-120 dB). Only
+pauses differed.
+
+**What changed:**
+- **Where a sentence ends** (`speech_prep.cut`) follows the workbench: not after "Mr." or an initial, and not before a lowercase word, so `"Stop!" she said.` is one sentence. Closing quotes stay with it. This app paused in those places in every voice, and a voice with a longer
+  sentence pause made it easy to hear. One difference is meant: "I." ends a sentence here ("So do I. He left."), where the workbench takes it for an initial.
+- **A pause set to 0** under separate pauses gave this app's usual pause, because 0 means "not set" in a preset. It is read as one millisecond now. That needs no new field, and so no contract change. A voice imported before with a 0 has to be imported again.
+
+**Finished narrations** aren't made again: what they were made from hasn't changed. Their times belong to the sentences as they were cut, so read-along tries the old rule too (`cut_before_d60`) and takes the one that fits. Changing to a narration that is cut differently keeps the
+place by paragraph (`same_place.py`).
+
+**Left as it is:** around a spaced dash the workbench makes two pauses with a 0.16 s sound between them, and this app one pause. With even gaps, the workbench doesn't pause at a comma inside a closing quote, and this app does. The check for near-duplicate sentences still cuts as
+before, since its thresholds were tuned that way.
+
+**Tests:** `tests/unit/core/test_read_along.py`, `test_same_place.py`, `tests/unit/core/test_sentences.py`, `tests/unit/voices/test_voices.py`. Not listened to yet.
