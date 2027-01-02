@@ -37,19 +37,20 @@ def label(s, d: ServerDeps, preset: VoicePreset) -> dict:
     added = s.voices.voice(preset.name)
     id = added.id if added else preset.voices[0].id
     listed = d.listed_voices.get(id)
-    return {"voice": id, "name": added.name if added else listed.name if listed else id,
+    return {"voice": id, "name": added.name if added else listed.full_name if listed else id,
             "earlier": preset_of(s, d, id).hash != preset.hash}
 
 
 def voice_list(s, d: ServerDeps) -> list[dict]:
     """The added ones first: somebody made them to use them."""
-    return [{"id": v.id, "name": v.name, "accent": "Added", "gender": "voice", "grade": "-", "about": _about(s, d, v)}
+    return [{"id": v.id, "name": v.name, "full_name": v.name, "language": None, "accent": "Added", "gender": "voice", "grade": "-", "about": _about(s, d, v)}
             for v in s.voices.voices()] + [
-        {"id": v.id, "name": v.name, "accent": v.accent, "gender": v.gender, "grade": v.grade} for v in d.listed_voices.values()]
+        {"id": v.id, "name": v.name, "full_name": v.full_name, "language": v.language, "accent": v.accent, "gender": v.gender,
+         "grade": v.grade} for v in d.listed_voices.values()]
 
 
 def _about(s, d: ServerDeps, added) -> str:
-    return about(s.works.preset(added.preset_hash), lambda id: v.name if (v := d.listed_voices.get(id)) else id.split("_", 1)[-1].title())
+    return about(s.works.preset(added.preset_hash), lambda id: v.full_name if (v := d.listed_voices.get(id)) else id.split("_", 1)[-1].title())
 
 
 def offered(s, d: ServerDeps, voice_id: str) -> bool:

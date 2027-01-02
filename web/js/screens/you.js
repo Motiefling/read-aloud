@@ -74,6 +74,15 @@ function gamingMode(setting) {
   return group("Gaming mode", choices("Gaming mode", Object.entries(GAMING).map(([value, [name]]) => [value, name]), () => setting, pick), why);
 }
 
+const WOMEN_MEN = [["Female", "Women"], ["Male", "Men"]];
+
+/** [[language, its voices]], in the order they come in. Voices somebody made have none. */
+function byLanguage(voices) {
+  const out = new Map();
+  for (const v of voices) out.set(v.language, [...(out.get(v.language) ?? []), v]);
+  return [...out];
+}
+
 function voiceList({ current_voice: now, voices }, signal) {
   const next = inTurn();
   const sample = new Audio();
@@ -89,7 +98,7 @@ function voiceList({ current_voice: now, voices }, signal) {
     sample.play().catch((error) => {
       if (error.name === "AbortError" || heard !== voice.id) return; // another one was tapped
       stop();
-      toast(`${voice.name}’s sample didn’t load`);
+      toast(`${voice.full_name}’s sample didn’t load`);
     });
   };
   const pick = (voice) => next(async () => {
@@ -97,26 +106,41 @@ function voiceList({ current_voice: now, voices }, signal) {
     if (await act(api.chooseVoice(voice.id))) {
       now = voice.id;
       const old = voices.find((v) => v.id === before);
-      toast(`${voice.name} will read the books you add`, old && old !== voice && { name: "Undo", go: () => pick(old) });
+      toast(`${voice.full_name} will read the books you add`, old && old !== voice && { name: "Undo", go: () => pick(old) });
     }
     show();
   });
   const row = (voice) => {
-    const radio = h("input", { type: "radio", name: "voice", onchange: () => pick(voice) });
+    const radio = h("input", { type: "radio", name: "voice", "aria-label": voice.full_name, onchange: () => pick(voice) });
     const listen = h("button", { class: "listen", type: "button", onclick: () => hear(voice) });
     rows.set(voice.id, { radio, listen, voice });
     return h("li", {}, listen, h("label", {}, h("span", {}, h("b", {}, voice.name),
-      h("span", { class: "muted" }, voice.about ?? `${voice.accent}, ${voice.gender.toLowerCase()}`)), radio));
+      voice.about && h("span", { class: "muted" }, voice.about)), radio));
   };
-  const list = h("ul", { class: "voices" }, voices.map(row));
-  const show = () => rows.forEach(({ radio, listen, voice }) => {
-    radio.checked = voice.id === now;
-    const on = voice.id === heard;
-    listen.setAttribute("aria-label", on ? `Stop ${voice.name}` : `Hear ${voice.name}`);
-    listen.replaceChildren(icon(on ? "pause" : "play", 20));
+  const lists = byLanguage(voices).map(([language, members]) => {
+    const says = h("span", { class: "muted" });
+    const kinds = WOMEN_MEN.map(([gender, title]) => [title, members.filter((v) => v.gender === gender)]).filter(([, some]) => some.length);
+    const el = h("details", { class: "fold", open: members.some((v) => v.id === now) },
+      h("summary", {}, h("span", { class: "name" }, language ?? "Your own voices"), says),
+      kinds.length ? kinds.flatMap(([title, some]) => [h("h3", {}, title), h("ul", { class: "voices", "aria-label": `${title}, ${language}` }, some.map(row))])
+        : h("ul", { class: "voices" }, members.map(row)));
+    return { el, show() {
+      const yours = members.find((v) => v.id === now);
+      says.textContent = (members.length === 1 ? "1 voice" : `${members.length} voices`) + (yours ? `, yours is ${yours.name}` : "");
+    } };
   });
+  const show = () => {
+    lists.forEach((list) => list.show());
+    rows.forEach(({ radio, listen, voice }) => {
+      radio.checked = voice.id === now;
+      const on = voice.id === heard;
+      listen.setAttribute("aria-label", on ? `Stop ${voice.full_name}` : `Hear ${voice.full_name}`);
+      listen.replaceChildren(icon(on ? "pause" : "play", 20));
+    });
+  };
   sample.addEventListener("ended", stop);
   signal.addEventListener("abort", stop);
   show();
-  return group("Voice", h("p", { class: "muted" }, "It narrates the books you add from now on. A book that has started keeps its voice; its menu has “Voice”, to hear it in another one."), list);
+  return group("Voice", h("p", { class: "muted" }, "It narrates the books you add from now on. A book that has started keeps its voice; its menu has “Voice”, to hear it in another one. The voices of other languages read English with their accent."),
+    h("div", { class: "languages" }, lists.map(({ el }) => el)));
 }

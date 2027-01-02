@@ -28,6 +28,7 @@
   .you .group { gap: 32px; }
   .voices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .voices li:nth-child(2) { border-top: 0; }
+  .voices li:only-child { grid-column: 1 / -1; }
   .read-along .bar { padding: 14px 20px 6px 32px; }
   .read-along .text { padding-left: 32px; padding-right: 32px; }
   .queue ul, .queue details, .queue > p { max-width: 780px; }

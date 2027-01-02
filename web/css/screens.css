@@ -149,6 +149,10 @@
 .voices .listen { width: 60px; height: 60px; display: grid; place-items: center; flex-shrink: 0; color: var(--accent); }
 .voices label { flex: 1; display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding-block: 8px; gap: 12px; }
 
+.languages { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.languages .voices { margin-top: 1px; }
+.languages h3 { margin: 0; padding: 14px 16px 6px; font: 600 14px/1.2 var(--sans); color: var(--muted); }
+
 .book-voices { display: flex; flex-direction: column; gap: 14px; }
 .book-voices .voices label { padding-left: 16px; gap: 12px; }
 .book-voices .voices b { display: block; }

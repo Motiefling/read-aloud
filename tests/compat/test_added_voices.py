@@ -63,7 +63,7 @@ def listed(api, who=PORT):  # noqa: F811
 def test_from_the_workbench_to_a_narrated_book(api):  # noqa: F811
     assert add(api, voice(prosody_from="af_heart")) is None
     first = api.get(VOICES, headers=ALAN).json()["voices"][0]
-    assert (first["id"], first["name"], first["about"]) == ("mine", "Mine", "Mix of Michael and Siwis, with Heart’s rhythm")
+    assert (first["id"], first["name"], first["about"]) == ("mine", "Mine", "Mix of Michael and Siwis (French), with Heart’s rhythm")
     assert api.get(f"{VOICES}/mine/preview").content == voice(prosody_from="af_heart").preset.hash.encode()
     choose(api, PORT, "mine")
     id = _add(api)["work_id"]

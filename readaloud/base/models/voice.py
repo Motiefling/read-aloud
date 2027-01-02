@@ -114,7 +114,10 @@ class ListedVoice:
     accent: str
     gender: str
     grade: str                   # by the engine's makers
-    pronunciation: str = ""
+    language: str                # the one it was made for, as the voice list is grouped
+    full_name: str               # tells it apart where the language isn't beside it
+    pronunciation: str = ""      # these two as in VoicePreset
+    delivery: str = ""
 
 
 @dataclass(frozen=True, slots=True)
