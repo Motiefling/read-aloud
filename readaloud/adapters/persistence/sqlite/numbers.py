@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from ....core.numbering import Numbering, numbering as worked_out
-from . import skipped
+from . import choices, skipped
 
 _LIVE = "FROM sections s WHERE s.work_id = ? AND s.removed_at IS NULL"
 # Work id -> (all its numbers and titles, as a hash; what is shown for them). Going through the titles of a whole library takes
@@ -28,14 +28,15 @@ def numbering(con: sqlite3.Connection, work_ids: list[str]) -> dict[str, Numberi
     return out
 
 
-def place_of(con: sqlite3.Connection, work_id: str, n: int, *, with_skipped: bool) -> int:
+def place_of(con: sqlite3.Connection, work_id: str, n: int, *, with_skipped: bool, user_id: str | None = None) -> int:
     """How many chapters come before the first one that is shown as number ``n`` or later; for a number past the end, before
     the last one."""
-    of = _LIVE + ("" if with_skipped else f" AND NOT {skipped.SKIPPED}")
-    total = con.execute(f"SELECT COUNT(*) {of}", (work_id,)).fetchone()[0]
+    rest, args = choices.without(user_id)
+    of = _LIVE + ("" if with_skipped else f" AND NOT {skipped.SKIPPED}") + rest
+    total = con.execute(f"SELECT COUNT(*) {of}", (work_id, *args)).fetchone()[0]
     number = numbering(con, [work_id])[work_id].first_from(n)
     if number is None:
         return max(0, total - 1)
     before = con.execute(f"SELECT COUNT(*) {of} AND s.ordinal < (SELECT x.ordinal FROM sections x WHERE x.work_id = s.work_id "
-                         "AND x.number = ? AND x.removed_at IS NULL)", (work_id, number)).fetchone()[0]
+                         "AND x.number = ? AND x.removed_at IS NULL)", (work_id, *args, number)).fetchone()[0]
     return min(before, max(0, total - 1))

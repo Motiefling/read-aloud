@@ -14,7 +14,7 @@ from ....core.legacy.listing import ChapterListing
 from ....core.legacy.status import SectionFacts, WorkFacts
 from ....core.numbering import Numbering
 from ....core.ports.works import Bookmark
-from . import bookmarks, catalog_query, legacy_view, numbers, rows, skipped
+from . import bookmarks, choices, catalog_query, legacy_view, numbers, rows, skipped
 
 _LIVE = "removed_at IS NULL"
 
@@ -54,6 +54,7 @@ class SqliteWorkRepository:
             f"DELETE FROM entry_tags WHERE entry_id IN ({ent})",
             f"DELETE FROM listened_sections WHERE entry_id IN ({ent})",
             f"DELETE FROM progress WHERE entry_id IN ({ent})",
+            f"DELETE FROM section_choices WHERE entry_id IN ({ent})",
             f"DELETE FROM ready_ahead WHERE entry_id IN ({ent})",
             "DELETE FROM library_entries WHERE work_id = ?",
             "DELETE FROM notes WHERE work_id = ?",
@@ -124,15 +125,17 @@ class SqliteWorkRepository:
         return [rows.section(r) for r in self.con.execute(
             f"SELECT * FROM sections WHERE work_id = ? AND {_LIVE} ORDER BY ordinal", (work_id,))]
 
-    def sections_page(self, work_id: str, offset: int, limit: int, *, with_skipped: bool = True) -> tuple[int, list[Section]]:
-        """(how many live sections the work has, one page of them in reading order)."""
-        of = f"FROM sections s WHERE s.work_id = ? AND {_LIVE}" + ("" if with_skipped else f" AND NOT {skipped.SKIPPED}")
-        total = self.con.execute(f"SELECT COUNT(*) {of}", (work_id,)).fetchone()[0]
+    def sections_page(self, work_id: str, offset: int, limit: int, *, with_skipped: bool = True,
+                      user_id: str | None = None) -> tuple[int, list[Section]]:
+        """(how many live sections the work has, one page of them in reading order). ``user_id``: without those this user removed."""
+        rest, args = choices.without(user_id)
+        of = f"FROM sections s WHERE s.work_id = ? AND {_LIVE}" + ("" if with_skipped else f" AND NOT {skipped.SKIPPED}") + rest
+        total = self.con.execute(f"SELECT COUNT(*) {of}", (work_id, *args)).fetchone()[0]
         return total, [rows.section(r) for r in self.con.execute(
-            f"SELECT s.* {of} ORDER BY s.ordinal LIMIT ? OFFSET ?", (work_id, limit, offset))]
+            f"SELECT s.* {of} ORDER BY s.ordinal LIMIT ? OFFSET ?", (work_id, *args, limit, offset))]
 
-    def skipped(self, work_id: str) -> list[Section]:
-        return skipped.find(self.con, work_id)
+    def skipped(self, work_id: str, user_id: str | None = None) -> list[Section]:
+        return skipped.find(self.con, work_id, user_id)
 
     def skipped_among(self, section_ids: list[str]) -> set[str]:
         return skipped.among(self.con, json.dumps(section_ids))
@@ -143,8 +146,14 @@ class SqliteWorkRepository:
     def numbering(self, work_ids: list[str]) -> dict[str, Numbering]:
         return numbers.numbering(self.con, work_ids)
 
-    def place_of(self, work_id: str, n: int, *, with_skipped: bool = True) -> int:
-        return numbers.place_of(self.con, work_id, n, with_skipped=with_skipped)
+    def place_of(self, work_id: str, n: int, *, with_skipped: bool = True, user_id: str | None = None) -> int:
+        return numbers.place_of(self.con, work_id, n, with_skipped=with_skipped, user_id=user_id)
+
+    def lengths(self, work_id: str) -> dict[str, tuple[int | None, float | None]]:
+        return {r[0]: (r[1], r[2]) for r in self.con.execute(
+            "SELECT s.id, (SELECT r.detail ->> 'chars' FROM stage_records r WHERE r.section_id = s.id AND r.stage = 'acquire'), "
+            "(SELECT MAX(r.duration_s) FROM renders r WHERE r.section_id = s.id) FROM sections s "
+            "WHERE s.work_id = ? AND s.removed_at IS NULL", (work_id,))}
 
     def section(self, section_id: str) -> Section | None:
         r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
@@ -287,9 +296,11 @@ class SqliteWorkRepository:
         return legacy_view.statuses(self.con, work_id=work_id, section_id=section_id, section_ids=section_ids,
                                     live_only=section_id is None, preset=preset)
 
-    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None, *, fetching: bool = False) -> dict[str, Counter]:
-        counts = legacy_view.status_counts(self.con, work_ids, presets)
-        for work_id, n in skipped.being_fetched(self.con, work_ids).items() if fetching else ():
+    def status_counts(self, work_ids: list[str], presets: dict[str, str | None] | None = None, *, fetching: bool = False,
+                      user_id: str | None = None, wanted: bool = False) -> dict[str, Counter]:
+        rest = choices.without(user_id, unwanted=wanted)
+        counts = legacy_view.status_counts(self.con, work_ids, presets, rest)
+        for work_id, n in skipped.being_fetched(self.con, work_ids, rest).items() if fetching else ():
             counts[work_id] += Counter(fetching=n)
             counts[work_id] -= Counter(pending=n)
         return counts

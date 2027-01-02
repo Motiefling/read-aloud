@@ -12,7 +12,7 @@ router = APIRouter()
 
 
 def _state(s, d, uid: str, work) -> dict:
-    counts = s.works.status_counts([work.id], fetching=True).get(work.id, {})
+    counts = s.works.status_counts([work.id], fetching=True, wanted=True).get(work.id, {})
     entry = s.queue.entry(work.id)
     waiting = sum(counts.get(x, 0) for x in ("fetching", "scraped", "translated"))
     return {**ahead.state(s, d, uid, work.id, waiting if entry else 0, bool(entry and entry.paused)), "in_queue": entry is not None,

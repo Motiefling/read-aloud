@@ -76,6 +76,29 @@ class SkippedAskedOut(SkippedOut):
     asked: int = Field(description="how many were put in the queue now")
 
 
+class RemovableOut(BaseModel):
+    """A section the caller removed, or may want to."""
+    section_id: str
+    number: int | None = None
+    shown_number: int | None = Field(None, description="the number to show, as the book's titles count")
+    numbered: bool = Field(description="false: it has no number of its own, and shown_number is that of the chapter before it")
+    ordinal: int
+    title: str | None = None
+    title_translated: str | None = None
+    chars: int | None = Field(None, description="how long it is in the original, if known")
+    duration_s: float | None = Field(None, description="how long it is read aloud, if known")
+
+
+class RemovedOut(BaseModel):
+    removed: list[RemovableOut] = Field(description="what the caller took out of their copy of the work, in reading order")
+    suggested: list[RemovableOut] = Field(description="what is probably an author's note and no chapter, and the caller hasn't decided about")
+
+
+class RemovedIn(BaseModel):
+    remove: list[str] = Field(default=[], max_length=10_000, description="section ids")
+    keep: list[str] = Field(default=[], max_length=10_000, description="section ids: put back, or not suggested again")
+
+
 class HideSkippedIn(BaseModel):
     hidden: bool
 
@@ -125,6 +148,7 @@ class SectionOut(BaseModel):
     source_url: str | None = None
     status: str = Field(description=f"computed from the stages, never stored: {STATUSES}")
     skipped: bool = Field(description="listed from the site, but never fetched and not asked for")
+    removed: bool = Field(False, description="the caller took it out of their copy of the work (/works/{work_id}/removed): it is in no list")
     stages: dict[str, StageOut] = Field(description="acquire, normalize, translate, speech_prep, validate")
     render: RenderOut | None = Field(None, description="its audio in the narration the caller hears, if there is any")
 

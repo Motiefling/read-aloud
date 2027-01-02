@@ -52,7 +52,7 @@ def render_out(section_id: str, r) -> dict | None:
             "alignment_url": f"/api/v2/sections/{section_id}/alignment?narration={quote(r.preset_hash)}" if r.alignment.value == "full" else None}
 
 
-def section_out(sec, status: str, records: dict, render, skipped: bool, numbering) -> dict:
+def section_out(sec, status: str, records: dict, render, skipped: bool, numbering, removed: bool = False) -> dict:
     stages = {}
     for st in STAGES:
         rec = records.get((sec.id, st))
@@ -60,7 +60,7 @@ def section_out(sec, status: str, records: dict, render, skipped: bool, numberin
             stages[st.value] = {"state": rec.state.value, "updated_at": rec.updated_at, "detail": rec.detail or {}}
     return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, **numbering.out(sec.number), "label": sec.label,
             "title": sec.title, "title_translated": sec.title_translated, "source_url": sec.source_ref,
-            "status": status, "skipped": skipped, "stages": stages, "render": render_out(sec.id, render)}
+            "status": status, "skipped": skipped, "removed": removed, "stages": stages, "render": render_out(sec.id, render)}
 
 
 def source_out(x) -> SourceOut:
@@ -92,7 +92,7 @@ def get_work(work_id: str, http: Request):
     with deps(http).store.reading() as s:
         work = visible_work(s, work_id, uid)
         q = s.queue.entry(work_id)
-        counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}, fetching=True).get(work_id, {})
+        counts = s.works.status_counts([work_id], {work_id: s.library.narration(uid, work_id)}, fetching=True, user_id=uid).get(work_id, {})
         entry = s.library.entry(uid, work_id)
         numbering = s.works.numbering([work_id])[work_id]
         out = work_summary(work, counts, q is not None, uid)
@@ -123,14 +123,15 @@ def get_cover(work_id: str, http: Request):
 
 
 @router.get("/works/{work_id}/sections", response_model=SectionPage,
-            summary="A work's sections in reading order, with stage states and their audio in the version the caller hears")
+            summary="A work's sections in reading order, with stage states and their audio in the version the caller hears",
+            description="Without the ones the caller removed from their copy of the work (/removed).")
 def list_sections(work_id: str, http: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000),
                   skipped: bool = Query(True, description="false: without the chapters that were listed but never fetched")):
     with deps(http).store.reading() as s:
         uid = user(http)
         visible_work(s, work_id, uid)
         narration = s.library.narration(uid, work_id)
-        total, page = s.works.sections_page(work_id, offset, limit, with_skipped=skipped)
+        total, page = s.works.sections_page(work_id, offset, limit, with_skipped=skipped, user_id=uid)
         ids = [x.id for x in page]                      # only this page: a book can have thousands
         statuses = s.works.statuses(section_ids=ids, preset=narration)
         records = s.works.stage_records(ids)
@@ -157,7 +158,8 @@ def get_section(section_id: str, http: Request):
         records = {(section_id, st): r for st in STAGES if (r := s.works.stage_record(section_id, st)) is not None}
         out = section_out(sec, s.works.statuses(section_id=section_id, preset=narration).get(section_id, "pending"), records,
                           s.works.latest_render(section_id, narration), section_id in s.works.skipped_among([section_id]),
-                          s.works.numbering([sec.work_id])[sec.work_id])
+                          s.works.numbering([sec.work_id])[sec.work_id],
+                          s.library.section_choices(user(http), sec.work_id).get(section_id, False))
         out["active_jobs"] = [JobOut(stage=j.stage.value, state=j.state.value, attempts=j.attempts,
                                      last_error=j.last_error) for j in s.queue.active_jobs(section_id)]
         return out

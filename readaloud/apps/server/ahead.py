@@ -116,4 +116,4 @@ def state(s, d: ServerDeps, uid: str, work_id: str, waiting: int, book_paused: b
     return {"paused": paused, "to_do": 0 if paused else to_do, "soon": 0 if paused else soon,
             "for_others": not (mine and mine.active) and any(p.active for p in others),
             "ahead": {"keep": mine.keep, "paused": mine.paused or book_paused, "place": place,
-                      "ready": s.queue.ready_after(work_id, place, mine.heard)} if mine else None}
+                      "ready": s.queue.ready_after(work_id, place, mine.heard, uid)} if mine else None}

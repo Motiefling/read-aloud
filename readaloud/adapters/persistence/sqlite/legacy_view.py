@@ -154,17 +154,18 @@ def statuses(con: sqlite3.Connection, *, work_id: str | None = None, section_id:
     return dict(con.execute(f"SELECT s.id, {STATUS_SQL} FROM (SELECT ? AS preset) v CROSS JOIN sections s{where}", args).fetchall())
 
 
-def status_counts(con: sqlite3.Connection, work_ids: list[str], presets: dict[str, str | None] | None = None) -> dict[str, Counter]:
+def status_counts(con: sqlite3.Connection, work_ids: list[str], presets: dict[str, str | None] | None = None,
+                  without: tuple[str, list[str]] = ("", [])) -> dict[str, Counter]:
     """Status counts of the live sections of each work, aggregated in SQL (no per-row Python).
-    ``presets``: the narration each work is asked about."""
+    ``presets``: the narration each work is asked about. ``without``: ``choices.without``."""
     out: dict[str, Counter] = {w: Counter() for w in work_ids}
     if not work_ids:
         return out
     for wid, st, n in con.execute(
             # CROSS JOIN pins the order: walk each work's live sections on idx_sections_work_live
             f"SELECT s.work_id, {STATUS_SQL} AS st, COUNT(*) FROM (SELECT value ->> 0 AS wid, value ->> 1 AS preset "
-            f"FROM json_each(?)) v CROSS JOIN sections s ON s.work_id = v.wid WHERE s.removed_at IS NULL GROUP BY 1, 2",
-            (json.dumps([[w, (presets or {}).get(w)] for w in work_ids]),)):
+            f"FROM json_each(?)) v CROSS JOIN sections s ON s.work_id = v.wid WHERE s.removed_at IS NULL{without[0]} GROUP BY 1, 2",
+            (json.dumps([[w, (presets or {}).get(w)] for w in work_ids]), *without[1])):
         out[wid][st] = n
     return out
 

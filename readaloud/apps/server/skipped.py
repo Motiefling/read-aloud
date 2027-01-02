@@ -80,7 +80,7 @@ def ask_for(s, d: ServerDeps, uid: str, work: Work, now: str, chapters: str | No
     from .routes.compat.common import ensure_queued      # it imports what imports this
 
     numbering = s.works.numbering([work.id])[work.id]
-    there = [(x, numbering.shown(x.number).number) for x in s.works.skipped(work.id) if section_id in (None, x.id)]
+    there = [(x, numbering.shown(x.number).number) for x in s.works.skipped(work.id, uid) if section_id in (None, x.id)]
     part = part_of("chapter", chapters, max(n for _, n in there), "book") if chapters and there and not section_id else None
     wanted = [x for x, n in there if part is None or n in part.numbers]
     if not wanted:
@@ -173,7 +173,7 @@ def _hidden(s, uid: str) -> list[str]:
 
 
 def state(s, uid: str, work_id: str) -> dict:
-    return {"count": len(s.works.skipped(work_id)), "hidden": work_id in _hidden(s, uid)}
+    return {"count": len(s.works.skipped(work_id, uid)), "hidden": work_id in _hidden(s, uid)}
 
 
 def hide(s, uid: str, work_id: str, hidden: bool, now: str) -> None:

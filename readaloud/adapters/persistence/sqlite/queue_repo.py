@@ -12,6 +12,7 @@ from ....base.vocab import STAGE_POOL, JobState, Pool, Stage, WorkKind
 from ....core.ports.queue import Candidate
 from ....core.queue.ahead import LATER, SOON, Plan
 from ....core.queue.rules import STAGE_RANK, eligible
+from . import choices
 
 
 def _entry(r: sqlite3.Row) -> QueueEntry:
@@ -28,6 +29,9 @@ def job_from_row(r: sqlite3.Row) -> Job:
 
 
 _STAGE_RANK = "CASE j.stage " + " ".join(f"WHEN '{s.value}' THEN {i}" for s, i in STAGE_RANK.items()) + " END"
+
+# A first section nobody wants is never narrated, so the rest of an upload doesn't wait for it.
+_FIRST_UNWANTED = f"SELECT s.work_id FROM sections s WHERE s.ordinal = 1 AND {choices.UNWANTED}"
 
 
 class SqliteQueueRepository:
@@ -113,7 +117,7 @@ class SqliteQueueRepository:
         """Per voice preset: the sections waiting for it or being narrated."""
         return dict(self.con.execute(
             "SELECT j.render_key, COUNT(*) FROM sections s CROSS JOIN jobs j ON j.section_id = s.id WHERE s.work_id = ? "
-            "AND s.removed_at IS NULL AND j.stage = 'render' AND j.state IN ('pending', 'leased') GROUP BY 1", (work_id,)).fetchall())
+            f"AND s.removed_at IS NULL AND NOT {choices.UNWANTED} AND j.stage = 'render' AND j.state IN ('pending', 'leased') GROUP BY 1", (work_id,)).fetchall())
 
     def cancel_narration(self, work_id: str, render_key: str, now: str) -> int:
         return self.con.execute(
@@ -208,11 +212,12 @@ class SqliteQueueRepository:
             "through = excluded.through, updated_at = excluded.updated_at",
             (plan.keep, int(plan.paused), plan.first, plan.through, now, plan.user_id, plan.work_id))
 
-    def ready_after(self, work_id: str, ordinal: int, narration: str | None) -> int:
-        """Chapters with audio after this one."""
+    def ready_after(self, work_id: str, ordinal: int, narration: str | None, user_id: str | None = None) -> int:
+        """Chapters with audio after this one, without those this user removed."""
+        rest, args = choices.without(user_id)
         return self.con.execute(
             "SELECT COUNT(DISTINCT s.id) FROM sections s JOIN renders r ON r.section_id = s.id WHERE s.work_id = ? AND s.ordinal > ? "
-            "AND s.removed_at IS NULL AND (? IS NULL OR r.preset_hash = ?)", (work_id, ordinal, narration, narration)).fetchone()[0]
+            f"AND s.removed_at IS NULL AND (? IS NULL OR r.preset_hash = ?){rest}", (work_id, ordinal, narration, narration, *args)).fetchone()[0]
 
     def due_counts(self, work_id: str) -> tuple[int, int] | None:
         """How many chapters are being made for the listeners' next stretches, and how many in all, or None for a work
@@ -226,7 +231,7 @@ class SqliteQueueRepository:
     def _sections_with_jobs(self, work_id: str, conditions: list[tuple[str, list]]) -> int:
         return self.con.execute(
             "SELECT COUNT(DISTINCT s.id) FROM sections s CROSS JOIN jobs j ON j.section_id = s.id WHERE s.work_id = ? AND s.removed_at IS NULL "
-            f"AND j.state IN ('pending', 'leased') AND ({' OR '.join(c for c, _ in conditions)})",
+            f"AND NOT {choices.UNWANTED} AND j.state IN ('pending', 'leased') AND ({' OR '.join(c for c, _ in conditions)})",
             (work_id, *(a for _, args in conditions for a in args))).fetchone()[0]
 
     def _due(self, work_ids: set[str], pool: Pool) -> dict[str, dict[int, tuple[str, list] | None]]:
@@ -287,10 +292,11 @@ class SqliteQueueRepository:
                     "SELECT j.id, j.section_id, s.work_id, j.stage, j.attempts, j.created_at, j.priority_hint, "
                     "q.position, q.paused, w.kind, s.ordinal, "
                     "EXISTS (SELECT 1 FROM sections f JOIN renders r ON r.section_id = f.id "
-                    "        WHERE f.work_id = s.work_id AND f.ordinal = 1) AS first_done "
+                    "        WHERE f.work_id = s.work_id AND f.ordinal = 1) "
+                    f"OR EXISTS (SELECT 1 FROM ({_FIRST_UNWANTED}) u WHERE u.work_id = s.work_id) AS first_done "
                     f"FROM {start} JOIN works w ON w.id = s.work_id "
                     "JOIN queue_order q ON q.work_id = w.id WHERE s.work_id = ? AND s.removed_at IS NULL "
-                    f"AND j.pool = ? AND j.state = 'pending' AND {only} ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
+                    f"AND NOT {choices.UNWANTED} AND j.pool = ? AND j.state = 'pending' AND {only} ORDER BY s.ordinal, {_STAGE_RANK}, j.created_at, j.id "
                     "LIMIT ?", (work_id, Pool(pool).value, *args, limit))]
 
     def expired_leases(self, now: str) -> list[Job]:
