@@ -8,7 +8,7 @@ from dataclasses import replace
 from ....base.ids import stable_id
 from ....base.models import LibraryEntry, Note, Progress
 from ....core.ports.library import ListenedMark, ProgressView
-from . import rows
+from . import choices, rows
 
 
 def _escape_like(text: str) -> str:
@@ -101,6 +101,13 @@ class SqliteLibraryRepository:
     def set_tags(self, entry_id: str, tags: list[str]) -> None:
         self.con.execute("DELETE FROM entry_tags WHERE entry_id = ?", (entry_id,))
         self.con.executemany("INSERT INTO entry_tags (entry_id, tag) VALUES (?, ?)", [(entry_id, t) for t in tags])
+
+    # ---------------- chapters taken out of their own copy (D56) ----------------
+    def section_choices(self, user_id: str, work_id: str) -> dict[str, bool]:
+        return choices.find(self.con, user_id, work_id)
+
+    def choose_sections(self, entry_id: str, section_ids: list[str], removed: bool, now: str) -> None:
+        choices.save(self.con, entry_id, section_ids, removed, now)
 
     # ---------------- listened ----------------
     def mark_listened(self, user_id: str, work_id: str, section_id: str, now: str) -> None:

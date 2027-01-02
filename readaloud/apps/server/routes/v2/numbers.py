@@ -14,7 +14,7 @@ router = APIRouter()
 def get_place(work_id: str, http: Request, number: int = Query(ge=0), skipped: bool = Query(True, description="as in /sections")):
     with deps(http).store.reading() as s:
         visible_work(s, work_id, user(http))
-        return {"offset": s.works.place_of(work_id, number, with_skipped=skipped)}
+        return {"offset": s.works.place_of(work_id, number, with_skipped=skipped, user_id=user(http))}
 
 
 @router.get("/works/{work_id}/names", response_model=list[ChapterNameOut], summary="What to call some chapters",

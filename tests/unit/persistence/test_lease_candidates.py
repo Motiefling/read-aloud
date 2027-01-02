@@ -102,6 +102,35 @@ def test_chapters_ahead_of_listeners_follow_the_rule(tmp_path, seed):
         assert world.store.due_counts(w) == ((len({x for x, t in tiers if t == 0}), len({x for x, t in tiers if t is not None})) if plans else None)
 
 
+@pytest.mark.parametrize("seed", range(20))
+def test_what_every_listener_removed_is_left_out(tmp_path, seed):
+    """The condition in SQL against counting it by hand (D56)."""
+    r = random.Random(seed)
+    world = SqliteWorld(tmp_path / "q.db")
+    library = SqliteLibraryRepository(world.con)
+    expected = set()
+    for position, w in enumerate("abc", 1):
+        world.add_work(w, position=position)
+        sections = [world.add_section(w, n) for n in range(1, 9)]
+        listeners = []
+        for user in ("alan", "port", "guest"):
+            if r.random() < 0.6:
+                entry = library.add_entry(user, w, T0)
+                gone = set(r.sample(sections, r.randint(0, 7)))
+                library.choose_sections(entry.id, sections, False, T0)
+                library.choose_sections(entry.id, sorted(gone), True, T0)
+                if r.random() < 0.25:
+                    library.remove_entry(user, w, T0)          # not on their shelf any more: they don't count
+                else:
+                    listeners.append(gone)
+        for section in sections:
+            world.add_job(section)
+        expected |= set(sections) - (set.intersection(*listeners) if listeners else set())
+    assert {c.section_id for c in world.store.lease_candidates(Pool.TRANSLATE, 100)} == expected
+    counts = world.works.status_counts(list("abc"), wanted=True)
+    assert sum(sum(c.values()) for c in counts.values()) == len(expected)
+
+
 def test_a_chapter_asked_for_doesnt_make_the_question_slow(tmp_path):
     """Counted in SQLite's steps. Without a named index it read all waiting jobs for each chapter of the book: 20 million here."""
     w = SqliteWorld(tmp_path / "q.db")

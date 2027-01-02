@@ -6,6 +6,7 @@ import { back, showPlayer } from "../navigate.js";
 import { button, iconButton, OUTSIDE, toolButton } from "../parts/buttons.js";
 import { chapterList } from "../parts/chapter-list.js";
 import { cover } from "../parts/cover.js";
+import { picking, removeChapters, removedLines } from "../parts/removed.js";
 import { getSkipped, skippedLine } from "../parts/skipped.js";
 import { icon } from "../parts/icons.js";
 import { loading, problem } from "../parts/notice.js";
@@ -31,8 +32,8 @@ export function book({ args: [workId], signal: left }) {
     const { signal } = view;
     screen.replaceChildren(bar(), h("div", { class: "screen" }, loading("Opening the book")));
     try {
-      const [found, me] = await Promise.all([api.book(workId), api.me()]);
-      if (!signal.aborted) await page(screen, { book: found, read: new Set(me.listened[workId]), usual: me.settings.playback_speed, signal, reload: load });
+      const [found, me, removed] = await Promise.all([api.book(workId), api.me(), api.removed(workId).catch(() => ({}))]);
+      if (!signal.aborted) await page(screen, { book: found, removed, read: new Set(me.listened[workId]), usual: me.settings.playback_speed, signal, reload: load });
     } catch (error) {
       if (!signal.aborted) screen.replaceChildren(bar(), h("div", { class: "screen" }, problem(error, load)));
     }
@@ -43,7 +44,7 @@ export function book({ args: [workId], signal: left }) {
 
 const bar = (...tools) => h("div", { class: "bar" }, iconButton("back", "Back", back), ...tools);
 
-async function page(screen, { book: b, read, usual, signal, reload }) {
+async function page(screen, { book: b, removed, read, usual, signal, reload }) {
   player.usualSpeed ??= usual;
   const chapters = listOf(b);
   const mine = () => player.book?.work_id === b.work_id;
@@ -57,14 +58,21 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     showPlayer();
   };
 
+  /** Chapters were removed or put back: `check` sees that there are more or fewer. */
+  const removalDone = (lists) => { removed = lists; say(); check(); };
+  const say = () => above.replaceChildren(...lines());
+  const picks = picking(b, { say, redraw: () => { say(); list.refresh(); } }, removalDone);
+
   const list = chapterList(chapters, (section, index, row) => {
+    if (picks.on) { row.className = "chapter"; return picks.row(section); }
     const now = section.id === nowId();
     const done = read.has(section.number);
     const failed = section.status === "error";
     row.className = ["chapter", now && "now", done && "read", !isReady(section) && "waiting"].filter(Boolean).join(" ");
     const info = now ? "Now" : failed ? "Failed" : section.skipped ? "Skipped" : !isReady(section) ? "Not ready" : section.status !== "audio_ready" ? "Updating" : done ? "Read"
       : section.render.duration_s ? `${minutes(section.render.duration_s, rate())} min` : "";
-    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section), get: () => getSkipped(b, { section_id: section.id }, check) });
+    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section), get: () => getSkipped(b, { section_id: section.id }, check),
+      remove: () => removeChapters(b, [section.id], removalDone, { name: nameOf(section).replace(/^C/, "c") }), pick: () => picks.start(section) });
     return [
       h("button", {
         class: "open", type: "button", disabled: !isReady(section) && !failed && !section.skipped, "aria-current": now ? "true" : undefined,
@@ -80,12 +88,13 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     list.refresh();
   };
 
-  const above = h("div", {}, skippedLine(b, () => check(), reload));
+  const lines = () => (picks.on ? [picks.line()] : [skippedLine(b, () => check(), reload), ...removedLines(b, removed, removalDone)].filter(Boolean));
+  const above = h("div", {}, ...lines());
   const [words, main] = [h("p", { class: "muted" }), h("div", {})];
-  const say = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
+  const sayWhere = () => { words.textContent = summary(mine() ? { ...b, progress: player.book.progress ?? b.progress } : b); };
   const original = originalOf(b);
   const header = () => {
-    say();
+    sayWhere();
     if (original && !b.sections && b.acquire_state === "failed") { // nothing to play, but it can be read over there
       main.replaceChildren(button("Open original site", { main: true, icon: "external", href: original.href, outside: true }));
       return;
@@ -107,7 +116,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   let jump = chapters.total > 0 && await jumpBar(b, chapters, list);
   if (signal.aborted) return;
   screen.replaceChildren(
-    bar(h("div", { class: "quick" }, quickActions(b, reload).map(toolButton)), iconButton("more", "More for this book", () => bookMenu(b, reload))),
+    bar(h("div", { class: "quick" }, quickActions(b, reload).map(toolButton)), iconButton("more", "More for this book", () => bookMenu(b, reload, () => picks.start()))),
     h("div", { class: "head" }, cover(b, 92), h("div", { class: "about" }, h("div", {}, h("h1", {}, titleLine(b.title, original)), untranslated(b), words), main)),
     h("div", { class: "paper" }, jump, above, list.el));
 
@@ -126,7 +135,9 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
    *  small, so that is what is asked for; the chapters follow only when it changed. */
   const state = (work) => JSON.stringify([work.sections, work.status_counts, work.acquire_state, work.problem, work.reading, work.skipped?.count]);
   let checking = false;
+  let again = false; // something changed while one was under way
   const check = async () => {
+    if (checking) again = true;
     if (checking || document.hidden) return;
     checking = true;
     try {
@@ -138,14 +149,15 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
       await list.update();
       if (signal.aborted) return;
       Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first, last_number });
-      above.replaceChildren(...[skippedLine(b, check, reload)].filter(Boolean));
-      if (sections) say(); else header();
+      say();
+      if (sections) sayWhere(); else header();
       if (more && !jump.contains(document.activeElement)) {
         const bar = await jumpBar(b, chapters, list);
         jump.replaceWith(bar);
         jump = bar;
       }
     } catch { /* the next check tries again */ } finally { checking = false; }
+    if (again) { again = false; check(); }
   };
   const timer = setInterval(check, b.sections ? CHECK_EVERY_MS : SOON_MS);
   signal.addEventListener("abort", () => clearInterval(timer));

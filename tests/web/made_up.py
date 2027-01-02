@@ -72,6 +72,7 @@ class Server:
         self.catalog_tags = ["chinese"]
         self.timed, self.left_out = True, None
         self.hidden = 0    # how many chapters at the start a list without the skipped ones leaves out
+        self.removed, self.suggested = set(), set()          # ordinals
         self.work = {}      # what is different about the book in this test
         self.ready, self.held, self.hold = {}, [], None      # ordinal -> status; answers held back, and for which paths
         self.progress = at and {"section_id": f"s{at}", "number": number(at), "shown_number": number(at) + self.offset, "numbered": True, "position_s": position, "speed": speed,
@@ -97,7 +98,7 @@ class Server:
 
     def section(self, ordinal):
         s = section(ordinal, self.audio_s)
-        s |= {"shown_number": s["number"] + self.offset, "numbered": True, "title_translated": s["title_translated"].replace(str(s["number"]), str(s["number"] + self.offset), 1)}
+        s |= {"shown_number": s["number"] + self.offset, "numbered": True, "removed": ordinal in self.removed, "title_translated": s["title_translated"].replace(str(s["number"]), str(s["number"] + self.offset), 1)}
         return s if ordinal not in self.ready else {**section(1, self.audio_s), **{
             k: s[k] for k in ("id", "ordinal", "number", "shown_number", "numbered", "title_translated")}, "status": "audio_ready"}
 
@@ -109,7 +110,7 @@ class Server:
         work = {"id": WORK, "title": "Strongest Abandoned Young Master", "original_title": "最強棄少", "source_lang": "zh",
                 "target_lang": "en", "kind": "web_serial", "added_by_me": True,
                 "sources": [{"source": "books.example", "url": "https://books.example/say", "page_url": "https://www.books.example/say/?from=list"}],
-                "sections": TOTAL, "last_number": number(TOTAL) + self.offset, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
+                "sections": TOTAL - len(self.removed), "last_number": number(TOTAL) + self.offset, "status_counts": counts, "visibility": "catalog", "acquire_state": "done"}
         work |= self.work
         entry = {"work_id": WORK, **{k: work[k] for k in ("title", "original_title", "source_lang", "acquire_state", "visibility")}, "added_at": "2026-11-01", "tags": self.tags, "catalog_tags": self.catalog_tags, "preset_hash": None,
                  "progress": self.progress, "sections": work["sections"], "last_number": work["last_number"], "status_counts": work["status_counts"]}
@@ -123,10 +124,17 @@ class Server:
             q = parse_qs(url.query)
             offset, limit = int(q["offset"][0]), int(q["limit"][0])
             out = self.hidden if q.get("skipped") == ["false"] else 0
-            found = [self.section(o) for o in range(out + offset + 1, min(TOTAL, out + offset + limit) + 1)]
-            return route.fulfill(json={"work_id": WORK, "total": TOTAL - out, "offset": offset, "limit": limit, "sections": found})
+            there = [o for o in range(out + 1, TOTAL + 1) if o not in self.removed]
+            found = [self.section(o) for o in there[offset:offset + limit]]
+            return route.fulfill(json={"work_id": WORK, "total": len(there), "offset": offset, "limit": limit, "sections": found})
         if m := re.search(r"/sections/s(\d+)$", path):
             return route.fulfill(json=self.section(int(m[1])))
+        if path.endswith("/removed"):
+            if req.method == "PATCH":
+                gone, kept = ({int(x[1:]) for x in body.get(k, [])} for k in ("remove", "keep"))
+                self.removed, self.suggested = (self.removed | gone) - kept, self.suggested - gone - kept
+            return route.fulfill(json={k: [{**self.section(o), "section_id": f"s{o}", "duration_s": 40} for o in sorted(which)]
+                                       for k, which in (("removed", self.removed), ("suggested", self.suggested))})
         if path.endswith("/catalog/tags"):
             return route.fulfill(json=[{"tag": "urban", "works": 1, "shared": False}])
         if path.endswith("/tags") and req.method == "PATCH":

@@ -19,7 +19,7 @@ def get_queue(http: Request):
     with deps(http).store.reading() as s:
         found = [(e, s.works.get_work(e.work_id)) for e in s.queue.entries()]
         entries = [(e, w) for e, w in found if w is not None and can_see(w, uid)]
-        counts = s.works.status_counts([w.id for _, w in entries], fetching=True)
+        counts = s.works.status_counts([w.id for _, w in entries], fetching=True, wanted=True)
         out, problems = [], s.acquire.problems()
         for e, work in entries:
             c = counts[e.work_id]

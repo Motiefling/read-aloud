@@ -23,14 +23,15 @@ class Candidate:
     paused: bool
     work_kind: WorkKind
     ordinal: int
-    first_section_done: bool
+    first_section_done: bool    # or nobody wants it
     priority_hint: int = 0
     tier: int | None = 1        # core.queue.ahead: when it is due; None = not until a listener gets near
 
 
 class JobStore(Protocol):
     def lease_candidates(self, pool: Pool, limit: int) -> list[Candidate]:
-        """Pending jobs of works in the queue. May leave out jobs that ``core.queue.rules.pick`` would
+        """Pending jobs of works in the queue, without those of sections that everybody with the work on their shelf removed
+        (D56). May leave out jobs that ``core.queue.rules.pick`` would
         not put in the first ``limit``: a queue holds tens of thousands, and this runs for every lease."""
         ...
     def expired_leases(self, now: str) -> list[Job]: ...

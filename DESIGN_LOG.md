@@ -92,7 +92,8 @@ renumbered.
   are narrated again.
 - **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
 - **D54:** built and live (2027-01-01, 5:02 PM Central) ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter.
-- **D55:** built, not live ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
+- **D55:** built and live (2027-01-01, 11:38 PM Central) ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
+- **D56:** built, not live ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1733,3 +1734,27 @@ chapters are mended. And remembering the answer by the length of the titles miss
 **Limits:** the title read aloud (D52) keeps the title's own number, also where that is a slip. In a file, chapters are counted by their headings too, so "chapters 3-5" when adding a part still means the third to fifth in the list shown there.
 
 **Tests:** `tests/unit/core/test_numbering.py`, `tests/compat/test_numbering.py`, `tests/web/test_book.py`, `tests/web/test_uploads.py`.
+
+### D56 (2027-01-02): Taking out what is no chapter
+
+**Asked for by Alan, decided by Port:** authors post notes as chapters of their own ("no update today", "please vote"). Alan wants to remove them. It should only be for the person who removes them.
+
+**What changed:**
+- A chapter's menu has "Remove this chapter" and "Remove several chapters" (tick them in the list), with Undo. "2 chapters removed, Show" above the list puts them back.
+- **Nothing is deleted.** A new table, `section_choices` (migration 0015, empty at first), says per library entry which chapters somebody removed. The chapter stays where it is, so asking the site for new chapters can't bring it back, and
+  notes and read marks stay attached.
+- **Left out for that person:** chapter list, "Jump to", playback, and the counts on the shelf and the book page. The other chapters keep their numbers (D55); removing one that has a number of its own leaves a gap, as on the site.
+- **Not made if nobody wants it:** a job is not handed out while everybody with the book on their shelf has removed its chapter. That is asked at each lease and not stored, so putting it back, or another person adding the book, is enough. The
+  rest of an uploaded book doesn't wait for a removed first chapter.
+- **In the player:** if the chapter that plays is removed, the next one follows. A saved place in a removed chapter resumes at the start of the next one.
+- **Suggestions** (`core/author_notes.py`): "3 chapters may be author's notes". Never removed by themselves, since prologues have no number either. A chapter needs two of three signs: no number in its title where most titles say one, a title
+  like a notice, and much shorter than the book's usual chapter (under 35%, or 50% if the title is telling too). Once decided about, a chapter isn't suggested to that person again.
+
+**Measured** on the development copy of December (121 books, 130,875 chapters): 109 chapters are suggested, 102 of them without any title. Source text was at hand for two books: all 5 suggestions there are notes (calls for votes, a competition),
+and none of the 8 untitled chapters of normal length with audio was suggested. The other 104 were only judged by title and length; some may be chapters whose text is missing. Each sign alone is no good: "apologize" is in
+dozens of real titles, and hundreds of untitled chapters are real. Going through a book of 6,300 chapters takes 90 ms. Leases and the shelf's counts are as fast as before (2 ms; 0.9 s for 122 books, unchanged within the noise).
+
+**Limits:** for chapters fetched by the old app and not narrated yet, no length is known, so an untitled note is only suggested after it is narrated: in one of the two books, 5 untitled notes were missed for that reason. The list of chapters
+in the first app (`pwa/`) still shows removed ones. A chapter already being narrated when it is removed is finished.
+
+**Tests:** `tests/unit/core/test_author_notes.py`, `tests/unit/persistence/test_lease_candidates.py`, `tests/compat/test_removed.py`, `tests/web/test_removed.py`.

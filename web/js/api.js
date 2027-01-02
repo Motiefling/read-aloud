@@ -101,6 +101,10 @@ export const placeOf = async (workId, number, skipped) => (await call(`${V2}/wor
 /** What nameOf() needs, for chapters known by their stored number. */
 export const chapterNames = (workId, numbers) => call(`${V2}/works/${id(workId)}/names?${numbers.map((n) => `number=${n}`).join("&")}`);
 export const hideSkipped = (workId, hidden) => call(`${V2}/works/${id(workId)}/skipped`, "PUT", { hidden });
+/** Chapters taken out of the caller's own copy, and those that look like an author's note: {removed, suggested}, each [{section_id, …}]. */
+export const removed = (workId) => call(`${V2}/works/${id(workId)}/removed`);
+/** `change`: {remove: [section ids], keep: [section ids] (put back, or don't suggest again)}. Resolves like removed(). */
+export const changeRemoved = (workId, change) => call(`${V2}/works/${id(workId)}/removed`, "PATCH", change);
 export const queue = () => call(`${V2}/queue`);
 /** {state: working | idle | paused | offline | unknown, reason, last_seen_s} */
 export const worker = () => call(`${V2}/worker`);

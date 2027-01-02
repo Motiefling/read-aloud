@@ -122,6 +122,15 @@ class Player extends EventTarget {
     }
     const here = section ?? await api.section(book.progress.section_id);
     if (late()) return undefined;
+    if (here.removed) { // since then: go on after it
+      const index = await chapters.findSection(here);
+      const next = await chapters.load(index);
+      if (late()) return undefined;
+      if (!next || next.ordinal < here.ordinal || !isReady(next)) return false;
+      this.open(book, chapters, index, next, { play });
+      this.#known = book.progress;
+      return true;
+    }
     if (!isReady(here)) return false;
     this.openIn(book, chapters, here, { position: book.progress.position_s, play });
     this.#known = book.progress;
@@ -220,6 +229,22 @@ class Player extends EventTarget {
     this.chapters.forget(this.index);
     this.open(this.book, this.chapters, this.index, section, { position: this.position, play: this.#wanted });
     return true;
+  }
+
+  /** Chapters were removed from this book's list, or put back. If the one in the player was removed, the next one follows. */
+  async listChanged(workId) {
+    if (this.book?.work_id !== workId) return;
+    const { section, chapters } = this;
+    await chapters.refresh([this.index]);
+    const index = await chapters.findSection(section);
+    const there = await chapters.load(index);
+    if (this.section !== section || !there) return;
+    if (chapters.skipped) this.book.sections = chapters.total;
+    const gone = there.id !== section.id;
+    this.index = gone && there.ordinal > section.ordinal ? index - 1 : index;
+    this.#next = this.#ahead = null;
+    await this.#findNext();
+    if (gone && this.section === section && this.#next) this.open(this.book, chapters, this.#next.index, this.#next.section, { play: this.playing });
   }
 
   /** Stop and forget the book, without saving. */

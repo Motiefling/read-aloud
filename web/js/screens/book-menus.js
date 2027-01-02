@@ -53,7 +53,8 @@ export function quickActions(b, reload) {
   return [notes, tags, voice, more, words].filter(Boolean).slice(0, 4);
 }
 
-export function bookMenu(b, reload) {
+/** `pick()` starts ticking chapters to remove. */
+export function bookMenu(b, reload, pick) {
   const id = b.work_id;
   const { notes, tags, voice, words, more } = common(b, reload);
   menu(b.title, [
@@ -63,6 +64,7 @@ export function bookMenu(b, reload) {
       act(api.hasNewChapters(id), (found) => (found ? toast("There are new chapters", { name: "Get them", go: more.go }) : toast("No new chapters yet")));
     } },
     canChoose(b) && { name: "Chapters ready ahead", go: () => aheadSheet(b, reload) },
+    b.sections > 1 && { name: "Remove chapters", go: pick },
     startsPrivate(b) && b.added_by_me && sharing(b, reload),
     { name: "Rename book", go: () => ask("Rename book", { label: "Title", value: b.title, button: "Rename" },
       async (title) => { if (await act(api.renameBook(id, title), "Renamed")) reload(); }) },
@@ -79,8 +81,9 @@ export function bookMenu(b, reload) {
   ].filter(Boolean));
 }
 
-/** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list; `get()` fetches a skipped one. */
-export function chapterMenu({ book: b, section, index, chapters, read, changed, play, get }) {
+/** `read` is the page's set of read chapter numbers; `changed(index?)` redraws the list; `get()` fetches a skipped one; `remove()` takes it out
+ *  of the list, and `pick()` starts ticking more to remove. */
+export function chapterMenu({ book: b, section, index, chapters, read, changed, play, get, remove, pick }) {
   const n = section.number;
   const id = b.work_id;
   const name = nameOf(section);
@@ -107,5 +110,7 @@ export function chapterMenu({ book: b, section, index, chapters, read, changed, 
     n !== null && ready && { name: "Narrate again", go: async () => { if (await act(api.narrateAgain(id, n), `${name} will be narrated again`)) changed(index); } },
     n !== null && (section.status === "error" || (ready && isTranslated(b))) && { name: ready ? "Translate and narrate again" : "Try this chapter again",
       go: async () => { if (await act(api.redo(id, n), `${name} will be ${isTranslated(b) ? "translated and narrated" : "narrated"} again`)) changed(index); } },
+    chapters.total > 1 && { name: "Remove several chapters", go: pick },
+    chapters.total > 1 && { name: "Remove this chapter", danger: true, go: remove },
   ].filter(Boolean));
 }
