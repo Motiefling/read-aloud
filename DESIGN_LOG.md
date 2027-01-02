@@ -93,8 +93,8 @@ renumbered.
 - **D53:** built and live (2027-01-01, afternoon) ([entry](#d53-2027-01-01-the-glossary)): fixed translations for names and terms, and a list of the words the translator had to guess (migration 0014).
 - **D54:** built and live (2027-01-01, 5:02 PM Central) ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter.
 - **D55:** built and live (2027-01-01, 11:38 PM Central) ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
-- **D56:** built, not live ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
-- **D57:** built, not live ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades. Update the
+- **D56:** live since Jan 2, 2027, 1:31 AM Central ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
+- **D57:** live since Jan 2, 2027 ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades. Update the
   worker with the server, and make the British voices' samples again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
