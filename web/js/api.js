@@ -170,9 +170,12 @@ export const redo = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapte
 export const narrateAgain = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapters/${number}/reprocess-tts`, "POST");
 export const getMoreChapters = (workId, count) => call(`${OLD}/novels/${id(workId)}/add-chapters`, "POST", { max_chapters: count });
 
-/** {current_voice, voices: [{id, name, accent, gender}]}, and `about` instead of the last two for an added voice. The current one is the caller's own. */
+/** {current_voice, voices: [{id, name, accent, gender}]}, and for an added voice `about`, and `state`: ready, waiting (for its sample) or failed (`problem` says why). The current one is the caller's own. */
 export const voices = () => call(`${OLD}/settings/voices`);
 export const chooseVoice = (voice) => call(`${OLD}/settings/voices/select`, "PUT", { voice });
+/** `file`: what is in the file the voice workbench saved. Resolves to {id, name, left_out}. 409: there is a voice of this name. */
+export const importVoice = (name, file, replace) => call(`${V2}/voices`, "POST", { name, file, replace });
+export const removeVoice = (voice) => call(`${V2}/voices/${id(voice)}`, "DELETE");
 export const voicePreview = (voice) => `${OLD}/settings/voices/${id(voice)}/preview`;
 
 /** "auto", "on" (translation and narration wait) or "off" (they never do). */

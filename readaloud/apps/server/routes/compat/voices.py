@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ...narration import choose_voice
-from ...voices import clip_key, offered, voice_list, voice_of
+from ...voices import clip_key, has_sample, offered, voice_list, voice_of
 from .common import deps, user_id
 
 router = APIRouter()
@@ -37,6 +37,9 @@ def select_voice(selection: VoiceSelection, http: Request):
     d = deps(http)
     with d.store.session() as s:
         check_offered(s, d, selection.voice)
+        added = None if selection.voice in d.listed_voices else s.voices.voice(selection.voice)
+        if added is not None and not has_sample(d, added):
+            raise HTTPException(409, f"{added.name} has no sample yet")
         choose_voice(s, d, user_id(http), selection.voice, d.now())
     return {"status": "ok", "voice": selection.voice}
 

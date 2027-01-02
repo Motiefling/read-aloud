@@ -153,6 +153,9 @@
 .languages .voices { margin-top: 1px; }
 .languages h3 { margin: 0; padding: 14px 16px 6px; font: 600 14px/1.2 var(--sans); color: var(--muted); }
 
+.voices .listen:disabled { opacity: .35; }
+.voices li:has(.icon-btn) { padding-right: 4px; }
+
 .book-voices { display: flex; flex-direction: column; gap: 14px; }
 .book-voices .voices label { padding-left: 16px; gap: 12px; }
 .book-voices .voices b { display: block; }

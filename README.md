@@ -132,7 +132,9 @@ It writes one MP3 per voice to `previews/` in `server.data_dir`. It runs on the 
 
 ### Your own voices
 
-A voice saved in CALVIN's voice workbench can narrate books (DESIGN_LOG D57). On the worker's machine, set `tts.workbench_voices` in the config to the folder the workbench saves voices in, and then:
+A voice saved in CALVIN's voice workbench can narrate books (DESIGN_LOG D57). In the app, press **Import voice** under You, choose the file that the workbench's "Save as..." wrote to `config/voice/presets`, and name it. The worker records its sample, and then it can be chosen (D59).
+
+The same from the command line, which can also try a voice without adding it. On the worker's machine, set `tts.workbench_voices` in the config to the folder the workbench saves voices in, and then:
 
 ```bash
 scripts\voices.bat add my_voice --name "My voice"    # offer it in the app; again after changing it, for a new version

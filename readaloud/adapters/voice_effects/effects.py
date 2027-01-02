@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 from importlib import import_module
-
-import numpy as np
+from typing import TYPE_CHECKING
 
 from ...base.models import PostOp
 from .settings import EFFECTS, settings_for
+
+if TYPE_CHECKING:                      # the server reads voice files with this package, and may not have numpy
+    import numpy as np
 
 log = logging.getLogger(__name__)
 PACKAGES = {"pitch": ("pyworld",)}                 # the others need:
@@ -32,6 +34,7 @@ class WorkbenchEffects:
         self.supported = frozenset(op for op in EFFECTS if _installed(op))
 
     def apply(self, samples: np.ndarray, sample_rate: int, post: tuple[PostOp, ...]) -> np.ndarray:
+        import numpy as np
         steps = [(p.op, settings_for(p.op, p.params)) for p in post]
         missing = sorted({op for op, _ in steps} - self.supported)
         if missing:

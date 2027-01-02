@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from . import ahead, bookmarks, catalog, glossary, library, narrations, numbers, queue, removed, skipped, sources, stop_points, text, uploads, worker, works
+from . import ahead, bookmarks, catalog, glossary, library, narrations, numbers, queue, removed, skipped, sources, stop_points, text, uploads, voices, worker, works
 from .schemas import ApiIndex
 
 VERSION = "2.0.0-skeleton"
@@ -38,7 +38,7 @@ def index(http: Request):
                           "guesses": "/api/v2/works/{work_id}/guesses",
                           "ahead": "/api/v2/works/{work_id}/ahead", "skipped": "/api/v2/works/{work_id}/skipped", "removed": "/api/v2/works/{work_id}/removed", "stop_points": "/api/v2/stop-points", "library": "/api/v2/library", "bookmarks": "/api/v2/bookmarks",
                           "queue": "/api/v2/queue", "worker": "/api/v2/worker",
-                          "sources": "/api/v2/sources", "uploads": "/api/v2/uploads", "docs": "/docs#/v2"},
+                          "sources": "/api/v2/sources", "uploads": "/api/v2/uploads", "voices": "/api/v2/voices", "docs": "/docs#/v2"},
             "unfinished": UNFINISHED}
 
 
@@ -58,3 +58,4 @@ router.include_router(queue.router)
 router.include_router(worker.router)
 router.include_router(sources.router)
 router.include_router(uploads.router)
+router.include_router(voices.router)

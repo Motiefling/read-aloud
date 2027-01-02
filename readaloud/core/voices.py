@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import math
 import re
-from typing import Callable
+from typing import Callable, Container
 
 from ..base.models import ListedVoice, VoicePreset, VoiceWeight
 
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+LONGEST_PAUSE_MS = 10_000
 LEGACY = "legacy-"                # how the presets of the migrated audio are named
 
 
@@ -25,6 +27,21 @@ def id_problem(voice_id: str, listed: dict[str, ListedVoice]) -> str | None:
         return "a voice's id is 1 to 64 lowercase letters, digits, _ and -"
     if voice_id in listed or voice_id.startswith(LEGACY):
         return f"{voice_id} is taken by one of the engine's voices"
+    return None
+
+
+def recipe_problem(preset: VoicePreset, known: Container[str]) -> str | None:
+    """What is wrong with a recipe from outside, or None. An engine asked for a voice it doesn't know would look for it
+    on the disk or the internet."""
+    used = [v.id for v in preset.voices] + ([preset.delivery] if preset.delivery else [])
+    if unknown := [v for v in used if v not in known]:
+        return f"it uses {_joined(unknown)}, which the app doesn't have"
+    p = preset.pauses
+    pauses = (p.phrase_ms, p.sentence_ms, p.paragraph_ms, p.scene_ms) if p else ()
+    if not all(0 <= ms <= LONGEST_PAUSE_MS for ms in pauses):
+        return f"it has a pause that isn't between 0 and {LONGEST_PAUSE_MS / 1000:.0f} seconds"
+    if not all(math.isfinite(x) for x in (preset.speed, *(v for op in preset.post for v in op.params.values()))):
+        return "one of its settings isn't a number"
     return None
 
 

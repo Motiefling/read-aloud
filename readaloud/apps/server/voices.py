@@ -43,10 +43,22 @@ def label(s, d: ServerDeps, preset: VoicePreset) -> dict:
 
 def voice_list(s, d: ServerDeps) -> list[dict]:
     """The added ones first: somebody made them to use them."""
-    return [{"id": v.id, "name": v.name, "full_name": v.name, "language": None, "accent": "Added", "gender": "voice", "grade": "-", "about": _about(s, d, v)}
+    return [{"id": v.id, "name": v.name, "full_name": v.name, "language": None, "accent": "Added", "gender": "voice", "grade": "-", "about": _about(s, d, v), **_sample(d, v)}
             for v in s.voices.voices()] + [
         {"id": v.id, "name": v.name, "full_name": v.full_name, "language": v.language, "accent": v.accent, "gender": v.gender,
          "grade": v.grade} for v in d.listed_voices.values()]
+
+
+def has_sample(d: ServerDeps, added) -> bool:
+    return d.files.exists(added_preview_key(d.render_preset().engine, added.preset_hash))
+
+
+def _sample(d: ServerDeps, added) -> dict:
+    """An added voice can be chosen when its sample is there: by then a worker has shown that it can make the voice."""
+    if has_sample(d, added):
+        return {"state": "ready"}
+    problem = d.samples.problems.get(added.preset_hash)
+    return {"state": "failed", "problem": problem} if problem else {"state": "waiting"}
 
 
 def _about(s, d: ServerDeps, added) -> str:

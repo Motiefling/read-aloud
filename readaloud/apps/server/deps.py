@@ -19,6 +19,7 @@ from ...base.vocab import WorkKind
 from ...core.ports.document import Document, DocumentReader
 from ...core.ports.source import BookLink
 from ...core.validation import ValidationConfig
+from .sample_desk import SampleDesk
 from .seekable_audio import SeekableFiles
 from .title_desk import TitleDesk
 
@@ -65,6 +66,7 @@ class ServerDeps:
 
     seekable: SeekableFiles = field(default_factory=lambda: SeekableFiles(Mp3InMp4()))
     titles: TitleDesk = field(default_factory=TitleDesk)
+    samples: SampleDesk = field(default_factory=SampleDesk)
     stops_leased: dict[str, Any] = field(default_factory=dict)       # lease id -> the stop points its text was cut with
     scans: Any = field(default_factory=_scan_desk)
     looked_into: tuple[str, Document] | None = None   # (hash, contents) of the file somebody is choosing a part of
