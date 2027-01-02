@@ -5,12 +5,12 @@ from .content import Render, ReplacementRule, Section, StageRecord, StopPoint, W
 from .library import LibraryEntry, Note, Progress, User
 from .queue import Job, QueueEntry
 from .section_doc import Block, SectionDoc, TextLayer
-from .voice import VoicePreset, VoiceWeight, PostOp
+from .voice import AddedVoice, ListedVoice, Pauses, PostOp, VoicePreset, VoiceWeight
 
 __all__ = [
     "Work", "WorkSource", "Section", "StageRecord", "Render", "ReplacementRule", "StopPoint",
     "User", "LibraryEntry", "Progress", "Note",
     "QueueEntry", "Job",
-    "VoicePreset", "VoiceWeight", "PostOp",
+    "VoicePreset", "VoiceWeight", "PostOp", "Pauses", "ListedVoice", "AddedVoice",
     "SectionDoc", "TextLayer", "Block",
 ]

@@ -38,6 +38,7 @@ from ....core.stages.validate import gate_translation
 from ..deps import ServerDeps
 from ..narration import queue_render
 from ..section_docs import doc_reader, section_doc
+from ..voices import beyond
 from .compat.common import deps
 
 log = logging.getLogger(__name__)
@@ -78,10 +79,11 @@ def _lease_jobs(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
     """The text comes from the data dir, a network share. It is read when no session is open, because everyone
     else would wait for the share too."""
     with d.store.reading() as s:
-        if not _queue(d, s).anything_to_lease(Pool(req.pool)):
+        without = beyond(s, d, req.worker_id, req.capabilities.voice_features) if Pool(req.pool) is Pool.RENDER else []
+        if not _queue(d, s).anything_to_lease(Pool(req.pool), without):
             return []
     with d.store.session() as s:
-        grants = _queue(d, s).lease(Pool(req.pool), req.worker_id, req.limit)
+        grants = _queue(d, s).lease(Pool(req.pool), req.worker_id, req.limit, without)
     if not grants:
         return []
     out: list[Lease] = []

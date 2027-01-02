@@ -17,7 +17,7 @@ def _old_config(path: Path):
     return AppConfig.from_yaml(path)
 
 
-NEW_ONLY = {"server": {"require_login", "frontend", "stop_after_s"}, "tts": {"cpu_threads", "say_titles"}, "internal_api": {"token"}}
+NEW_ONLY = {"server": {"require_login", "frontend", "stop_after_s"}, "tts": {"cpu_threads", "say_titles", "workbench_voices"}, "internal_api": {"token"}}
 
 
 @pytest.mark.parametrize("path", [EXAMPLE, PROJECT_ROOT / "config.dev.yaml"])
@@ -27,6 +27,8 @@ def test_shared_sections_match_the_old_app(path):
     new, old = load_settings(path), _old_config(path)
     for section in SHARED:
         old_d, new_d = getattr(old, section).model_dump(), getattr(new, section).model_dump()
+        for site in new_d.get("sites", {}).values():
+            site.pop("request_delay_seconds", None)                 # so are settings only the new server's sites have
         assert {k: new_d[k] for k in old_d} == old_d, section       # keys only the new server has are ignored
         assert set(new_d) - set(old_d) <= NEW_ONLY.get(section, set()), section
     old_t, new_t = old.translation.model_dump(), new.translation.model_dump()

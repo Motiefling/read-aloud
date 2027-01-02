@@ -13,7 +13,7 @@ The full end-to-end pipeline is working: scrape → translate → TTS → audio.
 **Working:**
 - **Web scraper** — multi-site support with per-domain CSS selector profiles (funs.me, dxmwx.org, ttkan.co, piaotia.com, ixdzs8.com, and archiveofourown.org for stories in English or Chinese), with site aliases and an optional headless-browser fetcher for sites with bot protection
 - **Translation** — Qwen 2.5 7B Instruct via HuggingFace Transformers, with Traditional→Simplified Chinese conversion (OpenCC) and an Opus-MT safety net for any Chinese the model leaves untranslated
-- **TTS** — Kokoro (`kokoro` package) with 25 English voices (American and British, male and female), voice preview, and voice selection via API
+- **TTS** — Kokoro (`kokoro` package) with its 28 English voices (American and British, male and female), voices of your own made in CALVIN's voice workbench (DESIGN_LOG D57), voice preview, and voice selection via API
 - **User-managed find/replace** — two scopes: pre-translation rules rewrite the Chinese source before Qwen sees it (handy for pinning English placeholders so Qwen passes them through verbatim); post-translation rules rewrite the English output before Kokoro reads it (handy for fixing TTS mispronunciations like `feng shui → fĕng shwā'`). Each rule can be scoped to one novel or set as global. Whole-word case-insensitive matching for the post rules; plain longest-first substring for the pre rules. In the new pipeline (`readaloud/`) a pre rule from Chinese to English is a glossary entry: the model is told the translation instead of finding English in the text, and each book's Word fixes list the words it had to guess.
 - **Re-process TTS** — per-chapter "regenerate audio only" path that skips Qwen and reuses the existing English text with the latest TTS rules. Chapters whose stored rule-set hash diverges from the current one are flagged with a stale icon in the chapter list.
 - **Audio processing** — WAV→MP3 conversion via FFmpeg, playback speed adjustment, duration detection
@@ -130,6 +130,19 @@ python -m readaloud.apps.cli.voice_previews --config config.worker.yaml
 
 It writes one MP3 per voice to `previews/` in `server.data_dir`. It runs on the CPU, so the worker can keep running. Run it again after adding a voice; add `--force` after changing `tts.speed` or the preview text.
 
+### Your own voices
+
+A voice saved in CALVIN's voice workbench can narrate books (DESIGN_LOG D57). On the worker's machine, set `tts.workbench_voices` in the config to the folder the workbench saves voices in, and then:
+
+```bash
+scripts\voices.bat add my_voice --name "My voice"    # offer it in the app; again after changing it, for a new version
+scripts\voices.bat add my_voice --try sample.mp3     # only record a sample, and listen first
+scripts\voices.bat list
+scripts\voices.bat remove my_voice                   # books narrated in it keep it
+```
+
+It says which settings aren't taken over. The effects need `pyworld`, `pedalboard` and `scipy` on the worker's machine; the server needs none of them. `python -m bench.voice_match --workbench <CALVIN folder>` checks that a voice sounds the same in both programs.
+
 ## Previewing frontend changes
 
 `dev_proxy.py` serves the `pwa/` folder from your checkout and forwards `/api` and `/ws` to a deployed server, so frontend changes show up in the browser on a refresh without deploying. It only needs a few packages, not the full `requirements.txt`:
@@ -184,6 +197,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
     read_along.py          # a section's text matched to the times of its narration
     edits.py               # corrections people make to a chapter's text
     rules/replacements.py  # find/replace rules and their staleness hash
+    voices.py              # the voices people can choose: the engine's and added ones
     glossary.py            # which of those rules are fixed translations, shown to the model as a list
     sources/               # identity.py (canonical source URLs, dedup), url_backfill.py (missing
                            #   chapter URLs from a site's chapter list), start_at.py (where chapter N is in one)
@@ -196,7 +210,8 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   PyMuPDF (AGPL-3.0); without it the server runs and leaves PDF out. Scans need
                            #   eng.traineddata (tesseract-ocr/tessdata_fast, 4 MB) in uploads.pdf.ocr_data
     translation/vllm/      # vLLM: HTTP engine, WSL server (sleep/wake), token-block plugin
-    tts/kokoro.py          # Kokoro, sentence by sentence
+    tts/                   # kokoro.py (sentence by sentence), kokoro_voices.py (the list of its voices)
+    voice_effects/         # effects copied from CALVIN's voice workbench, and reading its voice files
     audio/                 # assemble (concatenation, normalising, MP3), mp3_in_mp4 (the header that makes seeking exact)
     gpu/nvidia_smi.py      # device VRAM readings
     identity/tailscale.py  # user id from the Tailscale header
@@ -208,7 +223,7 @@ readaloud/                 # new core (phases 1-2b), not deployed yet
                            #   engine manager, control loop;
                            #   python -m readaloud.apps.worker
     cli/                   # migrate (--create), backfill_urls, migration_report, db_digest,
-                           #   verify_legacy_text, gaming, voice_previews
+                           #   verify_legacy_text, gaming, voice_previews, voices (your own)
 scripts/                   # recover_orphan_chapters.py (current app), gaming.bat, older one-offs
 bench/                     # regress/ (regression runner), rehearsal/ (dress rehearsal, gaming test,
                            #   render loops, Kokoro threads, PWA reorder check), sources/ (fixture

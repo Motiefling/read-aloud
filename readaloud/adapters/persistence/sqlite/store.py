@@ -15,6 +15,7 @@ from .connection import SqliteTuning, connect
 from .library_repo import SqliteLibraryRepository
 from .queue_repo import SqliteQueueRepository
 from .rules_repo import SqliteRuleRepository
+from .voices_repo import SqliteVoiceRepository
 from .works_repo import SqliteWorkRepository
 
 
@@ -24,6 +25,7 @@ class Session:
         self.works = SqliteWorkRepository(con)
         self.library = SqliteLibraryRepository(con)
         self.rules = SqliteRuleRepository(con)
+        self.voices = SqliteVoiceRepository(con)
         self.queue = SqliteQueueRepository(con)
         self.compat = CompatStore(con)
         self.acquire = SqliteAcquireRepository(con)

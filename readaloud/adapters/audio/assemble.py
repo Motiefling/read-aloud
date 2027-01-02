@@ -28,6 +28,27 @@ def concat(samples: list[np.ndarray], gaps_s: list[float], sample_rate: int) -> 
     return audio * (0.99 / peak) if peak > 0 else audio
 
 
+def trim_silence(audio: np.ndarray, sample_rate: int, threshold_db: float = -45.0, pad_ms: float = 15.0) -> np.ndarray:
+    """Without leading and trailing silence (below ``threshold_db`` relative to the peak), keeping ``pad_ms``."""
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if peak <= 0:
+        return audio[:0]
+    loud = np.flatnonzero(np.abs(audio) > peak * 10 ** (threshold_db / 20))
+    pad = int(sample_rate * pad_ms / 1000)
+    return audio[max(loud[0] - pad, 0): loud[-1] + pad + 1]
+
+
+def join_phrases(samples: list[np.ndarray], gap_s: float, sample_rate: int) -> np.ndarray:
+    """Exactly ``gap_s`` between the phrases, whatever silence the engine put around them."""
+    gap = np.zeros(int(sample_rate * gap_s), dtype=np.float32)
+    out: list[np.ndarray] = []
+    for s in samples:
+        s = trim_silence(s.astype(np.float32), sample_rate)
+        if s.size:
+            out += [gap, s] if out else [s]
+    return np.concatenate(out) if out else np.zeros(0, dtype=np.float32)
+
+
 def encode_mp3(audio: np.ndarray, sample_rate: int, out_path: Path, quality: int = 2) -> int:
     """Write ``out_path``; returns its size in bytes."""
     import soundfile as sf

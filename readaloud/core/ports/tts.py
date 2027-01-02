@@ -17,6 +17,7 @@ class TTSCapabilities:
     languages: tuple[str, ...] = ("en",)
     voices: tuple[str, ...] = ()
     supports_voice_mix: bool = False
+    voice_features: frozenset[str] = frozenset()    # of the things a preset can need (``VoicePreset.needs``)
     sample_rate: int = 24000
 
 

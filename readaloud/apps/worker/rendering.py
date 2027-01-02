@@ -56,7 +56,8 @@ def render_section(engine: TTSEngine, preset: VoicePreset, sentences: list[tuple
         timed.append((bid, idx, a.samples.size / sr))
         texts[idx] = text
     synth_s = time.perf_counter() - t0
-    gaps, spans, total = R.layout(timed, sentence_gap_s=sentence_gap_s, block_gap_s=block_gap_s)
+    own = R.Gaps(sentence_gap_s, block_gap_s).for_voice(preset.pauses)
+    gaps, spans, total = R.layout(timed, sentence_gap_s=own.sentence_s, block_gap_s=own.block_s, scene_gap_s=own.scene_s)
     audio = concat(clips, gaps, sr)
     duration = audio.size / sr
     audio_key, align_key = keys(work_id, section_id, preset_hash)

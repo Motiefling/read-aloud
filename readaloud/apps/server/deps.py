@@ -11,9 +11,10 @@ from ...adapters.documents.registry import document_readers
 from ...adapters.identity.tailscale import TailscaleIdentity
 from ...adapters.persistence.sqlite import SqliteStore
 from ...adapters.storage.datadir import DataDirStore
+from ...adapters.tts.kokoro_voices import VOICES
 from ...base.clock import Clock, SystemClock, format_ts
 from ...base.config import UploadSettings
-from ...base.models import VoicePreset
+from ...base.models import ListedVoice, VoicePreset
 from ...base.vocab import WorkKind
 from ...core.ports.document import Document, DocumentReader
 from ...core.ports.source import BookLink
@@ -32,6 +33,8 @@ class ServerDeps:
     store: SqliteStore
     files: DataDirStore
     render_preset: Callable[[], VoicePreset]          # the config's voice; people choose their own (narration.py)
+    listed_voices: dict[str, ListedVoice] = field(default_factory=lambda: {v.id: v for v in VOICES})    # the engine's own
+    voices_beyond: set[tuple[str, str]] = field(default_factory=set)     # (worker, preset) already warned about
     wake: Callable[[], None] = lambda: None           # nudge the (old) worker that the queue changed
     scrape_and_store: Callable[..., Awaitable[Any]] | None = None
     scrape_additional_chapters: Callable[..., Awaitable[Any]] | None = None

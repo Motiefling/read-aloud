@@ -124,7 +124,8 @@ class Worker:
         engine = cpu if (paused and cpu) else (None if paused else gpu_tts)
         if engine is None:
             return "paused"
-        leases = self.source.lease("render", 1, self.long_poll_s, WorkerCapabilities(tts_engine=gpu_tts.id))
+        leases = self.source.lease("render", 1, self.long_poll_s, WorkerCapabilities(
+            tts_engine=gpu_tts.id, voice_features=sorted(engine.capabilities.voice_features)))
         for l in leases:
             self._track([l], "render")
             self._submit(l, render_job(l, engine, self.data_dir, sentence_gap_s=self.sentence_gap_s,

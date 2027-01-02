@@ -82,7 +82,7 @@ export async function addFile(file, share, part = {}) {
   return { workId, known, scanPages };
 }
 export const setVisibility = (workId, visibility) => call(`${V2}/works/${id(workId)}/visibility`, "PUT", { visibility });
-/** The voices a book is narrated in: {narrations, yours}, each {id, voice, ready, waiting, missing, missing_s, heard, in_use}. */
+/** The voices a book is narrated in: {narrations, yours}, each {id, voice, name, earlier, ready, waiting, missing, missing_s, heard, in_use}. */
 export const narrations = (workId) => call(`${V2}/works/${id(workId)}/narrations`);
 /** null: one in the caller's own voice. */
 export const askForNarration = (workId, narration) => call(`${V2}/works/${id(workId)}/narrations`, "POST", { id: narration });
@@ -170,7 +170,7 @@ export const redo = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapte
 export const narrateAgain = (workId, number) => call(`${OLD}/novels/${id(workId)}/chapters/${number}/reprocess-tts`, "POST");
 export const getMoreChapters = (workId, count) => call(`${OLD}/novels/${id(workId)}/add-chapters`, "POST", { max_chapters: count });
 
-/** {current_voice, voices: [{id, name, accent, gender}]}. The current one is the caller's own. */
+/** {current_voice, voices: [{id, name, accent, gender}]}, and `about` instead of the last two for an added voice. The current one is the caller's own. */
 export const voices = () => call(`${OLD}/settings/voices`);
 export const chooseVoice = (voice) => call(`${OLD}/settings/voices/select`, "PUT", { voice });
 export const voicePreview = (voice) => `${OLD}/settings/voices/${id(voice)}/preview`;

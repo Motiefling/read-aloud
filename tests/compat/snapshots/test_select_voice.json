@@ -101,22 +101,15 @@
             "grade": "D"
           },
           {
-            "id": "am_adam",
-            "name": "Adam",
+            "id": "am_fenrir",
+            "name": "Fenrir",
             "accent": "American",
             "gender": "Male",
-            "grade": "A"
+            "grade": "C+"
           },
           {
             "id": "am_michael",
             "name": "Michael",
-            "accent": "American",
-            "gender": "Male",
-            "grade": "B-"
-          },
-          {
-            "id": "am_fenrir",
-            "name": "Fenrir",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -133,7 +126,21 @@
             "name": "Echo",
             "accent": "American",
             "gender": "Male",
-            "grade": "C"
+            "grade": "D"
+          },
+          {
+            "id": "am_eric",
+            "name": "Eric",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "am_liam",
+            "name": "Liam",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "D"
           },
           {
             "id": "am_onyx",
@@ -141,6 +148,20 @@
             "accent": "American",
             "gender": "Male",
             "grade": "D"
+          },
+          {
+            "id": "am_santa",
+            "name": "Santa",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "D-"
+          },
+          {
+            "id": "am_adam",
+            "name": "Adam",
+            "accent": "American",
+            "gender": "Male",
+            "grade": "F+"
           },
           {
             "id": "bf_emma",
@@ -171,32 +192,32 @@
             "grade": "D"
           },
           {
+            "id": "bm_fable",
+            "name": "Fable",
+            "accent": "British",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
             "id": "bm_george",
             "name": "George",
             "accent": "British",
             "gender": "Male",
-            "grade": "B-"
+            "grade": "C"
           },
           {
             "id": "bm_lewis",
             "name": "Lewis",
             "accent": "British",
             "gender": "Male",
-            "grade": "B-"
+            "grade": "D+"
           },
           {
             "id": "bm_daniel",
             "name": "Daniel",
             "accent": "British",
             "gender": "Male",
-            "grade": "C+"
-          },
-          {
-            "id": "bm_fable",
-            "name": "Fable",
-            "accent": "British",
-            "gender": "Male",
-            "grade": "C+"
+            "grade": "D"
           }
         ]
       }

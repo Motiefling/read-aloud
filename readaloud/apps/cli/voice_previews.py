@@ -3,6 +3,7 @@
     python -m readaloud.apps.cli.voice_previews [--config FILE] [--out DIR] [--voices af_heart,bm_george]
                                                 [--force] [--device cpu]
 
+(For a voice made in the workbench, ``readaloud.apps.cli.voices`` makes the clip when it adds the voice.)
 Writes ``previews/<engine>/<voice>.mp3`` under ``server.data_dir`` (the shared drive), or under
 ``--out``. Existing clips are kept unless ``--force``: use it after changing the speed or the
 preview text. Runs on the CPU by default, so it doesn't compete with a running worker's GPU.
@@ -11,23 +12,36 @@ preview text. Runs on the CPU by default, so it doesn't compete with a running w
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 
 from ...adapters.audio.assemble import concat, encode_mp3
+from ...adapters.tts.kokoro_voices import VOICES
 from ...base.config import load_settings
 from ...base.models import VoicePreset
 from ...core.ports.tts import TTSEngine
+from ...core.stages.render import Gaps
 from ...core.voice_previews import PREVIEW_SENTENCES, preview_key
+from ...core.voices import listed_preset
 
 SENTENCE_GAP_S = 0.15   # same pause between sentences as the worker's renders
+
+
+def make_clip(engine: TTSEngine, preset: VoicePreset, path: Path) -> float:
+    """The preview sentences in one voice. Returns how many seconds they last."""
+    sr = engine.capabilities.sample_rate
+    gap = Gaps(SENTENCE_GAP_S, SENTENCE_GAP_S).for_voice(preset.pauses).sentence_s
+    clips = [engine.synthesize(s, preset).samples for s in PREVIEW_SENTENCES]
+    if any(c.size == 0 for c in clips):
+        raise RuntimeError("the engine returned no audio for a sentence")
+    audio = concat(clips, [gap] * (len(clips) - 1) + [0.0], sr)
+    encode_mp3(audio, sr, path)
+    return audio.size / sr
 
 
 def make_previews(engine: TTSEngine, voices: list[str], root: Path, *, speed: float = 1.0,
                   force: bool = False) -> dict[str, str]:
     """voice id -> 'made', 'kept' or 'failed: ...'. One bad voice doesn't stop the others."""
-    sr = engine.capabilities.sample_rate
-    gaps = [SENTENCE_GAP_S] * (len(PREVIEW_SENTENCES) - 1) + [0.0]
+    listed = {v.id: v for v in VOICES}
     out: dict[str, str] = {}
     for voice in voices:
         path = root / preview_key(engine.id, voice)
@@ -35,11 +49,7 @@ def make_previews(engine: TTSEngine, voices: list[str], root: Path, *, speed: fl
             out[voice] = "kept"
         else:
             try:
-                preset = VoicePreset.single(voice, engine.id, speed)
-                clips = [engine.synthesize(s, preset).samples for s in PREVIEW_SENTENCES]
-                if any(c.size == 0 for c in clips):
-                    raise RuntimeError("the engine returned no audio for a sentence")
-                encode_mp3(concat(clips, gaps, sr), sr, path)
+                make_clip(engine, listed_preset(listed[voice], engine.id, speed), path)
                 out[voice] = "made"
             except Exception as e:
                 out[voice] = f"failed: {e}"
@@ -55,10 +65,7 @@ def main(argv=None) -> int:
     ap.add_argument("--force", action="store_true", help="remake clips that exist")
     ap.add_argument("--device", default="cpu")
     a = ap.parse_args(argv)
-    if a.config:                             # the old app reads its config when imported
-        os.environ["READ_ALOUD_CONFIG"] = str(a.config.resolve())
-    from app.api.settings import VOICES      # the voice list moves out of app/ with voice settings
-    known = [v["id"] for v in VOICES]
+    known = [v.id for v in VOICES]
     voices = [v.strip() for v in a.voices.split(",") if v.strip()] if a.voices else known
     unknown = [v for v in voices if v not in known]
     if unknown:
@@ -69,7 +76,6 @@ def main(argv=None) -> int:
     if not root.is_dir():
         ap.error(f"{root} doesn't exist (is the shared drive connected?)")
     from ...adapters.tts.kokoro import KokoroEngine
-    # The configured lang_code for every voice, as the worker does: a preview sounds like a chapter.
     engine = KokoroEngine(lang_code=t.lang_code, device=a.device, sample_rate=t.sample_rate)
     result = make_previews(engine, voices, root, speed=t.speed, force=a.force)
     failed = [v for v, r in result.items() if r.startswith("failed")]

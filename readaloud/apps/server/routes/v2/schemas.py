@@ -345,6 +345,8 @@ class NarrationIn(BaseModel):
 class NarrationOut(BaseModel):
     id: str = Field(description="the voice preset's hash, a render's preset_hash")
     voice: str = Field(description="a voice id, as in /api/settings/voices")
+    name: str
+    earlier: bool = Field(description="narrated by an earlier version of this voice, which has been changed since")
     ready: int = Field(description="chapters narrated")
     waiting: int = Field(description="chapters in the queue for it")
     missing: int = Field(description="chapters whose text is ready, that it doesn't have and isn't getting")

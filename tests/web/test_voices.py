@@ -129,3 +129,34 @@ def test_a_chapter_the_new_voice_does_not_have_closes_the_player(page, site, boo
     page.get_by_role("radio", name="Michael").check()
     expect(page.locator(".toast")).to_contain_text("Michael hasn’t narrated your chapter yet")
     assert page.evaluate("p.section") is None
+
+
+def test_an_added_voice_says_what_it_is_made_of_and_an_older_version_of_it_is_told_apart(page, site, book):
+    from readaloud.base.models import VoicePreset, VoiceWeight
+    from readaloud.core.voice_previews import added_preview_key
+    client = httpx.Client(base_url=str(site), headers=ME)
+
+    def add(blend):
+        p = VoicePreset("dusk", "kokoro", (VoiceWeight("am_michael", 1 - blend), VoiceWeight("ff_siwis", blend)), pronunciation="en-us")
+        clip = site.data / added_preview_key("kokoro", p.hash)
+        clip.parent.mkdir(parents=True, exist_ok=True)
+        clip.write_bytes(b"mp3")
+        assert client.post("/internal/v1/voices", json={"id": "dusk", "name": "Dusk", "preset": p.to_dict()}).json()["accepted"]
+    add(0.25)
+    page.goto(f"{site}/#/you")
+    row = page.locator(".voices li").first
+    expect(row).to_contain_text("DuskMix of Michael and Siwis")
+    row.get_by_role("radio").check()
+    expect(page.locator(".toast")).to_contain_text("Dusk will read the books you add")
+    page.goto("about:blank")             # the toast lies over the button that opens the menu
+    sheet = _sheet(page, site, book)
+    sheet.get_by_role("button", name="Narrate it in Dusk, your voice").click()
+    sheet.get_by_role("button", name="Narrate", exact=True).click()
+    expect(sheet.get_by_role("radio", name="Dusk")).to_be_visible()
+    sheet.get_by_role("button", name="Close").click()
+    add(0.5)
+    page.goto("about:blank")
+    sheet = _sheet(page, site, book)
+    expect(sheet).to_contain_text("Dusk (earlier version)")
+    expect(sheet.get_by_role("button", name="Narrate it in Dusk, your voice")).to_be_visible()
+    client.put("/api/settings/voices/select", json={"voice": "af_bella"})

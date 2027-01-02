@@ -106,7 +106,7 @@ function voiceList({ current_voice: now, voices }, signal) {
     const listen = h("button", { class: "listen", type: "button", onclick: () => hear(voice) });
     rows.set(voice.id, { radio, listen, voice });
     return h("li", {}, listen, h("label", {}, h("span", {}, h("b", {}, voice.name),
-      h("span", { class: "muted" }, `${voice.accent}, ${voice.gender.toLowerCase()}`)), radio));
+      h("span", { class: "muted" }, voice.about ?? `${voice.accent}, ${voice.gender.toLowerCase()}`)), radio));
   };
   const list = h("ul", { class: "voices" }, voices.map(row));
   const show = () => rows.forEach(({ radio, listen, voice }) => {

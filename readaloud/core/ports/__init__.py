@@ -6,6 +6,7 @@ from .library import LibraryRepository, ListenedMark, ProgressView
 from .rules import RuleRepository
 from .queue import JobStore
 from .storage import SectionStore
+from .voices import VoiceRepository
 from .works import WorkRepository
 
-__all__ = ["Identity", "LoginRequired", "WorkRepository", "LibraryRepository", "ListenedMark", "ProgressView", "RuleRepository", "SectionStore", "JobStore"]
+__all__ = ["Identity", "LoginRequired", "WorkRepository", "LibraryRepository", "ListenedMark", "ProgressView", "RuleRepository", "SectionStore", "JobStore", "VoiceRepository"]
