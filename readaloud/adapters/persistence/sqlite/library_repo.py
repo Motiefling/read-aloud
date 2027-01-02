@@ -157,6 +157,9 @@ class SqliteLibraryRepository:
         return {r["key"]: r["value"] for r in self.con.execute(
             "SELECT key, value FROM user_settings WHERE user_id = ? ORDER BY key", (user_id,))}
 
+    def anybody_with(self, key: str, value_json: str) -> bool:
+        return self.con.execute("SELECT 1 FROM user_settings WHERE key = ? AND value = ?", (key, value_json)).fetchone() is not None
+
     def set_setting(self, user_id: str, key: str, value_json: str, now: str, *, only_if_absent: bool = False) -> None:
         self.ensure_user(user_id, now)
         if only_if_absent:

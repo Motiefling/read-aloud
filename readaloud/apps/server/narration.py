@@ -12,17 +12,12 @@ from ...core.queue.rules import boost_for
 from ...core.stages.validate import gate_source
 from .deps import ServerDeps
 from .section_docs import section_doc
-
-
-VOICE = "voice"      # a user's setting; the shared one of before there was one per person counts until they choose
+from .voices import VOICE, preset_of, voice_of
 
 
 def voice_preset(s, d: ServerDeps, uid: str | None) -> VoicePreset:
-    """What a book this user adds is narrated with: engine and speed from config, the voice they chose."""
-    default = d.render_preset()
-    own = s.library.settings(uid).get(VOICE) if uid else None
-    voice = json.loads(own) if own else s.compat.setting(VOICE)
-    return VoicePreset.single(voice, default.engine, default.speed, legacy=default.legacy) if voice else default
+    """What a book this user adds is narrated with."""
+    return preset_of(s, d, voice_of(s, d, uid))
 
 
 def main_narration(s, d: ServerDeps, work: Work, now: str) -> str:

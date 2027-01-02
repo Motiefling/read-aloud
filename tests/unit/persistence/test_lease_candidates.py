@@ -147,3 +147,15 @@ def test_a_chapter_asked_for_doesnt_make_the_question_slow(tmp_path):
     con.set_progress_handler(None, 0)
     assert found[0].section_id == "w-1900"
     assert len(steps) < 100, f"{len(steps)} thousand steps"
+
+
+def test_jobs_in_a_voice_the_worker_cannot_narrate_do_not_use_up_the_limit(tmp_path):
+    world = SqliteWorld(tmp_path / "q.db")
+    for position, w in enumerate("ab", 1):
+        world.add_work(w, position=position)
+        for ordinal in range(1, 5):
+            world.add_job(world.add_section(w, ordinal), Stage.RENDER)
+    world.con.execute("UPDATE jobs SET render_key = 'odd' WHERE section_id LIKE 'a-%'")
+    world.con.execute("UPDATE jobs SET priority_hint = 1 WHERE section_id = 'a-s1'")
+    ids = lambda without: [c.section_id for c in rules.pick(world.store.lease_candidates(Pool.RENDER, 2, without), 2)]
+    assert ids(()) == ["a-s1", "a-s2"] and ids(["odd", "other"]) == ["b-s1", "b-s2"]

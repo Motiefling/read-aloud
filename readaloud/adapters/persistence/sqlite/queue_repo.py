@@ -4,7 +4,9 @@ this module only stores and fetches."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from typing import Collection
 
 from ....base.ids import stable_id
 from ....base.models import Job, QueueEntry
@@ -170,7 +172,7 @@ class SqliteQueueRepository:
                                 "lease_expires_at = NULL, updated_at = ? WHERE state = 'leased'", (now,)).rowcount
 
     # ---------------- JobStore (the queue service's port) ----------------
-    def lease_candidates(self, pool: Pool, limit: int) -> list[Candidate]:
+    def lease_candidates(self, pool: Pool, limit: int, without: Collection[str] = ()) -> list[Candidate]:
         """Walks the unpaused works from the front, first for what is due soon and then for the rest, and stops once
         there are enough. Reading every pending job took a second with 70,000 of them, and a waiting worker asks
         twice a second (PERF_LOG)."""
@@ -179,7 +181,9 @@ class SqliteQueueRepository:
         asked = {r[0] for r in self.con.execute(
             "SELECT DISTINCT s.work_id FROM jobs j INDEXED BY idx_jobs_asked CROSS JOIN sections s ON s.id = j.section_id "
             "WHERE j.pool = ? AND j.state = 'pending' AND j.priority_hint > 0", (Pool(pool).value,))}
-        out = [c for w in works if w["work_id"] in asked for c in self._pending(w["work_id"], pool, limit, "j.priority_hint > 0", start=self._ASKED)]
+        allowed, keys = ("j.render_key NOT IN (SELECT value FROM json_each(?))", [json.dumps(list(without))]) if without else ("1", [])
+        out = [c for w in works if w["work_id"] in asked
+               for c in self._pending(w["work_id"], pool, limit, f"j.priority_hint > 0 AND {allowed}", keys, start=self._ASKED)]
         due = self._due({w["work_id"] for w in works}, pool)
         for tier in (SOON, LATER):
             for w in works:
@@ -189,9 +193,9 @@ class SqliteQueueRepository:
                 if condition is None:
                     continue
                 # The jobs that wait for an upload's first section stay out: they would use up the limit.
-                out += self._pending(w["work_id"], pool, limit, f"j.priority_hint <= 0 AND {condition[0]}" + (
+                out += self._pending(w["work_id"], pool, limit, f"j.priority_hint <= 0 AND {allowed} AND {condition[0]}" + (
                     " AND (s.ordinal = 1 OR j.stage != 'translate' OR first_done)" if WorkKind(w["kind"]).is_upload else ""),
-                    condition[1], tier)
+                    [*keys, *condition[1]], tier)
         return out
 
     # ---------------- chapters ahead of each listener (core/queue/ahead.py) ----------------

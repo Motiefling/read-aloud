@@ -10,12 +10,14 @@ from ...adapters.gpu.nvidia_smi import device_used_mb
 from ...adapters.translation.vllm import VllmEngine, VllmServer
 from ...adapters.translation.vllm.server import VllmLaunch
 from ...adapters.tts.kokoro import KokoroEngine
+from ...adapters.voice_effects import WorkbenchEffects
 from ...base.config import load_settings
 from ...base.config.loader import resolve_path
 from ...core.validation import ValidationConfig
 from ...core.worker.gaming import GamingMode, VramAccount
 from ...core.worker.lifecycle import EngineLifecycle
 from .engine_manager import EngineManager
+from .performer import Performer
 from .source_http import HttpWorkSource
 from .stopping import StopRequest, on_window_close
 from .worker import Worker
@@ -39,12 +41,13 @@ def build(settings, pools: tuple[str, ...]) -> Worker:
     if settings.translate_stage.convert_traditional:
         from opencc import OpenCC
         normalize = OpenCC("t2s").convert
-    tts = [KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate, cpu_threads=t.cpu_threads)
+    effects = WorkbenchEffects()
+    tts = [Performer(KokoroEngine(lang_code=t.lang_code, device=t.device, sample_rate=t.sample_rate, cpu_threads=t.cpu_threads), effects)
            for _ in range(max(1, w.render_loops))]
     worker = Worker(source=HttpWorkSource(settings.internal_api.base_url, w.worker_id,
                                           token=settings.internal_api.token), engines=engines, engine=engine,
                   tts=tts[0], extra_tts=tuple(tts[1:]),
-                  cpu_tts=KokoroEngine(lang_code=t.lang_code, device="cpu") if w.gaming.cpu_narration_while_paused else None,
+                  cpu_tts=Performer(KokoroEngine(lang_code=t.lang_code, device="cpu"), effects) if w.gaming.cpu_narration_while_paused else None,
                   data_dir=settings.data_dir(), vcfg=ValidationConfig(**settings.validation.model_dump()),
                   normalize=normalize, read_vram=device_used_mb, lease_limit=w.translate_lease_limit,
                   long_poll_s=w.long_poll_s, heartbeat_s=w.heartbeat_s, poll_s=w.gaming.poll_s,

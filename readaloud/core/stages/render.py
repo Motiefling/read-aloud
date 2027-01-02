@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ...base.models import Pauses
+
 FORMAT = "alignment/v1"
 
 
@@ -26,14 +28,31 @@ class Span:
     end_s: float
 
 
-def layout(sentences: list[tuple[str, int, float]], *, sentence_gap_s: float, block_gap_s: float
-           ) -> tuple[list[float], list[Span], float]:
+@dataclass(frozen=True)
+class Gaps:
+    """Seconds of silence. ``scene_s``: in all around a line that isn't spoken (***); None: a block like any other."""
+    sentence_s: float
+    block_s: float
+    scene_s: float | None = None
+
+    def for_voice(self, pauses: Pauses | None) -> "Gaps":
+        """A voice's own pauses, where it has any."""
+        if pauses is None:
+            return self
+        return Gaps(pauses.sentence_ms / 1000 or self.sentence_s, pauses.paragraph_ms / 1000 or self.block_s,
+                    pauses.scene_ms / 1000 or self.scene_s)
+
+
+def layout(sentences: list[tuple[str, int, float]], *, sentence_gap_s: float, block_gap_s: float,
+           scene_gap_s: float | None = None) -> tuple[list[float], list[Span], float]:
     """``sentences``: (block id, index, audio seconds) in order. Returns (silence to insert after
     each sentence, sentence spans, total duration)."""
     gaps: list[float] = []
     for i, (bid, _, _) in enumerate(sentences):
         if i + 1 == len(sentences):
             gaps.append(0.0)
+        elif scene_gap_s is not None and sentences[i + 1][0] != bid and not (sentences[i][2] and sentences[i + 1][2]):
+            gaps.append(scene_gap_s / 2)       # the other half is on its other side
         else:
             gaps.append(block_gap_s if sentences[i + 1][0] != bid else sentence_gap_s)
     spans, t = [], 0.0

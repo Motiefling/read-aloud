@@ -10,6 +10,11 @@ transformers
 ffmpeg-python
 kokoro>=0.9.4
 soundfile
+# worker only, for the effects of voices made in CALVIN's voice workbench:
+pyworld
+setuptools<81    # pyworld 0.3.5 imports pkg_resources, which later versions don't have
+pedalboard
+scipy
 aiosqlite
 sqlalchemy
 pydantic

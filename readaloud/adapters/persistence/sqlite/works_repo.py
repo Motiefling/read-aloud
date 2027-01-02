@@ -272,6 +272,9 @@ class SqliteWorkRepository:
         r = self.con.execute("SELECT body FROM voice_presets WHERE hash = ?", (preset_hash,)).fetchone()
         return VoicePreset.from_dict(json.loads(r[0])) if r else None
 
+    def presets(self) -> dict[str, VoicePreset]:
+        return {h: VoicePreset.from_dict(json.loads(body)) for h, body in self.con.execute("SELECT hash, body FROM voice_presets")}
+
     def save_render(self, rd: Render) -> None:
         self.con.execute(
             "INSERT INTO renders (section_id, preset_hash, input_hash, audio_key, duration_s, bytes, alignment, "

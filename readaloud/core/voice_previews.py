@@ -15,3 +15,8 @@ PREVIEW_SENTENCES = (
 def preview_key(engine: str, voice_id: str) -> str:
     """Storage key of a voice's clip."""
     return f"previews/{engine}/{voice_id}.mp3"
+
+
+def added_preview_key(engine: str, preset_hash: str) -> str:
+    """An added voice has a clip for each version, so a new one that the server refuses leaves the old one alone."""
+    return preview_key(engine, preset_hash.replace(":", "-"))

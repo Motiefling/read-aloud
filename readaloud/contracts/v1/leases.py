@@ -19,6 +19,7 @@ class WorkerCapabilities(Part):
     supports_titles: bool = False         # understands TitlesInput; the server sends none otherwise
     tts_engine: str | None = None
     voices: list[str] = []
+    voice_features: list[str] = []        # what it can do for a voice (``VoicePreset.needs``); none for older workers
 
 
 class LeaseRequest(Message):

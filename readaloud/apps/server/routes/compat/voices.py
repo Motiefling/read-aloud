@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .....core.voice_previews import preview_key
-from ...narration import choose_voice, voice_preset
+from ...narration import choose_voice
+from ...voices import clip_key, offered, voice_list, voice_of
 from .common import deps, user_id
 
 router = APIRouter()
@@ -20,13 +20,8 @@ class VoiceSelection(BaseModel):
     voice: str
 
 
-def voice_list() -> list[dict]:
-    from app.api.settings import VOICES      # moves here when app/ goes
-    return VOICES
-
-
-def check_known(voice_id: str) -> None:
-    if not any(v["id"] == voice_id for v in voice_list()):
+def check_offered(s, d, voice_id: str) -> None:
+    if not offered(s, d, voice_id):
         raise HTTPException(404, f"Unknown voice: {voice_id}")
 
 
@@ -34,24 +29,24 @@ def check_known(voice_id: str) -> None:
 def list_voices(http: Request):
     d = deps(http)
     with d.store.reading() as s:
-        current = voice_preset(s, d, user_id(http)).voices[0].id
-    return {"current_voice": current, "voices": voice_list()}
+        return {"current_voice": voice_of(s, d, user_id(http)), "voices": voice_list(s, d)}
 
 
 @router.put("/voices/select")
 def select_voice(selection: VoiceSelection, http: Request):
-    check_known(selection.voice)
     d = deps(http)
     with d.store.session() as s:
+        check_offered(s, d, selection.voice)
         choose_voice(s, d, user_id(http), selection.voice, d.now())
     return {"status": "ok", "voice": selection.voice}
 
 
 @router.get("/voices/{voice_id}/preview")
 def preview_voice(voice_id: str, http: Request):
-    check_known(voice_id)
     d = deps(http)
-    path = d.files.local_path(preview_key(d.render_preset().engine, voice_id))
+    with d.store.reading() as s:
+        check_offered(s, d, voice_id)
+        path = d.files.local_path(clip_key(s, d, voice_id))
     if path is None or not path.is_file():
         raise HTTPException(404, f"No preview clip for {voice_id} yet. On the worker's machine, run: "
                                  "python -m readaloud.apps.cli.voice_previews")

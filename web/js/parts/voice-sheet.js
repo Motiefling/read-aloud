@@ -23,8 +23,7 @@ export async function voiceSheet(b, changed) {
   const body = h("div", { class: "book-voices" }, loading("Looking up the voices"));
   sheet("Voice for this book", body);
   const fill = (...parts) => body.replaceChildren(...parts.filter(Boolean));
-  let names = new Map();
-  const nameOf = (n) => names.get(n.voice) ?? n.voice;
+  const nameOf = (n) => (n.earlier ? `${n.name} (earlier version)` : n.name);
 
   const pick = async (n) => {
     const playing = player.book?.work_id === b.work_id;
@@ -65,9 +64,7 @@ export async function voiceSheet(b, changed) {
 
   async function list() {
     try {
-      const [answer, { voices }] = await Promise.all([api.narrations(b.work_id), api.voices()]);
-      names = new Map(voices.map((v) => [v.id, v.name]));
-      show(answer);
+      show(await api.narrations(b.work_id));
     } catch (error) { body.replaceChildren(h("p", { role: "alert" }, explain(error)), button("Try again", { onclick: list })); }
   }
   await list();

@@ -31,7 +31,7 @@ from ...core.ports.identity import LoginRequired
 from ...core.validation import ValidationConfig
 from ...adapters.documents.registry import document_readers
 from .deps import ServerDeps
-from .routes import internal_v1, v2, worker_control
+from .routes import internal_v1, v2, voices_v1, worker_control
 from .routes.compat.visibility import only_visible
 from .routes.compat import chapters, internal, jobs, me, notes, novels, queue, replacements, voices
 
@@ -127,6 +127,7 @@ def create_app(d: ServerDeps, *, run_startup_hook: bool = True, pwa_dir: Path | 
     app.include_router(me.router, prefix="/api/me", tags=["me"], dependencies=seen)
     app.include_router(notes.router, prefix="/api", tags=["notes"], dependencies=seen)
     app.include_router(worker_control.internal_router, prefix="/internal/v1/control", tags=["internal v1"])
+    app.include_router(voices_v1.router, prefix="/internal/v1/voices", tags=["internal v1"])
     app.include_router(internal_v1.router, prefix="/internal/v1", tags=["internal v1"])
     app.include_router(worker_control.api_router, prefix="/api/worker", tags=["worker"])
     app.include_router(v2.router, prefix="/api/v2", tags=["v2"])

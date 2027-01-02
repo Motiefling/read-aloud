@@ -11,6 +11,7 @@ from ...core.same_place import same_place
 from .ahead import hears_another
 from .deps import ServerDeps
 from .narration import main_narration, queue_preset, voice_preset
+from .voices import label
 
 
 def heard_by(s, d: ServerDeps, uid: str, work: Work, now: str) -> str:
@@ -28,11 +29,11 @@ def overview(s, d: ServerDeps, uid: str, work: Work, now: str) -> dict:
     def one(key: str) -> dict:
         preset = s.works.preset(key)
         missing = len(s.works.ready_for_narration(work.id, key))
-        return {"id": key, "voice": preset.voices[0].id, "ready": done.get(key, (0, 0))[0], "waiting": waiting.get(key, 0),
+        return {"id": key, **label(s, d, preset), "ready": done.get(key, (0, 0))[0], "waiting": waiting.get(key, 0),
                 "missing": missing, "missing_s": round(missing * seconds / chapters) if chapters else None,
                 "heard": key == hears, "in_use": key in others or key == hears}
     keys = dict.fromkeys([hears, *done, *waiting])
-    return {"narrations": sorted(map(one, keys), key=lambda n: (n["voice"], n["id"])), "yours": one(mine)}
+    return {"narrations": sorted(map(one, keys), key=lambda n: (n["voice"], n["earlier"], n["id"])), "yours": one(mine)}
 
 
 def ask_for(s, d: ServerDeps, uid: str, work: Work, key: str | None, now: str) -> int:

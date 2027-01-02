@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Collection
 
 from ...base.clock import Clock, format_ts, parse_ts
 from ...base.ids import new_id
@@ -52,17 +53,18 @@ class QueueService:
             n += 1
         return n
 
-    def anything_to_lease(self, pool: Pool) -> bool:
-        """Changes nothing, so a waiting worker can ask often without the write lock."""
+    def anything_to_lease(self, pool: Pool, without: Collection[str] = ()) -> bool:
+        """Changes nothing, so a waiting worker can ask often without the write lock. ``without``: voice presets the
+        worker can't narrate."""
         return bool(self.store.expired_leases(self._now()[0])
-                    or rules.pick(self.store.lease_candidates(Pool(pool), 1), 1))
+                    or rules.pick(self.store.lease_candidates(Pool(pool), 1, without), 1))
 
-    def lease(self, pool: Pool, worker_id: str, limit: int) -> list[LeaseGrant]:
+    def lease(self, pool: Pool, worker_id: str, limit: int, without: Collection[str] = ()) -> list[LeaseGrant]:
         self.expire()
         now_s, now = self._now()
         expires = format_ts(now + timedelta(seconds=self.lease_seconds[Pool(pool).value]))
         grants = []
-        for c in rules.pick(self.store.lease_candidates(Pool(pool), limit), limit):
+        for c in rules.pick(self.store.lease_candidates(Pool(pool), limit, without), limit):
             lease_id = new_id()
             self.store.mark_leased(c.job_id, lease_id, worker_id, expires, now_s)
             grants.append(LeaseGrant(lease_id, c.job_id, expires, c))
