@@ -31,8 +31,11 @@ def section(ordinal, audio_s=CHAPTER_S):
 
 
 VOICES = {"current_voice": "af_bella", "voices": [
-    {"id": "af_bella", "name": "Bella", "accent": "American", "gender": "Female", "grade": "A"},
-    {"id": "bm_george", "name": "George", "accent": "British", "gender": "Male", "grade": "C"}]}
+    {"id": "af_bella", "name": "Bella", "full_name": "Bella", "language": "American English", "accent": "American", "gender": "Female", "grade": "A"},
+    {"id": "bm_george", "name": "George", "full_name": "George", "language": "British English", "accent": "British", "gender": "Male", "grade": "C"},
+    {"id": "pm_santa", "name": "Santa", "full_name": "Santa (Brazilian Portuguese)", "language": "Brazilian Portuguese", "accent": "Brazilian Portuguese", "gender": "Male", "grade": "-"},
+    {"id": "ef_dora", "name": "Dora", "full_name": "Dora (Spanish)", "language": "Spanish", "accent": "Spanish", "gender": "Female", "grade": "-"},
+    {"id": "em_santa", "name": "Santa", "full_name": "Santa (Spanish)", "language": "Spanish", "accent": "Spanish", "gender": "Male", "grade": "-"}]}
 SENTENCE_S = 8
 
 

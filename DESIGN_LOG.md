@@ -94,8 +94,8 @@ renumbered.
 - **D54:** built and live (2027-01-01, 5:02 PM Central) ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter.
 - **D55:** built and live (2027-01-01, 11:38 PM Central) ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
 - **D56:** live since Jan 2, 2027, 1:31 AM Central ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
-- **D57:** live since Jan 2, 2027 ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades. Update the
-  worker with the server, and make the British voices' samples again.
+- **D57:** live since Jan 2, 2027 ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades.
+- **D58:** built, not live ([entry](#d58-2027-01-02-the-voices-of-other-languages)): Kokoro's 26 voices for other languages, and the voice list grouped by language. Needs their samples (`voice_previews` without `--force` makes what is missing).
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1792,9 +1792,23 @@ shows, and equal lengths), and so did each of the five effects alone. The first 
 differs from itself by about as much. So both programs now get the same noise in the comparison. In use, two recordings of one sentence are never equal, here or there.
 
 **Rejected:** importing the workbench's code from CALVIN (neither project should need the other), effects on the whole chapter at once (WORLD needs about a gigabyte for ten minutes, and sentence times would have to be worked out again), and listing the 26 voices for
-other languages (they can be mixed in the workbench and added).
+other languages (they can be mixed in the workbench and added; Port wanted them after all, D58).
 
 **Limits:** the pitch effect works sentence by sentence, so "flatten" pulls each sentence to its own middle pitch, not to one for the whole text. A difference is only heard in the workbench when several sentences are played at once. Even phrasing keeps this app's
 longer pause between paragraphs. The pitch effect is the only slow one: 20 times as fast as the speech it works on in one thread and 32 times in two, on the CPU of the worker's PC. The other four run at 440 times or more.
 
 **Tests:** `tests/unit/voices/`, `tests/compat/test_added_voices.py`, `tests/web/test_voices.py`, `tests/unit/persistence/test_lease_candidates.py`; `bench/voice_match.py` with the real voices.
+
+### D58 (2027-01-02): The voices of other languages
+
+**Asked by Port,** after hearing all 26 read the same English passage: add every one, and group the list so that it isn't one long row of voices.
+
+**In an English rhythm.** Each was recorded twice, as it is and with the rhythm and melody of an English voice. Port found the second more natural for most, and the app only reads English, so that is the version in the list: Heart lends hers to the women, Michael his
+to the men (`ListedVoice.delivery`). A small speech recognizer misheard less too: 34 words as they are and 14 with the borrowed rhythm, over 26 readings of 51 words. That is one passage, so it says little about single voices. The Mandarin voices stay the least clear.
+
+**In the list:** a folding section for each language, with women and men apart inside, and "Your own voices" first for those made in the workbench. The section with the person's voice is open, and its heading names it. Some names come twice or three times (Dora, Alex, Santa, Alpha), so
+wherever the language isn't beside it a voice is called "Santa (Spanish)": `full_name` in the API, and in a book's Voice menu. The sections come from `language`, which the server sends, so the app knows no voice ids.
+
+**No new kind of work for the worker:** borrowed rhythm is in the worker since D57. No migration, no contract change, and the presets of the English voices keep their hashes.
+
+**Tests:** `tests/unit/voices/test_voices.py`, `tests/web/test_you.py`.

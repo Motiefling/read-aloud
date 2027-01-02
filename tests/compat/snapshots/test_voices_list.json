@@ -12,6 +12,8 @@
           {
             "id": "af_heart",
             "name": "Heart",
+            "full_name": "Heart",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A"
@@ -19,6 +21,8 @@
           {
             "id": "af_bella",
             "name": "Bella",
+            "full_name": "Bella",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A-"
@@ -26,6 +30,8 @@
           {
             "id": "af_nicole",
             "name": "Nicole",
+            "full_name": "Nicole",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "B-"
@@ -33,6 +39,8 @@
           {
             "id": "af_aoede",
             "name": "Aoede",
+            "full_name": "Aoede",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -40,6 +48,8 @@
           {
             "id": "af_kore",
             "name": "Kore",
+            "full_name": "Kore",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -47,6 +57,8 @@
           {
             "id": "af_sarah",
             "name": "Sarah",
+            "full_name": "Sarah",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -54,6 +66,8 @@
           {
             "id": "af_alloy",
             "name": "Alloy",
+            "full_name": "Alloy",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -61,6 +75,8 @@
           {
             "id": "af_nova",
             "name": "Nova",
+            "full_name": "Nova",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -68,6 +84,8 @@
           {
             "id": "af_sky",
             "name": "Sky",
+            "full_name": "Sky",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C-"
@@ -75,6 +93,8 @@
           {
             "id": "af_river",
             "name": "River",
+            "full_name": "River",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -82,6 +102,8 @@
           {
             "id": "af_jessica",
             "name": "Jessica",
+            "full_name": "Jessica",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -89,6 +111,8 @@
           {
             "id": "am_fenrir",
             "name": "Fenrir",
+            "full_name": "Fenrir",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -96,6 +120,8 @@
           {
             "id": "am_michael",
             "name": "Michael",
+            "full_name": "Michael",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -103,6 +129,8 @@
           {
             "id": "am_puck",
             "name": "Puck",
+            "full_name": "Puck",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -110,6 +138,8 @@
           {
             "id": "am_echo",
             "name": "Echo",
+            "full_name": "Echo",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -117,6 +147,8 @@
           {
             "id": "am_eric",
             "name": "Eric",
+            "full_name": "Eric",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -124,6 +156,8 @@
           {
             "id": "am_liam",
             "name": "Liam",
+            "full_name": "Liam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -131,6 +165,8 @@
           {
             "id": "am_onyx",
             "name": "Onyx",
+            "full_name": "Onyx",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -138,6 +174,8 @@
           {
             "id": "am_santa",
             "name": "Santa",
+            "full_name": "Santa",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D-"
@@ -145,6 +183,8 @@
           {
             "id": "am_adam",
             "name": "Adam",
+            "full_name": "Adam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "F+"
@@ -152,6 +192,8 @@
           {
             "id": "bf_emma",
             "name": "Emma",
+            "full_name": "Emma",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "B-"
@@ -159,6 +201,8 @@
           {
             "id": "bf_isabella",
             "name": "Isabella",
+            "full_name": "Isabella",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "C"
@@ -166,6 +210,8 @@
           {
             "id": "bf_alice",
             "name": "Alice",
+            "full_name": "Alice",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -173,6 +219,8 @@
           {
             "id": "bf_lily",
             "name": "Lily",
+            "full_name": "Lily",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -180,6 +228,8 @@
           {
             "id": "bm_fable",
             "name": "Fable",
+            "full_name": "Fable",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -187,6 +237,8 @@
           {
             "id": "bm_george",
             "name": "George",
+            "full_name": "George",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -194,6 +246,8 @@
           {
             "id": "bm_lewis",
             "name": "Lewis",
+            "full_name": "Lewis",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D+"
@@ -201,9 +255,245 @@
           {
             "id": "bm_daniel",
             "name": "Daniel",
+            "full_name": "Daniel",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D"
+          },
+          {
+            "id": "pf_dora",
+            "name": "Dora",
+            "full_name": "Dora (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "pm_alex",
+            "name": "Alex",
+            "full_name": "Alex (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "pm_santa",
+            "name": "Santa",
+            "full_name": "Santa (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "ff_siwis",
+            "name": "Siwis",
+            "full_name": "Siwis (French)",
+            "language": "French",
+            "accent": "French",
+            "gender": "Female",
+            "grade": "B-"
+          },
+          {
+            "id": "hf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hf_beta",
+            "name": "Beta",
+            "full_name": "Beta (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hm_omega",
+            "name": "Omega",
+            "full_name": "Omega (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "hm_psi",
+            "name": "Psi",
+            "full_name": "Psi (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "if_sara",
+            "name": "Sara",
+            "full_name": "Sara (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "im_nicola",
+            "name": "Nicola",
+            "full_name": "Nicola (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "jf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "jf_gongitsune",
+            "name": "Gongitsune",
+            "full_name": "Gongitsune (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_tebukuro",
+            "name": "Tebukuro",
+            "full_name": "Tebukuro (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_nezumi",
+            "name": "Nezumi",
+            "full_name": "Nezumi (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C-"
+          },
+          {
+            "id": "jm_kumo",
+            "name": "Kumo",
+            "full_name": "Kumo (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Male",
+            "grade": "C-"
+          },
+          {
+            "id": "zf_xiaobei",
+            "name": "Xiaobei",
+            "full_name": "Xiaobei (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoni",
+            "name": "Xiaoni",
+            "full_name": "Xiaoni (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoxiao",
+            "name": "Xiaoxiao",
+            "full_name": "Xiaoxiao (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoyi",
+            "name": "Xiaoyi",
+            "full_name": "Xiaoyi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunjian",
+            "name": "Yunjian",
+            "full_name": "Yunjian (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxi",
+            "name": "Yunxi",
+            "full_name": "Yunxi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxia",
+            "name": "Yunxia",
+            "full_name": "Yunxia (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunyang",
+            "name": "Yunyang",
+            "full_name": "Yunyang (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "ef_dora",
+            "name": "Dora",
+            "full_name": "Dora (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "em_alex",
+            "name": "Alex",
+            "full_name": "Alex (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "em_santa",
+            "name": "Santa",
+            "full_name": "Santa (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
           }
         ]
       }
@@ -219,6 +509,8 @@
           {
             "id": "af_heart",
             "name": "Heart",
+            "full_name": "Heart",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A"
@@ -226,6 +518,8 @@
           {
             "id": "af_bella",
             "name": "Bella",
+            "full_name": "Bella",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A-"
@@ -233,6 +527,8 @@
           {
             "id": "af_nicole",
             "name": "Nicole",
+            "full_name": "Nicole",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "B-"
@@ -240,6 +536,8 @@
           {
             "id": "af_aoede",
             "name": "Aoede",
+            "full_name": "Aoede",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -247,6 +545,8 @@
           {
             "id": "af_kore",
             "name": "Kore",
+            "full_name": "Kore",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -254,6 +554,8 @@
           {
             "id": "af_sarah",
             "name": "Sarah",
+            "full_name": "Sarah",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -261,6 +563,8 @@
           {
             "id": "af_alloy",
             "name": "Alloy",
+            "full_name": "Alloy",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -268,6 +572,8 @@
           {
             "id": "af_nova",
             "name": "Nova",
+            "full_name": "Nova",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -275,6 +581,8 @@
           {
             "id": "af_sky",
             "name": "Sky",
+            "full_name": "Sky",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C-"
@@ -282,6 +590,8 @@
           {
             "id": "af_river",
             "name": "River",
+            "full_name": "River",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -289,6 +599,8 @@
           {
             "id": "af_jessica",
             "name": "Jessica",
+            "full_name": "Jessica",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -296,6 +608,8 @@
           {
             "id": "am_fenrir",
             "name": "Fenrir",
+            "full_name": "Fenrir",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -303,6 +617,8 @@
           {
             "id": "am_michael",
             "name": "Michael",
+            "full_name": "Michael",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -310,6 +626,8 @@
           {
             "id": "am_puck",
             "name": "Puck",
+            "full_name": "Puck",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -317,6 +635,8 @@
           {
             "id": "am_echo",
             "name": "Echo",
+            "full_name": "Echo",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -324,6 +644,8 @@
           {
             "id": "am_eric",
             "name": "Eric",
+            "full_name": "Eric",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -331,6 +653,8 @@
           {
             "id": "am_liam",
             "name": "Liam",
+            "full_name": "Liam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -338,6 +662,8 @@
           {
             "id": "am_onyx",
             "name": "Onyx",
+            "full_name": "Onyx",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -345,6 +671,8 @@
           {
             "id": "am_santa",
             "name": "Santa",
+            "full_name": "Santa",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D-"
@@ -352,6 +680,8 @@
           {
             "id": "am_adam",
             "name": "Adam",
+            "full_name": "Adam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "F+"
@@ -359,6 +689,8 @@
           {
             "id": "bf_emma",
             "name": "Emma",
+            "full_name": "Emma",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "B-"
@@ -366,6 +698,8 @@
           {
             "id": "bf_isabella",
             "name": "Isabella",
+            "full_name": "Isabella",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "C"
@@ -373,6 +707,8 @@
           {
             "id": "bf_alice",
             "name": "Alice",
+            "full_name": "Alice",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -380,6 +716,8 @@
           {
             "id": "bf_lily",
             "name": "Lily",
+            "full_name": "Lily",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -387,6 +725,8 @@
           {
             "id": "bm_fable",
             "name": "Fable",
+            "full_name": "Fable",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -394,6 +734,8 @@
           {
             "id": "bm_george",
             "name": "George",
+            "full_name": "George",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -401,6 +743,8 @@
           {
             "id": "bm_lewis",
             "name": "Lewis",
+            "full_name": "Lewis",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D+"
@@ -408,9 +752,245 @@
           {
             "id": "bm_daniel",
             "name": "Daniel",
+            "full_name": "Daniel",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D"
+          },
+          {
+            "id": "pf_dora",
+            "name": "Dora",
+            "full_name": "Dora (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "pm_alex",
+            "name": "Alex",
+            "full_name": "Alex (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "pm_santa",
+            "name": "Santa",
+            "full_name": "Santa (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "ff_siwis",
+            "name": "Siwis",
+            "full_name": "Siwis (French)",
+            "language": "French",
+            "accent": "French",
+            "gender": "Female",
+            "grade": "B-"
+          },
+          {
+            "id": "hf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hf_beta",
+            "name": "Beta",
+            "full_name": "Beta (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hm_omega",
+            "name": "Omega",
+            "full_name": "Omega (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "hm_psi",
+            "name": "Psi",
+            "full_name": "Psi (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "if_sara",
+            "name": "Sara",
+            "full_name": "Sara (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "im_nicola",
+            "name": "Nicola",
+            "full_name": "Nicola (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "jf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "jf_gongitsune",
+            "name": "Gongitsune",
+            "full_name": "Gongitsune (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_tebukuro",
+            "name": "Tebukuro",
+            "full_name": "Tebukuro (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_nezumi",
+            "name": "Nezumi",
+            "full_name": "Nezumi (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C-"
+          },
+          {
+            "id": "jm_kumo",
+            "name": "Kumo",
+            "full_name": "Kumo (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Male",
+            "grade": "C-"
+          },
+          {
+            "id": "zf_xiaobei",
+            "name": "Xiaobei",
+            "full_name": "Xiaobei (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoni",
+            "name": "Xiaoni",
+            "full_name": "Xiaoni (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoxiao",
+            "name": "Xiaoxiao",
+            "full_name": "Xiaoxiao (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoyi",
+            "name": "Xiaoyi",
+            "full_name": "Xiaoyi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunjian",
+            "name": "Yunjian",
+            "full_name": "Yunjian (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxi",
+            "name": "Yunxi",
+            "full_name": "Yunxi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxia",
+            "name": "Yunxia",
+            "full_name": "Yunxia (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunyang",
+            "name": "Yunyang",
+            "full_name": "Yunyang (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "ef_dora",
+            "name": "Dora",
+            "full_name": "Dora (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "em_alex",
+            "name": "Alex",
+            "full_name": "Alex (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "em_santa",
+            "name": "Santa",
+            "full_name": "Santa (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
           }
         ]
       }
@@ -426,6 +1006,8 @@
           {
             "id": "af_heart",
             "name": "Heart",
+            "full_name": "Heart",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A"
@@ -433,6 +1015,8 @@
           {
             "id": "af_bella",
             "name": "Bella",
+            "full_name": "Bella",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "A-"
@@ -440,6 +1024,8 @@
           {
             "id": "af_nicole",
             "name": "Nicole",
+            "full_name": "Nicole",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "B-"
@@ -447,6 +1033,8 @@
           {
             "id": "af_aoede",
             "name": "Aoede",
+            "full_name": "Aoede",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -454,6 +1042,8 @@
           {
             "id": "af_kore",
             "name": "Kore",
+            "full_name": "Kore",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -461,6 +1051,8 @@
           {
             "id": "af_sarah",
             "name": "Sarah",
+            "full_name": "Sarah",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C+"
@@ -468,6 +1060,8 @@
           {
             "id": "af_alloy",
             "name": "Alloy",
+            "full_name": "Alloy",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -475,6 +1069,8 @@
           {
             "id": "af_nova",
             "name": "Nova",
+            "full_name": "Nova",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C"
@@ -482,6 +1078,8 @@
           {
             "id": "af_sky",
             "name": "Sky",
+            "full_name": "Sky",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "C-"
@@ -489,6 +1087,8 @@
           {
             "id": "af_river",
             "name": "River",
+            "full_name": "River",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -496,6 +1096,8 @@
           {
             "id": "af_jessica",
             "name": "Jessica",
+            "full_name": "Jessica",
+            "language": "American English",
             "accent": "American",
             "gender": "Female",
             "grade": "D"
@@ -503,6 +1105,8 @@
           {
             "id": "am_fenrir",
             "name": "Fenrir",
+            "full_name": "Fenrir",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -510,6 +1114,8 @@
           {
             "id": "am_michael",
             "name": "Michael",
+            "full_name": "Michael",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -517,6 +1123,8 @@
           {
             "id": "am_puck",
             "name": "Puck",
+            "full_name": "Puck",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "C+"
@@ -524,6 +1132,8 @@
           {
             "id": "am_echo",
             "name": "Echo",
+            "full_name": "Echo",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -531,6 +1141,8 @@
           {
             "id": "am_eric",
             "name": "Eric",
+            "full_name": "Eric",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -538,6 +1150,8 @@
           {
             "id": "am_liam",
             "name": "Liam",
+            "full_name": "Liam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -545,6 +1159,8 @@
           {
             "id": "am_onyx",
             "name": "Onyx",
+            "full_name": "Onyx",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D"
@@ -552,6 +1168,8 @@
           {
             "id": "am_santa",
             "name": "Santa",
+            "full_name": "Santa",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "D-"
@@ -559,6 +1177,8 @@
           {
             "id": "am_adam",
             "name": "Adam",
+            "full_name": "Adam",
+            "language": "American English",
             "accent": "American",
             "gender": "Male",
             "grade": "F+"
@@ -566,6 +1186,8 @@
           {
             "id": "bf_emma",
             "name": "Emma",
+            "full_name": "Emma",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "B-"
@@ -573,6 +1195,8 @@
           {
             "id": "bf_isabella",
             "name": "Isabella",
+            "full_name": "Isabella",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "C"
@@ -580,6 +1204,8 @@
           {
             "id": "bf_alice",
             "name": "Alice",
+            "full_name": "Alice",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -587,6 +1213,8 @@
           {
             "id": "bf_lily",
             "name": "Lily",
+            "full_name": "Lily",
+            "language": "British English",
             "accent": "British",
             "gender": "Female",
             "grade": "D"
@@ -594,6 +1222,8 @@
           {
             "id": "bm_fable",
             "name": "Fable",
+            "full_name": "Fable",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -601,6 +1231,8 @@
           {
             "id": "bm_george",
             "name": "George",
+            "full_name": "George",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "C"
@@ -608,6 +1240,8 @@
           {
             "id": "bm_lewis",
             "name": "Lewis",
+            "full_name": "Lewis",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D+"
@@ -615,9 +1249,245 @@
           {
             "id": "bm_daniel",
             "name": "Daniel",
+            "full_name": "Daniel",
+            "language": "British English",
             "accent": "British",
             "gender": "Male",
             "grade": "D"
+          },
+          {
+            "id": "pf_dora",
+            "name": "Dora",
+            "full_name": "Dora (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "pm_alex",
+            "name": "Alex",
+            "full_name": "Alex (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "pm_santa",
+            "name": "Santa",
+            "full_name": "Santa (Brazilian Portuguese)",
+            "language": "Brazilian Portuguese",
+            "accent": "Brazilian Portuguese",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "ff_siwis",
+            "name": "Siwis",
+            "full_name": "Siwis (French)",
+            "language": "French",
+            "accent": "French",
+            "gender": "Female",
+            "grade": "B-"
+          },
+          {
+            "id": "hf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hf_beta",
+            "name": "Beta",
+            "full_name": "Beta (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "hm_omega",
+            "name": "Omega",
+            "full_name": "Omega (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "hm_psi",
+            "name": "Psi",
+            "full_name": "Psi (Hindi)",
+            "language": "Hindi",
+            "accent": "Hindi",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "if_sara",
+            "name": "Sara",
+            "full_name": "Sara (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "im_nicola",
+            "name": "Nicola",
+            "full_name": "Nicola (Italian)",
+            "language": "Italian",
+            "accent": "Italian",
+            "gender": "Male",
+            "grade": "C"
+          },
+          {
+            "id": "jf_alpha",
+            "name": "Alpha",
+            "full_name": "Alpha (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C+"
+          },
+          {
+            "id": "jf_gongitsune",
+            "name": "Gongitsune",
+            "full_name": "Gongitsune (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_tebukuro",
+            "name": "Tebukuro",
+            "full_name": "Tebukuro (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C"
+          },
+          {
+            "id": "jf_nezumi",
+            "name": "Nezumi",
+            "full_name": "Nezumi (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Female",
+            "grade": "C-"
+          },
+          {
+            "id": "jm_kumo",
+            "name": "Kumo",
+            "full_name": "Kumo (Japanese)",
+            "language": "Japanese",
+            "accent": "Japanese",
+            "gender": "Male",
+            "grade": "C-"
+          },
+          {
+            "id": "zf_xiaobei",
+            "name": "Xiaobei",
+            "full_name": "Xiaobei (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoni",
+            "name": "Xiaoni",
+            "full_name": "Xiaoni (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoxiao",
+            "name": "Xiaoxiao",
+            "full_name": "Xiaoxiao (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zf_xiaoyi",
+            "name": "Xiaoyi",
+            "full_name": "Xiaoyi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Female",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunjian",
+            "name": "Yunjian",
+            "full_name": "Yunjian (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxi",
+            "name": "Yunxi",
+            "full_name": "Yunxi (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunxia",
+            "name": "Yunxia",
+            "full_name": "Yunxia (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "zm_yunyang",
+            "name": "Yunyang",
+            "full_name": "Yunyang (Mandarin)",
+            "language": "Mandarin",
+            "accent": "Mandarin",
+            "gender": "Male",
+            "grade": "D"
+          },
+          {
+            "id": "ef_dora",
+            "name": "Dora",
+            "full_name": "Dora (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Female",
+            "grade": "-"
+          },
+          {
+            "id": "em_alex",
+            "name": "Alex",
+            "full_name": "Alex (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
+          },
+          {
+            "id": "em_santa",
+            "name": "Santa",
+            "full_name": "Santa (Spanish)",
+            "language": "Spanish",
+            "accent": "Spanish",
+            "gender": "Male",
+            "grade": "-"
           }
         ]
       }

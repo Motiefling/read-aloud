@@ -144,8 +144,9 @@ def test_an_added_voice_says_what_it_is_made_of_and_an_older_version_of_it_is_to
         assert client.post("/internal/v1/voices", json={"id": "dusk", "name": "Dusk", "preset": p.to_dict()}).json()["accepted"]
     add(0.25)
     page.goto(f"{site}/#/you")
+    page.locator("summary", has_text="Your own voices").click()
     row = page.locator(".voices li").first
-    expect(row).to_contain_text("DuskMix of Michael and Siwis")
+    expect(row).to_contain_text("DuskMix of Michael and Siwis (French)")
     row.get_by_role("radio").check()
     expect(page.locator(".toast")).to_contain_text("Dusk will read the books you add")
     page.goto("about:blank")             # the toast lies over the button that opens the menu

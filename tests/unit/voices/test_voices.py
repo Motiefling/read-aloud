@@ -60,6 +60,14 @@ def test_british_voices_read_british_english():
     assert [pronunciation_of(v) for v in ("bf_emma", "af_sky", "ff_siwis", "jm_kumo")] == ["en-gb", "en-us", "en-us", "en-us"]
 
 
+def test_other_languages_read_english_in_an_english_rhythm():
+    others = [v for v in VOICES if not v.language.endswith("English")]
+    assert len(others) == 26 and len(VOICES) == 54 == len({v.full_name for v in VOICES}), "no two are called the same"
+    siwis, kumo = (listed_preset(LISTED[v], "kokoro", 1.0, legacy=True) for v in ("ff_siwis", "jm_kumo"))
+    assert (siwis.delivery, kumo.delivery) == ("af_heart", "am_michael") and siwis.needs == {"delivery"}
+    assert LISTED["em_santa"].full_name == "Santa (Spanish)" and LISTED["am_santa"].full_name == "Santa"
+
+
 def test_what_it_is_made_of():
     assert about(FULL, name_of) == "Mix of George and Siwis, with Heart’s rhythm, with effects"
     assert about(VoicePreset.single("ff_siwis", "kokoro"), name_of) == "Made from Siwis"

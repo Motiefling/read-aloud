@@ -12,10 +12,11 @@ LEGACY = "legacy-"                # how the presets of the migrated audio are na
 
 
 def listed_preset(voice: ListedVoice, engine: str, speed: float, *, legacy: bool = False) -> VoicePreset:
-    """One of the engine's voices as it is. Those that read like everybody else keep the preset they always had, so
+    """One of the engine's voices. Those that read like everybody else keep the preset they always had, so
     their finished audio stays theirs; the others were narrated in the wrong accent until D57 and get a new one."""
-    if voice.pronunciation:
-        return VoicePreset(name=voice.id, engine=engine, voices=(VoiceWeight(voice.id),), speed=speed, pronunciation=voice.pronunciation)
+    if voice.pronunciation or voice.delivery:
+        return VoicePreset(name=voice.id, engine=engine, voices=(VoiceWeight(voice.id),), speed=speed,
+                           pronunciation=voice.pronunciation, delivery=voice.delivery)
     return VoicePreset.single(voice.id, engine, speed, legacy=legacy)
 
 
