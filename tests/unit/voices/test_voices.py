@@ -108,6 +108,9 @@ def test_what_is_left_out_is_said():
 def test_even_and_separate_pauses():
     assert read(workbench(cadence={"enabled": True, "gap_ms": 180})).preset.pauses == Pauses(180, 180)
     assert read(workbench(cadence={"enabled": True, "separate": True, "sentence_ms": 400})).preset.pauses == Pauses(0, 400, 700, 1500)
+    none = read(workbench(cadence={"enabled": True, "separate": True, "sentence_ms": 0, "paragraph_ms": 0, "scene_ms": 0})).preset.pauses
+    gaps = Gaps(0.15, 0.7).for_voice(none)
+    assert gaps.sentence_s == gaps.block_s == gaps.scene_s == 0.001, "a pause set to 0 isn't the app's own"
     assert read(workbench(cadence={"enabled": False, "gap_ms": 180})).preset.pauses is None
 
 

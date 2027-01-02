@@ -25,10 +25,12 @@ def _old_doc(lines=TEXT):
     return SectionDoc("w", "s", TextLayer("zh"), TextLayer("en", "none", text="\n\n".join(t for _, t in lines)))
 
 
-def _narrate(doc, rules=()):
+def _narrate(doc, rules=(), cut=None):
     """What the worker writes: sentences as the server leases them, one second for every ten letters."""
     stored = [ReplacementRule(str(i), "speech_prep", a, b, "", "") for i, (a, b) in enumerate(rules)]
     sents = render_input(doc, stored, VoicePreset.single("x", "e"), "k").sentences
+    if cut:
+        sents = speech_prep.prepare([(b.id, b.text) for b in (doc.speech or doc.translation).blocks], [], cut=cut)[1]
     _, spans, total = R.layout([(s.block_id, s.index, len(s.text) / 10) for s in sents], sentence_gap_s=0.1, block_gap_s=0.5)
     return R.alignment_doc(work_id="w", section_id="s", audio_key="a", preset_hash="p", duration_s=total, spans=spans,
                            texts={s.index: s.text for s in sents})
@@ -48,13 +50,23 @@ def test_each_sentence_gets_its_time():
     assert _words(paragraphs)[1] == ["It rained."]
 
 
-def test_closing_quotes_are_kept_though_the_narration_drops_them():
+def test_closing_quotes_are_kept():
     lines = (("b1", 'She said, "Go home." He did. "Now?" "Yes, now."'),)
     doc = _doc(lines)
     align = _narrate(doc)
     paragraphs, timed = read_along(doc, [], align)
     assert timed and _words(paragraphs) == [['She said, "Go home."', "He did.", '"Now?"', '"Yes, now."']]
-    assert align["sentences"][0]["chars"] == len('She said, "Go home.')      # what the narrator got
+    assert align["sentences"][0]["chars"] == len('She said, "Go home."')     # what the narrator got
+
+
+@pytest.mark.parametrize("cut", [speech_prep.cut, speech_prep.cut_before_d60])
+def test_narrations_from_before_the_sentences_were_cut_differently_keep_their_times(cut):
+    doc = _doc((("b1", '"Stop!" she said. Mr. Lin stopped.'), ("b2", "It rained. So do I. He left.")))
+    align = _narrate(doc, cut=cut)
+    paragraphs, timed = read_along(doc, [], align)
+    assert timed and [s.start_s for p in paragraphs for s in p.sentences] == [x["start_s"] for x in align["sentences"]]
+    assert _words(paragraphs)[0] == (['"Stop!" she said.', "Mr. Lin stopped."] if cut is speech_prep.cut else ['"Stop!"', "she said.", "Mr.", "Lin stopped."])
+    assert _words(paragraphs)[1] == ["It rained.", "So do I.", "He left."]
 
 
 def test_the_translation_is_shown_not_how_it_is_pronounced():
@@ -116,7 +128,7 @@ def test_the_title_said_first_moves_the_times_and_is_not_shown():
     sents = render_input(doc, [ReplacementRule("1", "speech_prep", "Nguyen", "Win", "", "")], VoicePreset.single("x", "e"), "k",
                          "Chapter 5: Nguyen Waits. Again.").sentences
     assert [(s.block_id, s.index, s.text) for s in sents][:3] == [
-        ("title", 0, "Chapter 5: Win Waits. Again."), ("b1", 1, "The gate opened."), ("b1", 2, "\"Who is there?")]
+        ("title", 0, "Chapter 5: Win Waits. Again."), ("b1", 1, "The gate opened."), ("b1", 2, "\"Who is there?\" asked Nguyen.")]
     _, spans, total = R.layout([(s.block_id, s.index, 1.0) for s in sents], sentence_gap_s=0, block_gap_s=0)
     align = R.alignment_doc(work_id="w", section_id="s", audio_key="a", preset_hash="p", duration_s=total, spans=spans,
                             texts={s.index: s.text for s in sents})

@@ -14,6 +14,7 @@ from .settings import EFFECTS
 VERSION = 1
 ON_BY_DEFAULT = {"pitch", "metallic", "tone"}        # the workbench's, for files that don't say
 SOURCE = {"voice_a", "voice_b", "blend", "prosody_from", "speed", "pronounce"}
+NO_PAUSE_MS = 1.0              # for a pause somebody set to 0: in a preset, 0 is the app's own pause
 CADENCE = {"enabled", "gap_ms", "separate", "comma_ms", "sentence_ms", "paragraph_ms", "scene_ms"}
 SAID_ALREADY = {"CALVIN": "Calvin"}                 # in every workbench voice, and of no use in a book
 
@@ -71,5 +72,5 @@ def _pauses(c: dict, left_out: list[str]) -> Pauses | None:
     if not c.get("separate", False):           # one even gap; paragraphs keep the app's longer pause
         gap = float(c.get("gap_ms", 200.0))
         return Pauses(phrase_ms=gap, sentence_ms=gap)
-    return Pauses(phrase_ms=float(c.get("comma_ms", 0.0)), sentence_ms=float(c.get("sentence_ms", 350.0)),
-                  paragraph_ms=float(c.get("paragraph_ms", 700.0)), scene_ms=float(c.get("scene_ms", 1500.0)))
+    between = {k: float(c.get(k, usual)) or NO_PAUSE_MS for k, usual in (("sentence_ms", 350.0), ("paragraph_ms", 700.0), ("scene_ms", 1500.0))}
+    return Pauses(phrase_ms=float(c.get("comma_ms", 0.0)), **between)
