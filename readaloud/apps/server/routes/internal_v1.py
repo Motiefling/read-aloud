@@ -62,6 +62,12 @@ def _queue(d: ServerDeps, s) -> QueueService:
 
 
 def _lease_once(d: ServerDeps, req: LeaseRequest) -> list[Lease]:
+    if Pool(req.pool) is Pool.RENDER:
+        try:                             # somebody waits for it in the app, and it takes seconds
+            if (sample := d.samples.lease(d, req.capabilities.voice_features)) is not None:
+                return [sample]
+        except Exception:
+            log.exception("no voice sample handed out")
     out = _lease_jobs(d, req)
     if Pool(req.pool) is Pool.TRANSLATE and req.capabilities.supports_titles:
         try:                             # a chapter's own title first: its narration, which is next, says it
@@ -245,6 +251,11 @@ def _record(d: ServerDeps, msg) -> dict | JSONResponse:
             log.exception("titles not recorded")
             return Ack(accepted=False, reason=f"{type(e).__name__}: {e}").model_dump(mode="json")
         return Ack(accepted=True).model_dump(mode="json")
+    if d.samples.owns(msg.lease_id):
+        why_not = d.samples.record(d, msg)
+        if why_not:
+            log.warning("a voice sample wasn't recorded: %s", why_not)
+        return Ack(accepted=why_not is None, reason=why_not).model_dump(mode="json")
     now = d.now()
     try:
         with d.store.session() as s:

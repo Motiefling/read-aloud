@@ -95,7 +95,8 @@ renumbered.
 - **D55:** built and live (2027-01-01, 11:38 PM Central) ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
 - **D56:** live since Jan 2, 2027, 1:31 AM Central ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
 - **D57:** live since Jan 2, 2027 ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades.
-- **D58:** built, not live ([entry](#d58-2027-01-02-the-voices-of-other-languages)): Kokoro's 26 voices for other languages, and the voice list grouped by language. Needs their samples (`voice_previews` without `--force` makes what is missing).
+- **D58:** live since Jan 2, 2027, about 10:35 AM Central ([entry](#d58-2027-01-02-the-voices-of-other-languages)): Kokoro's 26 voices for other languages, and the voice list grouped by language.
+- **D59:** built, not live ([entry](#d59-2027-01-02-importing-a-voice-in-the-app)): importing a workbench voice in the app, with a sample the worker records by itself. Only the server changes.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1812,3 +1813,26 @@ wherever the language isn't beside it a voice is called "Santa (Spanish)": `full
 **No new kind of work for the worker:** borrowed rhythm is in the worker since D57. No migration, no contract change, and the presets of the English voices keep their hashes.
 
 **Tests:** `tests/unit/voices/test_voices.py`, `tests/web/test_you.py`.
+
+### D59 (2027-01-02): Importing a voice in the app
+
+**Asked by Port:** make a voice in the workbench, press "Import voice" in the voice settings, upload the file, give it a name, and have the sample made by itself. Until now it took a command on the worker's PC.
+
+**The file** is the JSON that the workbench's "Save as..." writes (`config/voice/presets/<name>.json` in CALVIN's folder). The workbench has no export button yet. It is read by the same code as the command's (`adapters/voice_effects/workbench.py`), now on the server, which
+has no audio packages; a test keeps it that way. The file's own name and notes are ignored: notes are often those of the voice it was made from.
+
+**The sample is a narration like any other.** The server hands the worker a render lease with the three preview sentences and the voice (`apps/server/sample_desk.py`), takes the clip from where the worker writes narrations, and moves it to where samples are. So the
+contract stays as it is, and a worker that is already running can do it. It goes before chapters, because somebody is waiting and it takes seconds. Like titles, samples aren't jobs: a voice without a clip is a voice that waits for one, so nothing is lost in a restart.
+
+**Until the sample is there** the voice is in the list and can't be chosen; the list says whether it is being recorded or what the worker is waiting for. This keeps D57's rule that a voice is only offered when a worker has shown it can make it. After three failures the
+list says why. The state is worked out from the file, not stored.
+
+**Same name:** refused, with the offer to replace the voice. That is a new version, as in D57: books keep the earlier one. Somebody who had chosen the voice gets the new version in new books at once, even if its sample were to fail. The names of Kokoro's voices are refused.
+
+**Checked before it reaches the worker:** every voice in the recipe must be one of the 54, since Kokoro would take anything else for a file or a download, and pauses are at most ten seconds.
+
+**Also:** a voice can be removed in the app, by anybody, as with word fixes. It is hidden, books keep it, and it is refused while it is somebody's voice.
+
+**Rejected:** a message type of its own for samples (a contract change and a worker update, for the same result), and recording on the server (no GPU, and no room for PyTorch).
+
+**Tests:** `tests/compat/test_import_voice.py`, `tests/web/test_import_voice.py`. Not run yet with the real Kokoro.
