@@ -67,8 +67,8 @@ renumbered.
   reach a finished chapter through "Narrate again", and what has to happen before `web/` replaces `pwa/`.
 - **D25:** built, not switched on ([entry](#d25-2026-12-31-switching-the-server-to-the-new-frontend)): `server.frontend`
   chooses which app the server gives browsers.
-- **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Open: every
-  voice is narrated with the configured `tts.lang_code` (American), the British ones included.
+- **D20:** built and deployed (2.0.1, 2026-12-30) ([entry](#d20-2026-12-30-voice-previews-are-made-ahead-of-time)). Its open point, British
+  voices narrated with American pronunciation, is done in D57.
 - **D31:** in progress ([entry](#d31-2026-12-31-books-from-files-epub-and-mobi)): books from files. Built: EPUB and
   MOBI (live since 2026-12-30), PDF ([D32](#d32-2026-12-31-pdf-files)). Scans: [D41](#d41-2026-12-31-reading-scans).
 - **D34:** built and deployed (2026-12-30) ([entry](#d34-2026-12-31-choosing-a-voice-works-again)); its one voice for everybody is replaced by D36.
@@ -94,6 +94,8 @@ renumbered.
 - **D54:** built and live (2027-01-01, 5:02 PM Central) ([entry](#d54-2027-01-01-the-chapter-you-are-on)): the shelf says "Chapter 430 of 500", by the book's own numbers also when it was added from a later chapter.
 - **D55:** built and live (2027-01-01, 11:38 PM Central) ([entry](#d55-2027-01-01-chapter-numbers-as-the-titles-say-them)): every chapter is shown with the number its title says.
 - **D56:** built, not live ([entry](#d56-2027-01-02-taking-out-what-is-no-chapter)): chapters that are only an author's note can be removed, for the person who removes them (migration 0015).
+- **D57:** built, not live ([entry](#d57-2027-01-02-voices-made-in-the-workbench)): voices made in CALVIN's voice workbench as narrators (migration 0016), British pronunciation for British voices, and Kokoro's own grades. Update the
+  worker with the server, and make the British voices' samples again.
 - **D16:** decided and built (Port, 2026-12-13; phase 2b part 2): **a work's identity uses the
   canonical domain.** Decision 2 dedups works by canonical source identity, and this extends it
   to site aliases.
@@ -1758,3 +1760,39 @@ dozens of real titles, and hundreds of untitled chapters are real. Going through
 in the first app (`pwa/`) still shows removed ones. A chapter already being narrated when it is removed is finished.
 
 **Tests:** `tests/unit/core/test_author_notes.py`, `tests/unit/persistence/test_lease_candidates.py`, `tests/compat/test_removed.py`, `tests/web/test_removed.py`.
+
+### D57 (2027-01-02): Voices made in the workbench
+
+**Asked by Port:** none of Kokoro's voices is right, so narrators should be mixed in CALVIN's voice workbench and used here. Port approved the packages for the effects, the database table, and copying from the workbench, with ports and
+adapters kept in mind.
+
+**How it is used:** save a voice in the workbench, run `scripts\voices.bat add <name>` on the worker's PC, and choose it under You. It is there for everybody, like a word fix. Adding a changed voice again makes a new version: started books keep
+the old one, marked "(earlier version)" in their Voice menu, where the new one can be asked for.
+
+**What changed:**
+- **The recipe** (`VoicePreset`) can hold borrowed rhythm (`delivery`), `pauses`, a `pronunciation` and effects (`post`, which had been there and was ignored without a word). What a preset doesn't use is left out of its hash, so the voices from
+  before keep theirs and no finished audio is made again. A test pins two of those hashes.
+- **Who does what:** `KokoroEngine` mixes, borrows rhythm and knows both pronunciations. A new port, `VoiceEffects`, has one adapter, `adapters/voice_effects/`: the workbench's effects, copied, and the reader of its files. `Performer` in the worker puts
+  the two together and is itself a TTS engine, so the rest of the worker didn't change.
+- **Only a worker that can narrate a voice gets it.** The worker says what it can do (`voice_features`), and the server leaves out chapters in voices that need more (`VoicePreset.needs`) and logs which voice waits for what. An older worker would have
+  dropped the settings it doesn't know and narrated in another voice. Effects whose packages don't load count as missing.
+- **Messages:** `/internal/v1` got optional fields and `/internal/v1/voices`, so its version stays. **Migration 0016** adds the table `voices`, empty.
+- **Adding** records the sample first, which also shows that the machine can make the voice. The server refuses a voice without one. Each version has its own sample file.
+- **Removing** hides a voice. Books narrated in it keep it, and it is refused while it is somebody's chosen voice.
+
+**Not taken over, and said so by the command:** pronunciations (word fixes do that), settings newer than this copy, and a pitch effect whose sliders are all at zero, which would only cost time. The workbench's loudness stage is left out because sentence by sentence
+it makes a whisper as loud as a shout; chapters are levelled as a whole.
+
+**The two postponed fixes:**
+- **British voices read British English** (the open point of D20). A mix follows its first voice, as in the workbench. British narrations from before stay as they are, as an earlier version.
+- **Grades** are those in Kokoro's VOICES.md: seven male voices had others (Adam A instead of F+). Eric, Liam and Santa were missing. The list lives in `adapters/tts/kokoro_voices.py` now, not in `app/`.
+
+**Does it sound the same?** MATCH_RESULT
+
+**Rejected:** importing the workbench's code from CALVIN (neither project should need the other), effects on the whole chapter at once (WORLD needs about a gigabyte for ten minutes, and sentence times would have to be worked out again), and listing the 26 voices for
+other languages (they can be mixed in the workbench and added).
+
+**Limits:** the pitch effect works sentence by sentence, so "flatten" pulls each sentence to its own middle pitch, not to one for the whole text. A difference is only heard in the workbench when several sentences are played at once. Even phrasing keeps this app's
+longer pause between paragraphs. SPEED_RESULT
+
+**Tests:** `tests/unit/voices/`, `tests/compat/test_added_voices.py`, `tests/web/test_voices.py`, `tests/unit/persistence/test_lease_candidates.py`; `bench/voice_match.py` with the real voices.

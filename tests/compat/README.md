@@ -42,6 +42,7 @@ passes them). Each override differs from its golden **only** in the fields liste
 | `test_create_notes` | bug 12 | a note on chapter 500 of a 5-chapter novel returns 404 "Chapter not found" |
 | `test_create_rules` | bug 12 | a rule scoped to an unknown novel returns 404 "Novel not found" |
 | `test_select_voice` | bug 7, D34 | the chosen voice is kept in the database, per person (D36); `config.yaml` and the old settings object stay as they were |
+| `test_voices_list`, `test_select_voice` | D57 | the grades are those Kokoro's makers give, Eric, Liam and Santa are in the list, and each group goes from best to worst grade |
 | `test_voice_preview` | D20 | the server doesn't synthesize previews; without a pre-made clip the route returns 404 with how to make it |
 | `test_replacement_lists`, `test_worker_replacements` | D53 | the glossary's two entries for every book are in the rule lists (and change the rule-set hash) |
 | `test_chapter_lists`, `test_chapter_detail_each_status`, `test_remove_from_queue` | D53 | translated chapters read `translation_stale: true`, as after any new translation rule |
