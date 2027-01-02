@@ -58,7 +58,7 @@ def section_out(sec, status: str, records: dict, render, skipped: bool, numberin
         rec = records.get((sec.id, st))
         if rec is not None:
             stages[st.value] = {"state": rec.state.value, "updated_at": rec.updated_at, "detail": rec.detail or {}}
-    return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, "shown_number": numbering.shown(sec.number), "label": sec.label,
+    return {"id": sec.id, "work_id": sec.work_id, "ordinal": sec.ordinal, "number": sec.number, **numbering.out(sec.number), "label": sec.label,
             "title": sec.title, "title_translated": sec.title_translated, "source_url": sec.source_ref,
             "status": status, "skipped": skipped, "stages": stages, "render": render_out(sec.id, render)}
 
@@ -104,7 +104,7 @@ def get_work(work_id: str, http: Request):
                    reading=reading_out(deps(http), work_id), problem=s.acquire.problem(work_id),
                    queue_position=q.position if q else None, queue_paused=q.paused if q else None,
                    skipped=skipped_state(s, uid, work_id), start=s.works.before_the_start(work_id) + 1,
-                   number_offset=numbering.offset, last_number=numbering.last,
+                   last_number=numbering.last,
                    created_at=work.created_at, updated_at=work.updated_at)
         return out
 

@@ -20,7 +20,7 @@ def get_skipped(work_id: str, body: SkippedIn, http: Request):
     with d.store.session() as s:
         work = visible_work(s, work_id, uid)
         try:
-            asked = skipped.ask_for(s, d, uid, work, d.now(), body.chapters)
+            asked = skipped.ask_for(s, d, uid, work, d.now(), body.chapters, body.section_id)
         except DocumentError as e:
             raise HTTPException(400, str(e)) from None
         out = {**skipped.state(s, uid, work_id), "asked": asked}

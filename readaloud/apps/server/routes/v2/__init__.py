@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from . import ahead, bookmarks, catalog, glossary, library, narrations, queue, skipped, sources, stop_points, text, uploads, worker, works
+from . import ahead, bookmarks, catalog, glossary, library, narrations, numbers, queue, skipped, sources, stop_points, text, uploads, worker, works
 from .schemas import ApiIndex
 
 VERSION = "2.0.0-skeleton"
@@ -33,7 +33,7 @@ def index(http: Request):
     d = http.app.state.deps
     return {"version": VERSION, "user": d.identity.user_for(http.headers),
             "resources": {"catalog": "/api/v2/catalog", "works": "/api/v2/works",
-                          "sections": "/api/v2/works/{work_id}/sections",
+                          "sections": "/api/v2/works/{work_id}/sections", "place": "/api/v2/works/{work_id}/place", "names": "/api/v2/works/{work_id}/names",
                           "section": "/api/v2/sections/{section_id}", "narrations": "/api/v2/works/{work_id}/narrations",
                           "guesses": "/api/v2/works/{work_id}/guesses",
                           "ahead": "/api/v2/works/{work_id}/ahead", "skipped": "/api/v2/works/{work_id}/skipped", "stop_points": "/api/v2/stop-points", "library": "/api/v2/library", "bookmarks": "/api/v2/bookmarks",
@@ -44,6 +44,7 @@ def index(http: Request):
 
 router.include_router(catalog.router)
 router.include_router(works.router)
+router.include_router(numbers.router)
 router.include_router(text.router)
 router.include_router(glossary.router)
 router.include_router(bookmarks.router)

@@ -1,5 +1,5 @@
 import * as api from "../api.js";
-import { Chapters, isReady, numberOf, titleOf } from "../chapters.js";
+import { Chapters, isNumbered, isReady, nameOf, numberOf, titleOf } from "../chapters.js";
 import { h } from "../dom.js";
 import { count, minutes } from "../format.js";
 import { back, showPlayer } from "../navigate.js";
@@ -64,13 +64,13 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     row.className = ["chapter", now && "now", done && "read", !isReady(section) && "waiting"].filter(Boolean).join(" ");
     const info = now ? "Now" : failed ? "Failed" : section.skipped ? "Skipped" : !isReady(section) ? "Not ready" : section.status !== "audio_ready" ? "Updating" : done ? "Read"
       : section.render.duration_s ? `${minutes(section.render.duration_s, rate())} min` : "";
-    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section), get: () => getSkipped(b, String(numberOf(section)), check) });
+    const menu = () => chapterMenu({ book: b, section, index, chapters, read, changed, play: () => start(index, section), get: () => getSkipped(b, { section_id: section.id }, check) });
     return [
       h("button", {
         class: "open", type: "button", disabled: !isReady(section) && !failed && !section.skipped, "aria-current": now ? "true" : undefined,
         onclick: () => (failed || section.skipped ? menu() : start(index, section, now && !mine() ? b.progress.position_s : 0)),
-      }, h("span", { class: "number" }, count(numberOf(section))), h("span", { class: "title" }, titleOf(section)), h("span", { class: "muted" }, info)),
-      iconButton("more", `More for chapter ${count(numberOf(section))}`, menu),
+      }, h("span", { class: "number" }, isNumbered(section) ? count(numberOf(section)) : ""), h("span", { class: "title" }, titleOf(section)), h("span", { class: "muted" }, info)),
+      iconButton("more", `More for ${nameOf(section).replace(/^C/, "c")}`, menu),
     ];
   }, (error) => toast(explain(error), { name: "Try again", go: () => list.refresh() }));
 
@@ -104,7 +104,7 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
   };
 
   header();
-  let jump = chapters.total > 0 && await jumpBar(chapters, list);
+  let jump = chapters.total > 0 && await jumpBar(b, chapters, list);
   if (signal.aborted) return;
   screen.replaceChildren(
     bar(h("div", { class: "quick" }, quickActions(b, reload).map(toolButton)), iconButton("more", "More for this book", () => bookMenu(b, reload))),
@@ -132,16 +132,16 @@ async function page(screen, { book: b, read, usual, signal, reload }) {
     try {
       const work = await api.work(b.work_id);
       if (signal.aborted || state(work) === state(b)) return;
-      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first, number_offset, last_number } = work;
+      const { sections, status_counts, acquire_state, problem, reading, skipped, start: first, last_number } = work;
       if (!b.sections && sections) { reload(); return; }
       const more = sections !== b.sections;
       await list.update();
       if (signal.aborted) return;
-      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first, number_offset, last_number });
+      Object.assign(b, { sections, status_counts, acquire_state, problem, reading, skipped, start: first, last_number });
       above.replaceChildren(...[skippedLine(b, check, reload)].filter(Boolean));
       if (sections) say(); else header();
       if (more && !jump.contains(document.activeElement)) {
-        const bar = await jumpBar(chapters, list);
+        const bar = await jumpBar(b, chapters, list);
         jump.replaceWith(bar);
         jump = bar;
       }
@@ -181,13 +181,13 @@ const listOf = (b) => (b.skipped?.hidden ? new Chapters(b.work_id, b.sections - 
 async function place(b, chapters, mine) {
   if (mine) return chapters.findSection(player.section);
   if (!b.progress) return chapters.findSection({ ordinal: b.start ?? 1 });
-  return api.section(b.progress.section_id).then(chapters.findSection).catch(() => 0);
+  return api.section(b.progress.section_id).then((section) => chapters.findSection(section)).catch(() => 0);
 }
 
 /** "Jump to" and the number box. Both only scroll: the list always holds every chapter (Alan). */
-async function jumpBar(chapters, list) {
-  const [first, last] = await Promise.all([chapters.load(0), chapters.load(chapters.total - 1)]);
-  const highest = Math.max(chapters.total, last ? numberOf(last) : 0);
+async function jumpBar(b, chapters, list) {
+  const first = await chapters.load(0);
+  const highest = b.last_number ?? chapters.total;
   const step = highest > 300 ? 100 : 20;
   const go = async (n) => list.show(await chapters.find(n));
   const starts = Array.from({ length: Math.ceil(highest / step) }, (_, i) => i * step + 1)

@@ -1,9 +1,8 @@
 /** What the three dots offer, for a book and for a chapter. */
 import { act } from "../actions.js";
 import * as api from "../api.js";
-import { isReady, numberOf, titleOf } from "../chapters.js";
+import { isReady, nameOf, titleOf } from "../chapters.js";
 import { h } from "../dom.js";
-import { count } from "../format.js";
 import { pill } from "../parts/buttons.js";
 import { aheadSheet } from "../parts/ahead-sheet.js";
 import { ask, menu, sheet } from "../parts/sheet.js";
@@ -84,7 +83,7 @@ export function bookMenu(b, reload) {
 export function chapterMenu({ book: b, section, index, chapters, read, changed, play, get }) {
   const n = section.number;
   const id = b.work_id;
-  const name = `Chapter ${count(numberOf(section))}`;
+  const name = nameOf(section);
   const ready = isReady(section);
   const done = read.has(n);
   const setRead = async (on) => {
@@ -92,7 +91,7 @@ export function chapterMenu({ book: b, section, index, chapters, read, changed, 
   };
   const readBefore = async () => {
     const before = chapters.at(index - 1) ?? await chapters.load(index - 1);
-    if (await act(api.markReadThrough(id, before.ordinal), `Everything before chapter ${count(numberOf(section))} is marked as read`)) {
+    if (await act(api.markReadThrough(id, before.ordinal), `Everything before ${name.replace(/^C/, "c")} is marked as read`)) {
       (await api.me()).listened[id]?.forEach((x) => read.add(x));
       changed();
     }

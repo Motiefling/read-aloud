@@ -12,6 +12,7 @@ from .validation.patterns import cjk_count, ideograph_count, tone_pinyin_words
 MAX_CHARS = 200
 _DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")} | {"〇": 0, "两": 2, "兩": 2}
 _UNITS = {"十": 10, "百": 100, "千": 1000}
+_MIXED = re.compile(rf"(.*(?:千(?=...$)|百(?=..$)))([{''.join(_DIGITS)}]+)")     # 一千零二一 is 1021, 一千一零零 is 1100
 _NUMBER = r"第\s*([\d" + "".join(_DIGITS) + "".join(_UNITS) + r"万萬]+)\s*"
 _AFTER = r"\s*[:：、.，\-—]?\s*"
 # Sites also put the book's or the volume's name before the number ("上门龙婿 第2198章"); in the middle only 章 counts,
@@ -29,6 +30,8 @@ def chinese_number(text: str) -> int | None:
         return int(text)
     if all(c in _DIGITS for c in text):
         return int("".join(str(_DIGITS[c]) for c in text))
+    if m := _MIXED.fullmatch(text):
+        return (chinese_number(m[1]) or 0) + chinese_number(m[2])
     total = below = digit = 0
     for c in text:
         if c in _DIGITS:

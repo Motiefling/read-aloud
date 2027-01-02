@@ -43,3 +43,9 @@ def test_what_is_not_usable_is_asked_again_and_then_left_out():
     out = translate_titles([("a", "甲"), ("b", "乙"), ("c", "丙")], engine, TranslateParams(retry_temperatures=(0.3, 0.9)))
     assert out == {"a": "The Gate", "b": "The Big Dipper"}
     assert engine.asked == [["甲", "乙", "丙"], ["乙", "丙"], ["丙"]]
+
+
+def test_numbers_without_their_ten():
+    from readaloud.core.titles import chinese_number
+    assert [chinese_number(x) for x in ("一千零二一", "一百二三", "一百零五", "一千三百三十二", "一二三四",
+                                           "一千一零零", "一千二零二", "一千零九零", "一千零三", "二千一百")] == [1021, 123, 105, 1332, 1234, 1100, 1202, 1090, 1003, 2100]

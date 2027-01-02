@@ -143,6 +143,9 @@ class SqliteWorkRepository:
     def numbering(self, work_ids: list[str]) -> dict[str, Numbering]:
         return numbers.numbering(self.con, work_ids)
 
+    def place_of(self, work_id: str, n: int, *, with_skipped: bool = True) -> int:
+        return numbers.place_of(self.con, work_id, n, with_skipped=with_skipped)
+
     def section(self, section_id: str) -> Section | None:
         r = self.con.execute(f"SELECT * FROM sections WHERE id = ? AND {_LIVE}", (section_id,)).fetchone()
         return rows.section(r) if r else None

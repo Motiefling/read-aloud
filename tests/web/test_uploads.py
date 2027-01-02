@@ -29,7 +29,7 @@ def _add(page, site, data):
     sheet.get_by_role("button", name="Add to shelf").click()
     expect(sheet).to_have_count(0)
     page.locator(".toast").get_by_role("button", name="Open").click()
-    expect(page.locator(".chapter .number").first).to_be_visible()
+    expect(page.locator(".chapter .number").last).to_be_visible()
 
 
 def _menu(page, name):
@@ -57,7 +57,7 @@ def test_a_file_is_added_private_and_can_be_shared_from_its_page(page, site):
     page.get_by_role("button", name="Share to the catalog").click()
     expect(page.locator(".toast")).to_contain_text("Everyone can see it now")
     assert seen() == "catalog"
-    expect(page.locator(".chapter .number").first).to_be_visible()
+    expect(page.locator(".chapter .number").last).to_be_visible()
     _menu(page, "More for this book")
     page.get_by_role("button", name="Make it private").click()
     expect(page.locator(".toast")).to_contain_text("Only you can see it now")
@@ -103,11 +103,12 @@ def test_a_file_too_big_is_not_sent(page, site):
 
 def test_an_english_book_is_never_offered_a_translation(page, site):
     _add(page, site, epub({"p.xhtml": "<p>Preface</p><p>Words.</p>", "a.xhtml": "<h1>Chapter 1: Dawn</h1><p>Words.</p>"}, title="Menus"))
-    assert page.locator(".chapter .title").all_text_contents() == ["Preface", "Chapter 1: Dawn"]     # it is number 2 here
+    assert page.locator(".chapter .title").all_text_contents() == ["Preface", "Dawn"]
+    assert page.locator(".chapter .number").all_text_contents() == ["", "1"]
     work = page.url.split("/")[-1]
     page.request.delete(f"{site}/api/queue/{work}")
     page.reload()
-    expect(page.locator(".chapter .number").first).to_be_visible()
+    expect(page.locator(".chapter .number").last).to_be_visible()
     _menu(page, "More for this book")
     page.get_by_role("button", name="Chapters ready ahead").click()
     page.get_by_role("radio", name="The whole book").check()
@@ -116,7 +117,7 @@ def test_an_english_book_is_never_offered_a_translation(page, site):
     page.get_by_role("button", name="Close").click()
     page.route(f"**/api/v2/works/{work}/sections?*", lambda r: r.fulfill(json=_ready(r.fetch().json())))
     page.reload()
-    expect(page.locator(".chapter .number").first).to_be_visible()
+    expect(page.locator(".chapter .number").last).to_be_visible()
     names = _menu(page, "More for chapter 1").all_text_contents()
     assert "Narrate again" in names and "Translate and narrate again" not in names
     page.goto(f"{site}/#/words/{work}")
