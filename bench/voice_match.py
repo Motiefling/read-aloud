@@ -5,7 +5,8 @@ drifting apart. Run it on the worker's machine, after changing either side:
 
 It says a few sentences in several workbench voices with both programs and compares the samples, each effect alone on
 the same recording first. The workbench's loudness stage is left out on both sides (here a chapter is levelled as a whole).
-Kokoro's voice changes a little from run to run on a GPU, so use the CPU.
+Kokoro adds random noise to everything it says, so no two recordings are equal, in either program. Here both get the
+same noise. Use the CPU: a GPU adds small differences of its own.
 """
 
 from __future__ import annotations
@@ -48,6 +49,19 @@ def difference_db(a: np.ndarray, b: np.ndarray) -> float | None:
     return round(max(-120.0, float(10 * np.log10((np.mean((a - b) ** 2.0) + 1e-20) / (np.mean(b ** 2.0) + 1e-20)))), 1)
 
 
+def same_noise() -> None:
+    """Kokoro draws the same noise for the same text, whichever program asks."""
+    import torch
+    from kokoro import KModel
+    speak = KModel.forward_with_tokens
+
+    def seeded(*args, **kwargs):
+        torch.manual_seed(0)
+        return speak(*args, **kwargs)
+
+    KModel.forward_with_tokens = seeded
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--workbench", type=Path, required=True)
@@ -61,6 +75,7 @@ def main(argv=None) -> int:
     import calvin.voice.effects as theirs_effects
     theirs_effects.output = lambda audio, sr, s: audio               # its loudness stage
 
+    same_noise()
     ours, synth = Performer(KokoroEngine(device=a.device), WorkbenchEffects()), KokoroSynth(a.device)
     ours.synthesize("Warming up.", read_workbench({"version": 1, "source": {}, **ONLY}, "x", "kokoro", pronunciation_of).preset)
     their = Renderer(synth)

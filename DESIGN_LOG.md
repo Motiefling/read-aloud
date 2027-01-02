@@ -1787,12 +1787,14 @@ it makes a whisper as loud as a shout; chapters are levelled as a whole.
 - **British voices read British English** (the open point of D20). A mix follows its first voice, as in the workbench. British narrations from before stay as they are, as an earlier version.
 - **Grades** are those in Kokoro's VOICES.md: seven male voices had others (Adam A instead of F+). Eric, Liam and Santa were missing. The list lives in `adapters/tts/kokoro_voices.py` now, not in `app/`.
 
-**Does it sound the same?** MATCH_RESULT
+**Does it sound the same?** Yes. On the worker's PC (CPU, Kokoro 0.9.4), six voices with three sentences each came out identical in both programs (-120 dB, the lowest the comparison
+shows, and equal lengths), and so did each of the five effects alone. The first run said "not the same" (-15 to -23 dB, +4 dB with every effect), because Kokoro adds random noise to everything it says: the workbench
+differs from itself by about as much. So both programs now get the same noise in the comparison. In use, two recordings of one sentence are never equal, here or there.
 
 **Rejected:** importing the workbench's code from CALVIN (neither project should need the other), effects on the whole chapter at once (WORLD needs about a gigabyte for ten minutes, and sentence times would have to be worked out again), and listing the 26 voices for
 other languages (they can be mixed in the workbench and added).
 
 **Limits:** the pitch effect works sentence by sentence, so "flatten" pulls each sentence to its own middle pitch, not to one for the whole text. A difference is only heard in the workbench when several sentences are played at once. Even phrasing keeps this app's
-longer pause between paragraphs. SPEED_RESULT
+longer pause between paragraphs. The pitch effect is the only slow one: 20 times as fast as the speech it works on in one thread and 32 times in two, on the CPU of the worker's PC. The other four run at 440 times or more.
 
 **Tests:** `tests/unit/voices/`, `tests/compat/test_added_voices.py`, `tests/web/test_voices.py`, `tests/unit/persistence/test_lease_candidates.py`; `bench/voice_match.py` with the real voices.
