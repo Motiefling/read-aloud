@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def difference_db(a: np.ndarray, b: np.ndarray) -> float | None:
     """How loud the difference is beside the sound itself. None: not the same length. -120: none at all."""
     if a.size != b.size:
         return None
-    return round(float(10 * np.log10((np.mean((a - b) ** 2.0) + 1e-20) / (np.mean(b ** 2.0) + 1e-20)).clip(-120)), 1)
+    return round(max(-120.0, float(10 * np.log10((np.mean((a - b) ** 2.0) + 1e-20) / (np.mean(b ** 2.0) + 1e-20)))), 1)
 
 
 def main(argv=None) -> int:
@@ -79,6 +80,13 @@ def main(argv=None) -> int:
         mine = ours.effects.apply(speech, 24000, (PostOp(op, {k: v for k, v in asdict(getattr(s, op)).items() if k != "enabled"}),))
         took = time.perf_counter() - t
         note("effects", op, difference_db(mine, run_chain(speech, 24000, s).audio), f"   {speech.size / 24000 / took:.0f} times as fast as it is spoken")
+    pitch, n = (PostOp("pitch", {"flatten": 0.5}),), 8
+    for loops in (1, 2):                                             # the worker narrates in two threads
+        t = time.perf_counter()
+        with ThreadPoolExecutor(loops) as pool:
+            list(pool.map(lambda _: ours.effects.apply(speech, 24000, pitch), range(n)))
+        speed = report[f"pitch_x_{loops}_threads"] = round(n * speech.size / 24000 / (time.perf_counter() - t), 1)
+        print(f"pitch effect in {loops} thread(s): {speed} times as fast as it is spoken")
     unknown = set(STAGES) - {"source", "cadence", "output", *ONLY}
     if unknown:
         print("stages this app doesn't know:", ", ".join(sorted(unknown)))
